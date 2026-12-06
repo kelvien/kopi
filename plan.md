@@ -8,7 +8,8 @@ public repository.
 
 ## Architecture
 
-- **Static frontend:** GitHub Pages serves the menu and order form.
+- **Static frontend:** GitHub Pages serves the React and Mantine menu and order
+  form.
 - **API:** An Azure Function receives and validates orders, calculates prices
   using the server-side menu, and writes orders to Cosmos DB.
 - **Database:** Cosmos DB for NoSQL stores orders as documents.
@@ -18,11 +19,20 @@ public repository.
 
 ## Implementation steps
 
-1. **Prepare the frontend**
-   - Keep the existing menu, size and quantity selection, and live total.
-   - Change order submission to call the Function over HTTPS.
-   - Show a clear success message only after the API confirms the order was
-     saved; show an error if submission fails.
+1. **Create the static ordering site**
+   - Build the ordering page with React and Mantine, using Vite to produce
+     static assets rendered in the browser, with no backend dependency.
+   - Offer a latte (1 cup of milk) or a cortado (half a cup of milk), and
+     explain the milk amounts alongside the menu prices.
+   - Ask for full caffeine, half caffeine, or full decaf, and whether to add
+     creamer for sweetness.
+   - Let customers choose quantities, enter their name, and see a live order
+     total.
+   - Validate required fields in the browser and show the selected coffee,
+     caffeine level, and creamer choice in the order summary; do not save orders
+     until the API is connected.
+   - Use GitHub Actions to publish the page on GitHub Pages from `main`, and
+     verify it works on desktop and mobile browsers.
 
 2. **Create Azure resources**
    - Create a Function App using a supported Node.js runtime and a hosting plan
@@ -36,8 +46,9 @@ public repository.
      beyond free allowances may incur charges.
 
 3. **Implement the order API**
-   - Add `POST /api/orders` to validate customer name, menu item IDs, sizes, and
-     quantities; calculate prices on the server; and save an order document.
+   - Add `POST /api/orders` to validate customer name, coffee choice, caffeine
+     level, creamer choice, and quantities; calculate prices on the server; and
+     save the selections in an order document.
    - Add `GET /api/orders` and `PATCH /api/orders/{id}` only if the barista
      dashboard is included.
    - Configure CORS for the GitHub Pages origin. CORS is a browser restriction,
@@ -51,12 +62,19 @@ public repository.
      the static site. If staff authentication is deferred, omit the dashboard
      endpoints rather than exposing them publicly.
 
-5. **Deploy and verify**
-   - Deploy the static frontend to GitHub Pages and the Function separately.
+5. **Connect the ordering page to the API**
+   - Change order submission to call the Function over HTTPS.
    - Configure the frontend with the Function's public HTTPS URL; this URL is
      not a secret.
-   - Test valid and invalid orders, server-calculated totals, saved orders,
-     failure messages, CORS behavior, and staff authorization if implemented.
+   - Show a clear success message only after the API confirms the order was
+     saved; show an error if submission fails.
+
+6. **Deploy and verify**
+   - Deploy the updated static frontend to GitHub Pages and the Function
+     separately.
+   - Test the coffee, caffeine, and creamer choices, valid and invalid orders,
+     server-calculated totals, saved orders, failure messages, CORS behavior,
+     and staff authorization if implemented.
    - Confirm Azure usage and billing alerts after deployment.
 
 ## Free-tier considerations
