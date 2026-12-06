@@ -10,7 +10,7 @@
   align-items: flex-end;
   justify-content: center;
   width: 1.625rem;
-  height: 1.625rem;
+  aspect-ratio: 32 / 19;
   flex: none;
 }
 

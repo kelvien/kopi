@@ -21,7 +21,7 @@ function CoffeeIcon({ type, selected }) {
     <span className="coffee-icon-slot">
       <svg
         className={`coffee-icon${isLatte ? ' coffee-icon--latte' : ''}`}
-        viewBox="0 0 32 27"
+        viewBox="0 8 32 19"
         aria-hidden="true"
         focusable="false"
       >
