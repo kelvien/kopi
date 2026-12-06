@@ -18,26 +18,31 @@ function CoffeeIcon({ type, selected }) {
     : 'M7 8h18l-3 17H10L7 8Z';
 
   return (
-    <svg className="coffee-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <defs>
-        <clipPath id={clipId}>
-          <path d={cupPath} />
-        </clipPath>
-      </defs>
-      <g clipPath={`url(#${clipId})`}>
-        <rect
-          className="coffee-icon__liquid"
-          data-filled={selected}
-          x="7"
-          y="8"
-          width="18"
-          height="17"
-        />
-      </g>
-      <path className="coffee-icon__outline" d={cupPath} />
-      {isLatte && <path className="coffee-icon__outline" d="M23 11h1a4 4 0 0 1 0 8h-1" />}
-      <path className="coffee-icon__outline" d="M6.5 27h19" />
-    </svg>
+    <span className="coffee-icon-slot">
+      <svg
+        className={`coffee-icon${isLatte ? ' coffee-icon--latte' : ''}`}
+        viewBox="0 0 32 27"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <defs>
+          <clipPath id={clipId}>
+            <path d={cupPath} />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${clipId})`}>
+          <g className="coffee-icon__liquid" data-filled={selected}>
+            <path
+              className="coffee-icon__wave"
+              d="M-17 12q3-3 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0V32h-60Z"
+            />
+          </g>
+        </g>
+        <path className="coffee-icon__outline" d={cupPath} />
+        {isLatte && <path className="coffee-icon__outline" d="M23 11h1a4 4 0 0 1 0 8h-1" />}
+        <path className="coffee-icon__outline" d="M6.5 27h19" />
+      </svg>
+    </span>
   );
 }
 

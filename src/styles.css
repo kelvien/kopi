@@ -5,10 +5,24 @@
   white-space: nowrap;
 }
 
+.coffee-icon-slot {
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  flex: none;
+}
+
 .coffee-icon {
   width: 1.5rem;
-  height: 1.5rem;
+  height: auto;
+  overflow: visible;
   flex: none;
+}
+
+.coffee-icon--latte {
+  width: 1.625rem;
 }
 
 .coffee-icon__outline {
@@ -22,7 +36,7 @@
 .coffee-icon__liquid {
   fill: #b7794a;
   transform: translateY(100%);
-  transform-box: fill-box;
+  transform-box: view-box;
   transition: transform 600ms ease-in-out;
 }
 
@@ -30,8 +44,22 @@
   transform: translateY(0);
 }
 
+.coffee-icon__liquid[data-filled="true"] .coffee-icon__wave {
+  animation: coffee-wave 1.2s linear infinite;
+}
+
+@keyframes coffee-wave {
+  to {
+    transform: translateX(-12px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .coffee-icon__liquid {
     transition: none;
+  }
+
+  .coffee-icon__liquid[data-filled="true"] .coffee-icon__wave {
+    animation: none;
   }
 }
