@@ -1,0 +1,37 @@
+.coffee-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.coffee-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+}
+
+.coffee-icon__outline {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+}
+
+.coffee-icon__liquid {
+  fill: #b7794a;
+  transform: translateY(100%);
+  transform-box: fill-box;
+  transition: transform 600ms ease-in-out;
+}
+
+.coffee-icon__liquid[data-filled="true"] {
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coffee-icon__liquid {
+    transition: none;
+  }
+}
