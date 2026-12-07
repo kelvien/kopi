@@ -13,9 +13,11 @@ npm run dev
 ```
 
 Open the URL shown in the terminal. Latte is selected initially; use a mouse,
-touch, or keyboard to select a coffee. The selected cup fills with coffee and a
-gentle wave, with animation disabled when reduced motion is requested. The
-cup icons are bottom-aligned, with the latte slightly larger than the cortado.
+touch, or keyboard to select a coffee. The selected cup fills with a gentle
+wave that stops once the cup is full. Animation is disabled when reduced motion
+is requested. The cup icons are bottom-aligned, with the latte slightly larger
+than the cortado.
+An alert shows the espresso and milk composition of the selected coffee.
 
 Run `npm run build` to generate static files in `dist/`; React renders the
 interface in the browser.

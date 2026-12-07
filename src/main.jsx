@@ -1,13 +1,13 @@
 import { useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Container, MantineProvider, SegmentedControl, Stack, Text, Title } from '@mantine/core';
+import { Alert, Container, MantineProvider, SegmentedControl, Stack, Title } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import '@mantine/core/styles.css';
 import './styles.css';
 
 const coffeeOptions = [
-  { value: 'latte', label: 'Latte' },
-  { value: 'cortado', label: 'Cortado' },
+  { value: 'latte', label: 'Latte', milk: '1 cup of milk' },
+  { value: 'cortado', label: 'Cortado', milk: 'half a cup of milk' },
 ];
 
 function CoffeeIcon({ type, selected }) {
@@ -49,6 +49,7 @@ function CoffeeIcon({ type, selected }) {
 function App() {
   const [coffee, setCoffee] = useState('latte');
   const reduceMotion = useReducedMotion();
+  const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
 
   return (
     <Container component="main" size="xs" py="xl">
@@ -58,7 +59,7 @@ function App() {
           <SegmentedControl
             role="radiogroup"
             aria-labelledby="coffee-heading"
-            aria-describedby="milk-descriptions"
+            aria-describedby="coffee-composition"
             name="coffee"
             value={coffee}
             onChange={setCoffee}
@@ -75,13 +76,29 @@ function App() {
             size="lg"
             transitionDuration={reduceMotion ? 0 : 150}
           />
-          <Text id="milk-descriptions" size="sm" c="dark.4">
-            Latte: 1 cup of milk. Cortado: half a cup of milk.
-          </Text>
+          <Alert
+            id="coffee-composition"
+            className="coffee-composition"
+            title={`${selectedCoffee.milk} and espresso`}
+            role="status"
+            icon={(
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v5m0-8h.01" />
+              </svg>
+            )}
+          />
         </Stack>
-        <Text aria-live="polite" size="sm">
-          Selected: {coffeeOptions.find((option) => option.value === coffee).label}
-        </Text>
       </Stack>
     </Container>
   );

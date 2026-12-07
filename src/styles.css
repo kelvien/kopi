@@ -25,6 +25,11 @@
   width: 1.625rem;
 }
 
+.coffee-composition {
+  background-color: #f5e8dc;
+  color: #513827;
+}
+
 .coffee-icon__outline {
   fill: none;
   stroke: currentColor;
@@ -45,7 +50,7 @@
 }
 
 .coffee-icon__liquid[data-filled="true"] .coffee-icon__wave {
-  animation: coffee-wave 2.4s linear infinite;
+  animation: coffee-wave 600ms ease-out forwards;
 }
 
 @keyframes coffee-wave {
