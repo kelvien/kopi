@@ -20,6 +20,9 @@ than the cortado.
 An alert shows the espresso and milk composition of the selected coffee.
 Use the slider to choose decaf, 50% caffeine, or 100% caffeine; the emoji next
 to the label changes with the selection.
+Check "With creamer?" to choose a required flavor from the dropdown and an
+amount of 25%, 50%, 75%, or 100%. No flavor is initially selected, and the
+amount defaults to 50%.
 
 Run `npm run build` to generate static files in `dist/`; React renders the
 interface in the browser.

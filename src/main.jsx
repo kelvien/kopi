@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Alert, Container, MantineProvider, SegmentedControl, Slider, Stack, Text, Title } from '@mantine/core';
+import { Alert, Checkbox, Container, MantineProvider, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import '@mantine/core/styles.css';
 import './styles.css';
@@ -16,6 +16,14 @@ const caffeineOptions = [
   { label: '100%', valueText: '100% caffeine', emoji: '🤪' },
 ];
 const caffeineMarks = caffeineOptions.map((_, value) => ({ value }));
+
+const creamerFlavors = [
+  { value: 'brown-sugar', label: 'Brown sugar' },
+  { value: 'cinnamon-coffee-cake', label: 'Cinnamon coffee cake' },
+  { value: 'gingerbread', label: 'Gingerbread' },
+];
+const creamerAmounts = [25, 50, 75, 100];
+const creamerMarks = creamerAmounts.map((value) => ({ value }));
 
 function CoffeeIcon({ type, selected }) {
   const clipId = useId();
@@ -56,17 +64,20 @@ function CoffeeIcon({ type, selected }) {
 function App() {
   const [coffee, setCoffee] = useState('latte');
   const [caffeine, setCaffeine] = useState(0);
+  const [withCreamer, setWithCreamer] = useState(false);
+  const [creamerFlavor, setCreamerFlavor] = useState('');
+  const [creamerAmount, setCreamerAmount] = useState(50);
   const reduceMotion = useReducedMotion();
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
+  const flavorError = withCreamer && !creamerFlavor ? 'Choose a flavor.' : undefined;
 
   return (
     <Container component="main" size="xs" py="xl">
       <Stack gap="lg">
-        <Title id="coffee-heading" order={1} size="h2">Choose your coffee</Title>
         <Stack gap="xs">
           <SegmentedControl
             role="radiogroup"
-            aria-labelledby="coffee-heading"
+            aria-label="Coffee type"
             aria-describedby="coffee-composition"
             name="coffee"
             value={coffee}
@@ -128,6 +139,46 @@ function App() {
               {caffeineOptions.map(({ label }) => <span key={label}>{label}</span>)}
             </div>
           </div>
+        </Stack>
+        <Stack gap="sm">
+          <Checkbox
+            label="With creamer?"
+            checked={withCreamer}
+            onChange={(event) => setWithCreamer(event.currentTarget.checked)}
+          />
+          {withCreamer && (
+            <Stack gap="lg">
+              <NativeSelect
+                id="creamer-flavor"
+                label="Flavor"
+                data={[{ value: '', label: 'None', disabled: true }, ...creamerFlavors]}
+                value={creamerFlavor}
+                onChange={(event) => setCreamerFlavor(event.currentTarget.value)}
+                required
+                error={flavorError}
+              />
+              <Stack gap="xs">
+                <Text fw={500}>Creamer amount</Text>
+                <div>
+                  <Slider
+                    className="creamer-slider"
+                    min={25}
+                    max={100}
+                    step={25}
+                    marks={creamerMarks}
+                    value={creamerAmount}
+                    onChange={setCreamerAmount}
+                    label={null}
+                    thumbLabel="Creamer amount"
+                    thumbValueText={(value) => `${value}% creamer`}
+                  />
+                  <div className="creamer-slider__labels">
+                    {creamerAmounts.map((value) => <span key={value}>{value}%</span>)}
+                  </div>
+                </div>
+              </Stack>
+            </Stack>
+          )}
         </Stack>
       </Stack>
     </Container>
