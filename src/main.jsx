@@ -34,7 +34,7 @@ function CoffeeIcon({ type, selected }) {
           <g className="coffee-icon__liquid" data-filled={selected}>
             <path
               className="coffee-icon__wave"
-              d="M-17 12q3-3 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0V32h-60Z"
+              d="M-17 12q3-1.5 6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0t6 0V32h-60Z"
             />
           </g>
         </g>
