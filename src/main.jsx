@@ -6,8 +6,8 @@ import '@mantine/core/styles.css';
 import './styles.css';
 
 const coffeeOptions = [
-  { value: 'latte', label: 'Latte', milk: '1 cup of milk' },
-  { value: 'cortado', label: 'Cortado', milk: 'half a cup of milk' },
+  { value: 'latte', label: 'Latte', milk: '1 cup of milk + espresso' },
+  { value: 'cortado', label: 'Cortado', milk: 'Half a cup of milk + espresso' },
 ];
 
 function CoffeeIcon({ type, selected }) {
