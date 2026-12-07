@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Alert, Checkbox, Container, MantineProvider, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
+import { Alert, AppShell, Button, Checkbox, Container, MantineProvider, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import '@mantine/core/styles.css';
 import './styles.css';
@@ -67,121 +67,147 @@ function App() {
   const [withCreamer, setWithCreamer] = useState(false);
   const [creamerFlavor, setCreamerFlavor] = useState('');
   const [creamerAmount, setCreamerAmount] = useState(50);
+  const [submitting, setSubmitting] = useState(false);
   const reduceMotion = useReducedMotion();
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
   const flavorError = withCreamer && !creamerFlavor ? 'Choose a flavor.' : undefined;
 
   return (
-    <Container component="main" size="xs" py="xl">
-      <Stack gap="lg">
-        <Stack gap="xs">
-          <SegmentedControl
-            role="radiogroup"
-            aria-label="Coffee type"
-            aria-describedby="coffee-composition"
-            name="coffee"
-            value={coffee}
-            onChange={setCoffee}
-            data={coffeeOptions.map((option) => ({
-              value: option.value,
-              label: (
-                <span className="coffee-option">
-                  <CoffeeIcon type={option.value} selected={coffee === option.value} />
-                  {option.label}
-                </span>
-              ),
-            }))}
-            fullWidth
-            size="lg"
-            transitionDuration={reduceMotion ? 0 : 150}
-          />
-          <Alert
-            id="coffee-composition"
-            className="coffee-composition"
-            title={selectedCoffee.composition}
-            role="status"
-            icon={(
-              <svg
-                width="20"
-                height="20"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                aria-hidden="true"
-                focusable="false"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 11v5m0-8h.01" />
-              </svg>
-            )}
-          />
-        </Stack>
-        <Stack gap="xs">
-          <Text fw={500}>
-            Caffeine level <span aria-hidden="true">{caffeineOptions[caffeine].emoji}</span>
-          </Text>
-          <div>
-            <Slider
-              className="caffeine-slider"
-              min={0}
-              max={2}
-              step={1}
-              value={caffeine}
-              onChange={setCaffeine}
-              marks={caffeineMarks}
-              label={null}
-              thumbLabel="Caffeine level"
-              thumbValueText={(value) => caffeineOptions[value].valueText}
-            />
-            <div className="caffeine-slider__labels">
-              {caffeineOptions.map(({ label }) => <span key={label}>{label}</span>)}
-            </div>
-          </div>
-        </Stack>
-        <Stack gap="sm">
-          <Checkbox
-            label="With creamer?"
-            checked={withCreamer}
-            onChange={(event) => setWithCreamer(event.currentTarget.checked)}
-          />
-          {withCreamer && (
-            <Stack gap="lg">
-              <NativeSelect
-                id="creamer-flavor"
-                label="Flavor"
-                data={[{ value: '', label: 'None', disabled: true }, ...creamerFlavors]}
-                value={creamerFlavor}
-                onChange={(event) => setCreamerFlavor(event.currentTarget.value)}
-                required
-                error={flavorError}
+    <AppShell footer={{ height: 80 }} padding="md">
+      <AppShell.Main>
+        <Container size="xs" py="xl">
+          <Stack gap="lg">
+            <Stack gap="xs">
+              <SegmentedControl
+                role="radiogroup"
+                aria-label="Coffee type"
+                aria-describedby="coffee-composition"
+                name="coffee"
+                value={coffee}
+                onChange={setCoffee}
+                data={coffeeOptions.map((option) => ({
+                  value: option.value,
+                  label: (
+                    <span className="coffee-option">
+                      <CoffeeIcon type={option.value} selected={coffee === option.value} />
+                      {option.label}
+                    </span>
+                  ),
+                }))}
+                fullWidth
+                size="lg"
+                transitionDuration={reduceMotion ? 0 : 150}
               />
-              <Stack gap="xs">
-                <Text fw={500}>Creamer amount</Text>
-                <div>
-                  <Slider
-                    className="creamer-slider"
-                    min={25}
-                    max={100}
-                    step={25}
-                    marks={creamerMarks}
-                    value={creamerAmount}
-                    onChange={setCreamerAmount}
-                    label={null}
-                    thumbLabel="Creamer amount"
-                    thumbValueText={(value) => `${value}% creamer`}
-                  />
-                  <div className="creamer-slider__labels">
-                    {creamerAmounts.map((value) => <span key={value}>{value}%</span>)}
-                  </div>
-                </div>
-              </Stack>
+              <Alert
+                id="coffee-composition"
+                className="coffee-composition"
+                title={selectedCoffee.composition}
+                role="status"
+                icon={(
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 11v5m0-8h.01" />
+                  </svg>
+                )}
+              />
             </Stack>
-          )}
-        </Stack>
-      </Stack>
-    </Container>
+            <Stack gap="xs">
+              <Text fw={500}>
+                Caffeine level <span aria-hidden="true">{caffeineOptions[caffeine].emoji}</span>
+              </Text>
+              <div>
+                <Slider
+                  className="caffeine-slider"
+                  min={0}
+                  max={2}
+                  step={1}
+                  value={caffeine}
+                  onChange={setCaffeine}
+                  marks={caffeineMarks}
+                  label={null}
+                  thumbLabel="Caffeine level"
+                  thumbValueText={(value) => caffeineOptions[value].valueText}
+                />
+                <div className="caffeine-slider__labels">
+                  {caffeineOptions.map(({ label }) => <span key={label}>{label}</span>)}
+                </div>
+              </div>
+            </Stack>
+            <Stack gap="sm">
+              <Checkbox
+                label="With creamer?"
+                checked={withCreamer}
+                onChange={(event) => setWithCreamer(event.currentTarget.checked)}
+              />
+              {withCreamer && (
+                <Stack gap="lg">
+                  <NativeSelect
+                    id="creamer-flavor"
+                    label="Flavor"
+                    data={[{ value: '', label: 'None', disabled: true }, ...creamerFlavors]}
+                    value={creamerFlavor}
+                    onChange={(event) => setCreamerFlavor(event.currentTarget.value)}
+                    required
+                    error={flavorError}
+                  />
+                  <Stack gap="xs">
+                    <Text fw={500}>Creamer amount</Text>
+                    <div>
+                      <Slider
+                        className="creamer-slider"
+                        min={25}
+                        max={100}
+                        step={25}
+                        marks={creamerMarks}
+                        value={creamerAmount}
+                        onChange={setCreamerAmount}
+                        label={null}
+                        thumbLabel="Creamer amount"
+                        thumbValueText={(value) => `${value}% creamer`}
+                      />
+                      <div className="creamer-slider__labels">
+                        {creamerAmounts.map((value) => <span key={value}>{value}%</span>)}
+                      </div>
+                    </div>
+                  </Stack>
+                </Stack>
+              )}
+            </Stack>
+          </Stack>
+        </Container>
+      </AppShell.Main>
+      <AppShell.Footer p="md">
+        <Container size="xs">
+          <Button
+            className="submit-button"
+            color="#795332"
+            fullWidth
+            disabled={submitting}
+            aria-busy={submitting}
+            onClick={() => setSubmitting(true)}
+          >
+            {submitting && (
+              <span className="submit-button__fill" aria-hidden="true">
+                <svg viewBox="0 0 120 40" preserveAspectRatio="none" focusable="false">
+                  <path d="M0 4q7.5-4 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V40H0Z" />
+                </svg>
+              </span>
+            )}
+            <span className="submit-button__label">Submit</span>
+          </Button>
+        </Container>
+      </AppShell.Footer>
+    </AppShell>
   );
 }
 

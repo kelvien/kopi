@@ -61,6 +61,43 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.submit-button:disabled {
+  background-color: #795332;
+  color: var(--mantine-color-white);
+}
+
+.submit-button__fill {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  transform: translateY(100%);
+  animation: submit-fill 2s ease-in-out forwards;
+}
+
+.submit-button__fill svg {
+  display: block;
+  width: 200%;
+  height: 100%;
+  fill: #3b2314;
+  animation: submit-wave 1s linear infinite;
+}
+
+.submit-button__label {
+  position: relative;
+}
+
+@keyframes submit-fill {
+  to {
+    transform: translateY(-12%);
+  }
+}
+
+@keyframes submit-wave {
+  to {
+    transform: translateX(-25%);
+  }
+}
+
 .coffee-icon__outline {
   fill: none;
   stroke: currentColor;
@@ -95,7 +132,13 @@
     transition: none;
   }
 
-  .coffee-icon__liquid[data-filled="true"] .coffee-icon__wave {
+  .coffee-icon__liquid[data-filled="true"] .coffee-icon__wave,
+  .submit-button__fill,
+  .submit-button__fill svg {
     animation: none;
+  }
+
+  .submit-button__fill {
+    transform: none;
   }
 }
