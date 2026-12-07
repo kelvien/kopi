@@ -63,7 +63,7 @@ function CoffeeIcon({ type, selected }) {
 
 function App() {
   const [coffee, setCoffee] = useState('latte');
-  const [caffeine, setCaffeine] = useState(0);
+  const [caffeine, setCaffeine] = useState(2);
   const [withCreamer, setWithCreamer] = useState(false);
   const [creamerFlavor, setCreamerFlavor] = useState('');
   const [creamerAmount, setCreamerAmount] = useState(50);
