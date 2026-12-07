@@ -5,6 +5,8 @@ import { useReducedMotion } from '@mantine/hooks';
 import '@mantine/core/styles.css';
 import './styles.css';
 
+const coffeeBrown = '#795332';
+
 const coffeeOptions = [
   { value: 'latte', label: 'Latte', composition: '1 cup of milk + espresso' },
   { value: 'cortado', label: 'Cortado', composition: 'Half a cup of milk + espresso' },
@@ -135,6 +137,7 @@ function App() {
               <div>
                 <Slider
                   className="caffeine-slider"
+                  color={coffeeBrown}
                   min={0}
                   max={2}
                   step={1}
@@ -172,6 +175,7 @@ function App() {
                     <div>
                       <Slider
                         className="creamer-slider"
+                        color={coffeeBrown}
                         min={25}
                         max={100}
                         step={25}
@@ -197,7 +201,7 @@ function App() {
         <Container size="xs">
           <Button
             className="submit-button"
-            color="#795332"
+            color={coffeeBrown}
             fullWidth
             disabled={orderStage !== 'idle'}
             aria-busy={orderStage === 'prepping'}
