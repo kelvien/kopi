@@ -11,9 +11,9 @@ const coffeeOptions = [
 ];
 
 const caffeineOptions = [
-  { label: 'Decaf', valueText: 'Decaffeinated' },
-  { label: '50%', valueText: '50% caffeine' },
-  { label: '100%', valueText: '100% caffeine' },
+  { label: 'Decaf', valueText: 'Decaffeinated', emoji: '🙂' },
+  { label: '50%', valueText: '50% caffeine', emoji: '😬' },
+  { label: '100%', valueText: '100% caffeine', emoji: '🤪' },
 ];
 const caffeineMarks = caffeineOptions.map((_, value) => ({ value }));
 
@@ -108,7 +108,9 @@ function App() {
           />
         </Stack>
         <Stack gap="xs">
-          <Text fw={500}>Caffeine level</Text>
+          <Text fw={500}>
+            Caffeine level <span aria-hidden="true">{caffeineOptions[caffeine].emoji}</span>
+          </Text>
           <div>
             <Slider
               className="caffeine-slider"
