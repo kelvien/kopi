@@ -18,6 +18,7 @@ wave that stops once the cup is full. Animation is disabled when reduced motion
 is requested. The cup icons are bottom-aligned, with the latte slightly larger
 than the cortado.
 An alert shows the espresso and milk composition of the selected coffee.
+Use the slider to choose decaf, 50% caffeine, or 100% caffeine.
 
 Run `npm run build` to generate static files in `dist/`; React renders the
 interface in the browser.

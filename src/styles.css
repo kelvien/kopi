@@ -30,6 +30,21 @@
   color: #513827;
 }
 
+.caffeine-slider {
+  width: calc(66.6667% + 1rem);
+  margin-inline: auto;
+}
+
+.caffeine-slider__labels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 0.125rem;
+  color: var(--mantine-color-dark-4);
+  font-size: var(--mantine-font-size-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .coffee-icon__outline {
   fill: none;
   stroke: currentColor;

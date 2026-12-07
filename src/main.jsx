@@ -1,14 +1,21 @@
 import { useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Alert, Container, MantineProvider, SegmentedControl, Stack, Title } from '@mantine/core';
+import { Alert, Container, MantineProvider, SegmentedControl, Slider, Stack, Text, Title } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import '@mantine/core/styles.css';
 import './styles.css';
 
 const coffeeOptions = [
-  { value: 'latte', label: 'Latte', milk: '1 cup of milk + espresso' },
-  { value: 'cortado', label: 'Cortado', milk: 'Half a cup of milk + espresso' },
+  { value: 'latte', label: 'Latte', composition: '1 cup of milk + espresso' },
+  { value: 'cortado', label: 'Cortado', composition: 'Half a cup of milk + espresso' },
 ];
+
+const caffeineOptions = [
+  { label: 'Decaf', valueText: 'Decaffeinated' },
+  { label: '50%', valueText: '50% caffeine' },
+  { label: '100%', valueText: '100% caffeine' },
+];
+const caffeineMarks = caffeineOptions.map((_, value) => ({ value }));
 
 function CoffeeIcon({ type, selected }) {
   const clipId = useId();
@@ -48,6 +55,7 @@ function CoffeeIcon({ type, selected }) {
 
 function App() {
   const [coffee, setCoffee] = useState('latte');
+  const [caffeine, setCaffeine] = useState(0);
   const reduceMotion = useReducedMotion();
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
 
@@ -79,7 +87,7 @@ function App() {
           <Alert
             id="coffee-composition"
             className="coffee-composition"
-            title={`${selectedCoffee.milk} and espresso`}
+            title={selectedCoffee.composition}
             role="status"
             icon={(
               <svg
@@ -98,6 +106,26 @@ function App() {
               </svg>
             )}
           />
+        </Stack>
+        <Stack gap="xs">
+          <Text fw={500}>Caffeine level</Text>
+          <div>
+            <Slider
+              className="caffeine-slider"
+              min={0}
+              max={2}
+              step={1}
+              value={caffeine}
+              onChange={setCaffeine}
+              marks={caffeineMarks}
+              label={null}
+              thumbLabel="Caffeine level"
+              thumbValueText={(value) => caffeineOptions[value].valueText}
+            />
+            <div className="caffeine-slider__labels">
+              {caffeineOptions.map(({ label }) => <span key={label}>{label}</span>)}
+            </div>
+          </div>
         </Stack>
       </Stack>
     </Container>
