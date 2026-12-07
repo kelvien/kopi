@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Alert, AppShell, Button, Checkbox, Container, MantineProvider, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
+import { Alert, AppShell, Button, Checkbox, Container, Fieldset, MantineProvider, NativeSelect, SegmentedControl, Slider, Stack, Text, TextInput } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import '@mantine/core/styles.css';
 import './styles.css';
@@ -194,6 +194,18 @@ function App() {
                 </Stack>
               )}
             </Stack>
+            <Fieldset legend="Your Information">
+              <Stack gap="sm">
+                <TextInput label="Name" name="name" autoComplete="name" />
+                <TextInput
+                  label="Phone number"
+                  name="phone"
+                  type="tel"
+                  autoComplete="tel"
+                  description="For order-ready texts (not sent in this preview)."
+                />
+              </Stack>
+            </Fieldset>
           </Stack>
         </Container>
       </AppShell.Main>

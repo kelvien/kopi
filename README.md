@@ -23,6 +23,8 @@ to the label changes with the selection.
 Check "With creamer?" to choose a required flavor from the dropdown and an
 amount of 25%, 50%, 75%, or 100%. No flavor is initially selected, and the
 amount defaults to 50%.
+Enter a name and phone number under "Your Information"; this preview does not
+save them or send order-ready texts.
 The fixed Place order button previews an order: it disables itself, shows "Locking order in"
 with a half-filled chocolate wave for two seconds, then fills completely and
 shows "Ordered". This animation does not send an order.
