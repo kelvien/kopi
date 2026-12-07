@@ -212,7 +212,7 @@ function App() {
               </span>
             )}
             <span className="submit-button__label" aria-live="polite">
-              {orderStage === 'idle' ? 'Submit' : orderStage === 'prepping' ? 'Prepping' : 'Ordered'}
+              {orderStage === 'idle' ? 'Place order' : orderStage === 'prepping' ? 'Locking order in' : 'Ordered'}
             </span>
           </Button>
         </Container>
