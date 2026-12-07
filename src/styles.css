@@ -68,10 +68,10 @@
 
 .submit-button__fill {
   position: absolute;
-  inset: 0;
+  inset: -20% 0 0;
   overflow: hidden;
   transform: translateY(100%);
-  animation: submit-fill 2s ease-in-out forwards;
+  animation: submit-fill 3s ease-in-out forwards;
 }
 
 .submit-button__fill svg {
@@ -86,9 +86,23 @@
   position: relative;
 }
 
+.submit-button[data-stage='ordered'] .submit-button__fill {
+  animation: none;
+  transform: translateY(0);
+}
+
+.submit-button[data-stage='ordered'] .submit-button__fill svg {
+  animation: none;
+}
+
 @keyframes submit-fill {
+  16.6667%,
+  83.3333% {
+    transform: translateY(48.3333%);
+  }
+
   to {
-    transform: translateY(-12%);
+    transform: translateY(0);
   }
 }
 
@@ -139,6 +153,6 @@
   }
 
   .submit-button__fill {
-    transform: none;
+    transform: translateY(48.3333%);
   }
 }

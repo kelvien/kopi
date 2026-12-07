@@ -23,6 +23,9 @@ to the label changes with the selection.
 Check "With creamer?" to choose a required flavor from the dropdown and an
 amount of 25%, 50%, 75%, or 100%. No flavor is initially selected, and the
 amount defaults to 50%.
+The fixed Submit button previews an order: it disables itself, shows "Prepping"
+with a half-filled chocolate wave for two seconds, then fills completely and
+shows "Ordered". This animation does not send an order.
 
 Run `npm run build` to generate static files in `dist/`; React renders the
 interface in the browser.

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Alert, AppShell, Button, Checkbox, Container, MantineProvider, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
@@ -67,10 +67,17 @@ function App() {
   const [withCreamer, setWithCreamer] = useState(false);
   const [creamerFlavor, setCreamerFlavor] = useState('');
   const [creamerAmount, setCreamerAmount] = useState(50);
-  const [submitting, setSubmitting] = useState(false);
+  const [orderStage, setOrderStage] = useState('idle');
   const reduceMotion = useReducedMotion();
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
   const flavorError = withCreamer && !creamerFlavor ? 'Choose a flavor.' : undefined;
+
+  useEffect(() => {
+    if (orderStage !== 'prepping') return;
+
+    const timer = setTimeout(() => setOrderStage('ordered'), reduceMotion ? 2000 : 3000);
+    return () => clearTimeout(timer);
+  }, [orderStage, reduceMotion]);
 
   return (
     <AppShell footer={{ height: 80 }} padding="md">
@@ -192,18 +199,21 @@ function App() {
             className="submit-button"
             color="#795332"
             fullWidth
-            disabled={submitting}
-            aria-busy={submitting}
-            onClick={() => setSubmitting(true)}
+            disabled={orderStage !== 'idle'}
+            aria-busy={orderStage === 'prepping'}
+            data-stage={orderStage}
+            onClick={() => setOrderStage('prepping')}
           >
-            {submitting && (
+            {orderStage !== 'idle' && (
               <span className="submit-button__fill" aria-hidden="true">
                 <svg viewBox="0 0 120 40" preserveAspectRatio="none" focusable="false">
                   <path d="M0 4q7.5-4 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V40H0Z" />
                 </svg>
               </span>
             )}
-            <span className="submit-button__label">Submit</span>
+            <span className="submit-button__label" aria-live="polite">
+              {orderStage === 'idle' ? 'Submit' : orderStage === 'prepping' ? 'Prepping' : 'Ordered'}
+            </span>
           </Button>
         </Container>
       </AppShell.Footer>
