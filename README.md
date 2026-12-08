@@ -20,10 +20,11 @@ than the cortado.
 An alert shows the espresso and milk composition of the selected coffee.
 Use the slider to choose decaf, 50% caffeine, or 100% caffeine; the emoji next
 to the label changes with the selection.
-Check "With creamer?" to choose a required flavor from the dropdown and an
-amount of 25%, 50%, 75%, or 100%. No flavor is initially selected, and the
-amount defaults to 50%.
-Enter a name and phone number under "Your Information"; this preview does not
+Check "Make it sweet?" to choose a required flavor from the dropdown and a
+sweetness level of 25%, 50%, 75%, or 100%. The emoji next to the level changes
+with the selection. No flavor is initially selected, and the level defaults to
+50%.
+Enter a name and phone number under "Who is this coffee for?"; this preview does not
 save them or send order-ready texts.
 The fixed Place order button previews an order: it disables itself, shows "Locking order in"
 with a half-filled chocolate wave for two seconds, then fills completely and

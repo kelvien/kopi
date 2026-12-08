@@ -24,8 +24,13 @@ const creamerFlavors = [
   { value: 'cinnamon-coffee-cake', label: 'Cinnamon coffee cake' },
   { value: 'gingerbread', label: 'Gingerbread' },
 ];
-const creamerAmounts = [25, 50, 75, 100];
-const creamerMarks = creamerAmounts.map((value) => ({ value }));
+const creamerAmounts = [
+  { value: 25, emoji: '🍯🤏' },
+  { value: 50, emoji: '🍯🍯' },
+  { value: 75, emoji: '🍯🍯🍯' },
+  { value: 100, emoji: '🍯🍯🍯🍯🍯✨' },
+];
+const creamerMarks = creamerAmounts.map(({ value }) => ({ value }));
 
 function CoffeeIcon({ type, selected }) {
   const clipId = useId();
@@ -155,7 +160,7 @@ function App() {
             </Stack>
             <Stack gap="sm">
               <Checkbox
-                label="With creamer?"
+                label="Make it sweet?"
                 checked={withCreamer}
                 onChange={(event) => setWithCreamer(event.currentTarget.checked)}
               />
@@ -171,7 +176,9 @@ function App() {
                     error={flavorError}
                   />
                   <Stack gap="xs">
-                    <Text fw={500}>Creamer amount</Text>
+                    <Text fw={500}>
+                      Sweetness level <span aria-hidden="true">{creamerAmounts.find(({ value }) => value === creamerAmount).emoji}</span>
+                    </Text>
                     <div>
                       <Slider
                         className="creamer-slider"
@@ -183,18 +190,18 @@ function App() {
                         value={creamerAmount}
                         onChange={setCreamerAmount}
                         label={null}
-                        thumbLabel="Creamer amount"
-                        thumbValueText={(value) => `${value}% creamer`}
+                        thumbLabel="Sweetness level"
+                        thumbValueText={(value) => `${value}% sweetness`}
                       />
                       <div className="creamer-slider__labels">
-                        {creamerAmounts.map((value) => <span key={value}>{value}%</span>)}
+                        {creamerAmounts.map(({ value }) => <span key={value}>{value}%</span>)}
                       </div>
                     </div>
                   </Stack>
                 </Stack>
               )}
             </Stack>
-            <Fieldset legend="Your Information">
+            <Fieldset legend="Who is this coffee for?">
               <Stack gap="sm">
                 <TextInput label="Name" name="name" autoComplete="name" />
                 <TextInput
