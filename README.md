@@ -1,11 +1,11 @@
 # Kopi
 
-A static React and Mantine prototype for choosing a latte or cortado. The
+A static Next.js and Mantine prototype for choosing a latte or cortado. The
 selection does not place an order yet.
 
 ## Preview
 
-With Node.js 20.19+ (20.x) or 22.12+ installed, run:
+With Node.js 20.9+ installed, run:
 
 ```sh
 npm install
@@ -30,8 +30,9 @@ The Place order button stays at the bottom of the screen and previews an order: 
 with a half-filled chocolate wave for two seconds, then fills completely and
 shows "Ordered". This animation does not send an order.
 
-Run `npm run build` to generate static files in `dist/`; React renders the
-interface in the browser.
+Run `npm run build` to export static files to `out/` (`output: 'export'` in
+`next.config.mjs`); the page is pre-rendered and React hydrates it in the
+browser.
 
 ## GitHub Pages
 

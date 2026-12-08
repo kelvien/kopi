@@ -1,9 +1,8 @@
+'use client';
+
 import { useEffect, useId, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import { Alert, AppShell, Button, Checkbox, Container, Fieldset, MantineProvider, NativeSelect, SegmentedControl, Slider, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, AppShell, Button, Checkbox, Container, Fieldset, NativeSelect, SegmentedControl, Slider, Stack, Text, TextInput } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import '@mantine/core/styles.css';
-import './styles.css';
 
 const coffeeBrown = '#795332';
 
@@ -68,7 +67,7 @@ function CoffeeIcon({ type, selected }) {
   );
 }
 
-function App() {
+export default function OrderApp() {
   const [coffee, setCoffee] = useState('latte');
   const [caffeine, setCaffeine] = useState(2);
   const [withCreamer, setWithCreamer] = useState(false);
@@ -243,9 +242,3 @@ function App() {
     </AppShell>
   );
 }
-
-createRoot(document.getElementById('root')).render(
-  <MantineProvider>
-    <App />
-  </MantineProvider>
-);
