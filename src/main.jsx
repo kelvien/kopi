@@ -87,8 +87,8 @@ function App() {
   }, [orderStage, reduceMotion]);
 
   return (
-    <AppShell footer={{ height: 80 }} padding="md">
-      <AppShell.Main>
+    <AppShell className="app-shell" padding="md">
+      <AppShell.Main className="app-shell__main">
         <Container size="xs" py="xl">
           <Stack gap="lg">
             <Stack gap="xs">
@@ -216,7 +216,7 @@ function App() {
           </Stack>
         </Container>
       </AppShell.Main>
-      <AppShell.Footer p="md">
+      <footer className="order-footer">
         <Container size="xs">
           <Button
             className="submit-button"
@@ -239,7 +239,7 @@ function App() {
             </span>
           </Button>
         </Container>
-      </AppShell.Footer>
+      </footer>
     </AppShell>
   );
 }

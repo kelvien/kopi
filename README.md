@@ -26,7 +26,7 @@ with the selection. No flavor is initially selected, and the level defaults to
 50%.
 Enter a name and phone number under "Who is this coffee for?"; this preview does not
 save them or send order-ready texts.
-The fixed Place order button previews an order: it disables itself, shows "Locking order in"
+The Place order button stays at the bottom of the screen and previews an order: it disables itself, shows "Locking order in"
 with a half-filled chocolate wave for two seconds, then fills completely and
 shows "Ordered". This animation does not send an order.
 

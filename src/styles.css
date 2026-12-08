@@ -1,5 +1,30 @@
 html {
-  scroll-padding-bottom: calc(var(--app-shell-footer-offset, 0px) + env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
+  --order-footer-height: 5rem;
+  scroll-padding-bottom: calc(var(--order-footer-height) + env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.app-shell__main {
+  flex: 1;
+  min-height: auto;
+}
+
+/* Sticky rather than fixed so mobile toolbar resizing can't leave space below it. */
+.order-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 100;
+  box-sizing: border-box;
+  min-height: calc(var(--order-footer-height) + env(safe-area-inset-bottom, 0px));
+  padding: var(--mantine-spacing-md);
+  padding-bottom: calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--mantine-color-gray-3);
+  background-color: var(--mantine-color-body);
 }
 
 .coffee-option {
