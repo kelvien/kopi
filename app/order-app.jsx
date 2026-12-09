@@ -90,6 +90,9 @@ export default function OrderApp() {
       <AppShell.Main className="app-shell__main">
         <Container size="xs" py="xl">
           <Stack gap="lg">
+            <header className="greeting">
+              <h1 className="greeting__text">What is for today?</h1>
+            </header>
             <Stack gap="xs">
               <SegmentedControl
                 role="radiogroup"
