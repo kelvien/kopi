@@ -12,9 +12,10 @@ npm install
 npm run dev
 ```
 
-Open the URL shown in the terminal. A "What is for today?" greeting writes
-itself in cursive at the top (shown immediately when reduced motion is
-requested). Latte is selected initially; use a mouse,
+Open the URL shown in the terminal. A time-based greeting writes itself in
+cursive at the top: "Good morning", "Good afternoon", or "Good evening",
+depending on the local time when the page opens. It appears immediately when
+reduced motion is requested. Latte is selected initially; use a mouse,
 touch, or keyboard to select a coffee. The selected cup fills with a gentle
 wave that stops once the cup is full. Animation is disabled when reduced motion
 is requested. The cup icons are bottom-aligned, with the latte slightly larger

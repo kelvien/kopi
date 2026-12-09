@@ -31,6 +31,13 @@ const creamerAmounts = [
 ];
 const creamerMarks = creamerAmounts.map(({ value }) => ({ value }));
 
+function getGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
 function CoffeeIcon({ type, selected }) {
   const clipId = useId();
   const isLatte = type === 'latte';
@@ -74,9 +81,14 @@ export default function OrderApp() {
   const [creamerFlavor, setCreamerFlavor] = useState('');
   const [creamerAmount, setCreamerAmount] = useState(50);
   const [orderStage, setOrderStage] = useState('idle');
+  const [greeting, setGreeting] = useState('Good morning');
   const reduceMotion = useReducedMotion();
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
   const flavorError = withCreamer && !creamerFlavor ? 'Choose a flavor.' : undefined;
+
+  useEffect(() => {
+    setGreeting(getGreeting());
+  }, []);
 
   useEffect(() => {
     if (orderStage !== 'prepping') return;
@@ -91,7 +103,7 @@ export default function OrderApp() {
         <Container size="xs" py="xl">
           <Stack gap="lg">
             <header className="greeting">
-              <h1 className="greeting__text">What is for today?</h1>
+              <h1 className="greeting__text">{greeting}</h1>
             </header>
             <Stack gap="xs">
               <SegmentedControl
