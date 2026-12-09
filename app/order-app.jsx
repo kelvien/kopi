@@ -200,7 +200,10 @@ export default function OrderApp() {
                 </Stack>
               )}
             </Stack>
-            <Fieldset legend="Who is this coffee for?">
+            <Fieldset
+              legend="Who is this coffee for?"
+              styles={{ legend: { fontWeight: 700 } }}
+            >
               <Stack gap="sm">
                 <TextInput label="Name" name="name" autoComplete="name" />
                 <TextInput
