@@ -25,9 +25,9 @@ const creamerFlavors = [
 ];
 const creamerAmounts = [
   { value: 25, emoji: '🍯🤏' },
-  { value: 50, emoji: '🍯🍯' },
-  { value: 75, emoji: '🍯🍯🍯' },
-  { value: 100, emoji: '🍯🍯🍯🍯🍯✨' },
+  { value: 50, emoji: '🍯🍯🍯' },
+  { value: 75, emoji: '🍯🍯🍯🍯🍯' },
+  { value: 100, emoji: '🍯🍯🍯🍯🍯🍯🍯✨' },
 ];
 const creamerMarks = creamerAmounts.map(({ value }) => ({ value }));
 
@@ -105,6 +105,12 @@ export default function OrderApp() {
             <header className="greeting">
               <h1 className="greeting__text">{greeting}</h1>
             </header>
+            <Text className="bean-origin">
+              Today&apos;s coffee beans are from{' '}
+              <a href="https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb">
+                Mt. Comfort Coffee Organic Peru Medium Roast
+              </a>
+            </Text>
             <Stack gap="xs">
               <SegmentedControl
                 role="radiogroup"

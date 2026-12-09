@@ -56,6 +56,19 @@ html {
   animation: greeting-write 2.6s cubic-bezier(0.45, 0.05, 0.35, 1) 0.3s forwards;
 }
 
+.bean-origin {
+  margin-top: calc(-1 * var(--mantine-spacing-md));
+  color: var(--mantine-color-dark-4);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.bean-origin a {
+  color: var(--mantine-color-dark-7);
+  font-weight: 700;
+}
+
 @keyframes greeting-write {
   to {
     -webkit-mask-position: 0 0;
