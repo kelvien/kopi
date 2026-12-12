@@ -179,7 +179,9 @@ ownership or prevent number guessing.
 
 ## Local development
 
-Use Node.js 22.12+ (22.x), Azure Functions Core Tools v4, and Azurite.
+Local development uses the Cosmos DB emulator in Docker; production uses Azure
+Cosmos DB. Use Node.js 22.12+ (22.x), Azure Functions Core Tools v4, Azurite
+(for Functions host storage), and Docker.
 
 ```sh
 npm ci
@@ -187,6 +189,29 @@ cp .env.example .env
 npm --prefix api ci
 cp api/local.settings.example.json api/local.settings.json
 ```
+
+Start the Cosmos DB for NoSQL emulator. Keep its ports bound to loopback: the
+emulator doesn't enforce authentication.
+
+```sh
+docker run --detach --name kopi-cosmos-emulator \
+  --publish 127.0.0.1:8081:8081 \
+  --publish 127.0.0.1:8080:8080 \
+  --publish 127.0.0.1:1234:1234 \
+  --mount type=volume,source=kopi-cosmos-data,target=/data \
+  --env ENABLE_TELEMETRY=false \
+  mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
+```
+
+Once `curl --fail http://127.0.0.1:8080/ready` succeeds, create the database,
+containers, and a sample menu from the repository root:
+
+```sh
+node api/scripts/seed-cosmos-emulator.js
+```
+
+The seed script keeps existing items. The sample menu allows `+12025550123`
+and sets a sample bean as current.
 
 Start Azurite separately, then start the API and frontend in separate terminals:
 
@@ -204,50 +229,26 @@ CORS. The example frontend configuration calls `http://localhost:7071/api`.
 If you change the development port, update local CORS.
 In `npm run dev`, use the cookie icon in the top-right corner of the order
 page to clear the saved number and return to the WhatsApp number entry screen.
+To try the admin page at `/manage/`, set a local `ADMIN_PASSCODES` value of at
+least eight characters in `api/local.settings.json` and restart the API.
 
-The example Functions settings enable `KOPI_LOCAL_TEST_DATA`. Use
-`+12025550123` to enter the order page and try ordering. The API uses a sample
-bean and stores test orders in memory, so they disappear when the Functions
-host restarts. No Azure sign-in or Cosmos account is needed. To try the admin
-page at `/manage/`, set a local `ADMIN_PASSCODES` value of at least eight
-characters in `api/local.settings.json` and restart the API.
+The example Functions settings set `KOPI_COSMOS_EMULATOR` to `"true"` with an
+empty `COSMOS_ENDPOINT`. The emulator setting only works in local Functions
+development; deployed Function Apps always use Azure Cosmos DB through
+`COSMOS_ENDPOINT` and their managed identity. Data survives restarts in the
+`kopi-cosmos-data` Docker volume. Use `docker start kopi-cosmos-emulator` to
+start the same container again, and open [Data Explorer](http://127.0.0.1:1234)
+to inspect local data.
 
 Without `NEXT_PUBLIC_API_BASE_URL`, the site explains that ordering
 is unavailable and disables submission. No customer data or credentials belong
 in a `NEXT_PUBLIC_` variable: these are embedded in the public JavaScript bundle
 at build time. Rebuild the site after changing the API URL.
 
-### Persistent local orders with the Cosmos emulator
-
-With Docker running, start the Cosmos DB for NoSQL emulator. Keep its ports
-bound to loopback: the emulator doesn't enforce authentication.
-
-```sh
-docker run --detach --name kopi-cosmos-emulator \
-  --publish 127.0.0.1:8081:8081 \
-  --publish 127.0.0.1:8080:8080 \
-  --publish 127.0.0.1:1234:1234 \
-  --mount type=volume,source=kopi-cosmos-data,target=/data \
-  --env ENABLE_TELEMETRY=false \
-  mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
-```
-
-Once `curl --fail http://127.0.0.1:8080/ready` succeeds, set
-`KOPI_COSMOS_EMULATOR` to `"true"` and `KOPI_LOCAL_TEST_DATA` to `"false"` in
-`api/local.settings.json`. Leave `COSMOS_ENDPOINT` empty. Run
-`node api/scripts/seed-cosmos-emulator.js` from the repository root, then restart
-the Functions API. The seed script keeps existing items; use `+12025550123`
-with the default sample menu.
-
-Orders survive restarts in the `kopi-cosmos-data` Docker volume. Use
-`docker start kopi-cosmos-emulator` to start the same container again, and
-open [Data Explorer](http://127.0.0.1:1234) to inspect local data. Azurite is
-still required for Functions host storage.
-
 ### Azure development account
 
 To test against a separate Azure development Cosmos account instead, set
-`KOPI_COSMOS_EMULATOR` and `KOPI_LOCAL_TEST_DATA` to `"false"` and fill in
+`KOPI_COSMOS_EMULATOR` to `"false"` and fill in
 `COSMOS_ENDPOINT` in `api/local.settings.json`. Sign in with `az login`; your development identity
 needs the Cosmos DB Built-in Data Contributor **data-plane** role on the `kopi`
 database, which covers the `orders` and `menu` containers. Azure subscription

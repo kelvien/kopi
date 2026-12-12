@@ -5,12 +5,10 @@ import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from './admin.
 import { checkPhone, findCustomer } from './allowed-phones.js';
 import { beanType, getCurrentBean, loadOrderBean } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
-import { getLocalRepositories } from './local-repositories.js';
 import { addPhone, createBean, getMenu, removePhone, setCurrentBean, updateBean } from './menu-admin.js';
 import { createOrder } from './orders.js';
 
 const emulatorOptions = getEmulatorOptions(process.env);
-const localRepositories = getLocalRepositories(process.env);
 let database;
 function getContainer(setting) {
   if (!database) {
@@ -29,7 +27,6 @@ function getContainer(setting) {
 }
 
 function repository(setting) {
-  if (localRepositories) return localRepositories[setting];
   const container = getContainer(setting);
   return {
     create: (document) => container.items.create(document),

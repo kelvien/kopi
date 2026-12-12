@@ -1,0 +1,60 @@
+import { allowedPhonesId } from '../src/allowed-phones.js';
+import { beanType, currentBeanId } from '../src/beans.js';
+
+export const sampleBean = {
+  id: 'local-test-bean',
+  type: beanType,
+  name: 'Local Test Roast',
+  fullCaffGrindSize: 12,
+  halfCaffGrindSize: 14,
+  decafGrindSize: 16,
+};
+export const samplePhone = '+12025550123';
+
+// In-memory stand-ins for the Cosmos repositories in functions.js, used only by tests.
+export function memoryRepositories() {
+  let etag = 0;
+  const menu = new Map([
+    { id: allowedPhonesId, phones: [{ phone: samplePhone, name: 'Test Customer' }] },
+    { id: currentBeanId, beanId: sampleBean.id },
+    sampleBean,
+  ].map((document) => [document.id, { ...document, _etag: String(++etag) }]));
+  const orders = new Map();
+
+  return {
+    menu: {
+      read: async (id) => menu.get(id),
+      listBeans: async () => [...menu.values()].filter((document) => document.type === beanType),
+      async create(document) {
+        if (menu.has(document.id)) throw Object.assign(new Error('Item already exists.'), { code: 409 });
+        menu.set(document.id, { ...document, _etag: String(++etag) });
+      },
+      async upsert(document) {
+        menu.set(document.id, { ...document, _etag: String(++etag) });
+      },
+      async replace(document, expectedEtag) {
+        if (menu.get(document.id)?._etag !== expectedEtag) {
+          throw Object.assign(new Error('Item changed.'), { code: 412 });
+        }
+        menu.set(document.id, { ...document, _etag: String(++etag) });
+      },
+    },
+    orders: {
+      async create(order) {
+        if (orders.has(order.id)) throw Object.assign(new Error('Order already exists.'), { code: 409 });
+        orders.set(order.id, order);
+      },
+      read: async (id) => orders.get(id),
+      listRecent: async () => [...orders.values()]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 200),
+      async updateStatus(id, status, updatedAt) {
+        const order = orders.get(id);
+        if (!order) return undefined;
+        const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, { status, at: updatedAt }] };
+        orders.set(id, updated);
+        return updated;
+      },
+    },
+  };
+}

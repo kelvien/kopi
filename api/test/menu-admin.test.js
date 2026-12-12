@@ -2,13 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findCustomer } from '../src/allowed-phones.js';
 import { loadOrderBean } from '../src/beans.js';
-import { getLocalRepositories } from '../src/local-repositories.js';
 import { addPhone, createBean, getMenu, removePhone, setCurrentBean, updateBean } from '../src/menu-admin.js';
+import { memoryRepositories } from './memory-repositories.js';
 
-const menuRepository = () => getLocalRepositories({
-  KOPI_LOCAL_TEST_DATA: 'true',
-  AZURE_FUNCTIONS_ENVIRONMENT: 'Development',
-}).COSMOS_MENU_CONTAINER;
+const menuRepository = () => memoryRepositories().menu;
 
 test('adds, edits, and switches the current bean', async () => {
   const menu = menuRepository();

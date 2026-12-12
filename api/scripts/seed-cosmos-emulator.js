@@ -1,7 +1,23 @@
 import { readFile } from 'node:fs/promises';
 import { CosmosClient } from '@azure/cosmos';
 import { getEmulatorOptions } from '../src/cosmos-emulator.js';
-import { localMenuDocuments } from '../src/local-repositories.js';
+import { allowedPhonesId } from '../src/allowed-phones.js';
+import { beanType, currentBeanId } from '../src/beans.js';
+
+// Sample menu for a fresh emulator; existing items are left unchanged.
+const sampleBean = {
+  id: 'local-test-bean',
+  type: beanType,
+  name: 'Local Test Roast',
+  fullCaffGrindSize: 12,
+  halfCaffGrindSize: 14,
+  decafGrindSize: 16,
+};
+const sampleMenu = [
+  { id: allowedPhonesId, phones: [{ phone: '+12025550123', name: 'Test Customer' }] },
+  { id: currentBeanId, beanId: sampleBean.id },
+  sampleBean,
+];
 
 const settings = new URL('../local.settings.json', import.meta.url);
 const { Values: config } = JSON.parse(await readFile(settings, 'utf8'));
@@ -21,7 +37,7 @@ await database.containers.createIfNotExists({
 const { container: menu } = await database.containers.createIfNotExists({
   id: config.COSMOS_MENU_CONTAINER, partitionKey,
 });
-for (const document of localMenuDocuments()) {
+for (const document of sampleMenu) {
   try {
     await menu.items.create(document);
   } catch (error) {
