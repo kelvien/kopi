@@ -189,6 +189,25 @@ beans and sets the current caffeinated and decaf beans, and the **Customers**
 tab adds or removes allowed phone numbers with their names. It is not linked from the order page and asks
 search engines not to index it.
 
+### Coffee photos
+
+Choosing **Ready (optional photo)** on an order opens **Snap the coffee**
+before the status changes. **Add photo** opens the camera on a phone, or a
+file picker on a computer. Choose
+**Save photo & mark ready**, or **Mark ready without photo** to skip the photo.
+The browser converts photos (including iPhone HEIC) to JPEG at up to 1600 pixels.
+On the order card, click **View photo** to open the full-size photo in a new tab.
+**Retake photo** replaces the order's photo.
+
+Photos are stored as `{photoId}.jpg` in the `coffee-photos` Blob container in
+the Functions storage account (Azurite locally). Unlike orders, they never
+expire. Each blob's metadata records the coffee, caffeine level, and time taken,
+but not customer details. The order saves `photo: { id, takenAt }`. The API
+serves photos at `/api/photos/{photoId}.jpg` without a passcode, so anyone with
+a photo's random URL can view it. The container itself stays private.
+Run **Deploy Azure infrastructure** once to create the container and raise the
+API request limit to 1 MiB for uploads.
+
 Admins sign in with a passcode. Each admin gets their own passcode of at least
 8 characters; shorter passcodes are ignored. Longer random passcodes are much
 harder to guess, because the admin API has no lockout or rate limit. To generate
@@ -215,7 +234,9 @@ marks the order `preparing` (**Preparing your Kopi**: "Alex, your decaf latte is
 being prepared.") or `ready` (**Kopi is ready!**: "Alex, your half-caff cortado is
 ready for pickup."), the API sends a notification, even if
 Kopi is closed. Each is a separate notification, so both stay in the
-notification center. Tapping either opens Kopi. Other status changes don't notify, and a
+notification center. If the order has a [coffee photo](#coffee-photos), the
+ready notification shows it; Android and desktop Chrome and Edge display it,
+while Safari and iPhone ignore it. Tapping either opens Kopi. Other status changes don't notify, and a
 notification failure never blocks the status change. Subscriptions that the
 push service reports as expired are removed from the order.
 
@@ -296,12 +317,15 @@ npm --prefix api ci
 ```
 
 Create the Cosmos emulator container below, then run `npm run setup` (or the
-VS Code task **Kopi: setup**). It is safe to re-run and only fills in what's
-missing: it creates `.env` and `api/local.settings.json` from the examples,
+VS Code task **Kopi: setup**). Setup preserves existing configuration: it
+creates `.env` and `api/local.settings.json` from the examples if missing,
 generates local web push keys and copies the public key into `.env`, sets the
 admin passcode to `12345678` if none is set, starts the emulator container,
-waits until it's ready, and seeds the sample menu and orders. The manual steps below do the
-same thing.
+waits until it's ready, and reseeds the sample menu and orders.
+
+**Every seed run deletes all existing orders and menu data (including beans,
+blends, and the customer allow-list) in the configured local Cosmos emulator
+containers.** Azurite photos and Azure production data are not touched.
 
 Start the Cosmos DB for NoSQL emulator. Keep its ports bound to loopback: the
 emulator doesn't enforce authentication.
@@ -316,19 +340,18 @@ docker run --detach --name kopi-cosmos-emulator \
   mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
 ```
 
-Once `curl --fail http://127.0.0.1:8080/ready` succeeds, create the database,
-containers, and a sample menu from the repository root:
+Once `curl --fail http://127.0.0.1:8080/ready` succeeds and
+`api/local.settings.json` is configured, you can rerun just the seed from the
+repository root:
 
 ```sh
 node api/scripts/seed-cosmos-emulator.js
 ```
 
-The seed script keeps existing items. The sample menu allows `+12345678901` (named Dev)
-and sets a sample caffeinated bean and a sample decaf bean as current. It also adds
-five sample orders from Dev, one in each status (received, preparing, ready,
-picked up, cancelled), placed in the hour before seeding. Re-running the seed
-resets those five orders (status, times, and saved beans) without touching other
-orders or the menu.
+The sample menu allows `+12345678901` (named Dev) and sets a sample caffeinated
+bean and a sample decaf bean as current. It also adds five sample orders from
+Dev, one in each status (received, preparing, ready, picked up, cancelled),
+placed in the hour before seeding.
 
 `npm run dev:all` in any terminal, or **Terminal > Run Task > Kopi: dev** (or
 Shift+Cmd+B) in VS Code, starts the Cosmos emulator container, Azurite (data in

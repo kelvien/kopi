@@ -5,9 +5,11 @@ import {
   Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, fetchAdminOrders, updateAdminHalfCaffGrind, updateAdminOrderNote, updateAdminOrderStatus,
+  apiConfigured, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderNote, updateAdminOrderStatus,
+  uploadAdminOrderPhoto,
 } from '../api-client';
 import MenuManager from './menu-manager';
+import ReadyPhotoDialog from './ready-photo';
 
 const coffeeBrown = '#795332';
 const passcodeKey = 'kopi-admin-passcode';
@@ -24,16 +26,18 @@ const orderTabs = {
   current: { label: 'Current order', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
   past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders in the last 30 days.', newestFirst: true },
 };
-const labelOf = (value) => statuses.find((option) => option.value === value)?.label ?? value;
+const actionLabelOf = (value) => value === 'ready'
+  ? 'Ready (optional photo)'
+  : statuses.find((option) => option.value === value)?.label ?? value;
 
 // Buttons for moving an order one step back or forward, or cancelling it.
 function actionsFor(status) {
   if (status === 'cancelled') return [{ status: 'received', label: 'Reopen', variant: 'default' }];
   const index = flow.indexOf(status);
   const actions = [];
-  if (index > 0) actions.push({ status: flow[index - 1], label: `← ${labelOf(flow[index - 1])}`, variant: 'default' });
+  if (index > 0) actions.push({ status: flow[index - 1], label: `← ${actionLabelOf(flow[index - 1])}`, variant: 'default' });
   if (index >= 0 && index < flow.length - 1) {
-    actions.push({ status: flow[index + 1], label: `${labelOf(flow[index + 1])} →`, variant: 'filled', color: coffeeBrown });
+    actions.push({ status: flow[index + 1], label: `${actionLabelOf(flow[index + 1])} →`, variant: 'filled', color: coffeeBrown });
   }
   actions.push({ status: 'cancelled', label: 'Cancel', variant: 'light', color: 'red' });
   return actions;
@@ -154,6 +158,9 @@ export default function AdminApp() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState({});
   const [tab, setTab] = useState('current');
+  // The order whose "Ready" photo dialog is open.
+  const [photoOrderId, setPhotoOrderId] = useState(null);
+  const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
   const orderTab = orderTabs[tab];
   // Current orders are served oldest first (the API's order); past orders show the most recent first.
   const visibleOrders = orders && orderTab && (() => {
@@ -216,6 +223,27 @@ export default function AdminApp() {
     } finally {
       setSaving((current) => ({ ...current, [id]: false }));
     }
+  }
+
+  // Errors are shown in the photo dialog; returns false if the admin was signed out.
+  async function uploadPhoto(photo) {
+    const id = photoOrderId;
+    try {
+      const updated = await uploadAdminOrderPhoto(passcode, id, photo);
+      setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
+      return true;
+    } catch (uploadError) {
+      if (uploadError.status !== 401) throw uploadError;
+      setPhotoOrderId(null);
+      signOut(uploadError.message);
+      return false;
+    }
+  }
+
+  async function markPhotoOrderReady() {
+    const id = photoOrderId;
+    setPhotoOrderId(null);
+    await changeStatus(id, 'ready');
   }
 
   // Saves a note or half-caff grind size; returns whether it was saved.
@@ -316,6 +344,20 @@ export default function AdminApp() {
                             </Text>
                           </Stack>
                         </Group>
+                        {order.photoId && (
+                          <Button
+                            component="a"
+                            href={photoUrl(order.photoId)}
+                            target="_blank"
+                            rel="noreferrer"
+                            size="xs"
+                            variant="light"
+                            color={coffeeBrown}
+                            style={{ alignSelf: 'flex-start' }}
+                          >
+                            View photo
+                          </Button>
+                        )}
                         {order.caffeine === 1 && (
                           <HalfCaffGrind
                             order={order}
@@ -336,7 +378,9 @@ export default function AdminApp() {
                               variant={action.variant}
                               color={action.color}
                               disabled={saving[order.id]}
-                              onClick={() => changeStatus(order.id, action.status)}
+                              onClick={() => (action.status === 'ready'
+                                ? setPhotoOrderId(order.id)
+                                : changeStatus(order.id, action.status))}
                             >
                               {action.label}
                             </Button>
@@ -351,6 +395,12 @@ export default function AdminApp() {
           )
         )}
       </Stack>
+      <ReadyPhotoDialog
+        order={photoOrder}
+        onClose={() => setPhotoOrderId(null)}
+        onUpload={uploadPhoto}
+        onReady={markPhotoOrderReady}
+      />
     </Container>
   );
 }

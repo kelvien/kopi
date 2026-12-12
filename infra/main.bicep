@@ -77,6 +77,15 @@ resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/con
   }
 }
 
+// Photos of finished coffees, served by the API's photos function. They never expire.
+resource photoContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
+  parent: blobService
+  name: 'coffee-photos'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
 resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
   name: '${namePrefix}-cosmos-${suffix}'
   location: cosmosLocation
@@ -202,7 +211,8 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
       appSettings: [
         { name: 'AzureWebJobsStorage', value: storageConnection }
         { name: 'DEPLOYMENT_STORAGE_CONNECTION_STRING', value: storageConnection }
-        { name: 'FUNCTIONS_REQUEST_BODY_SIZE_LIMIT', value: '16384' }
+        // Large enough for a resized coffee photo (photos.js maxPhotoBytes); other requests are small JSON.
+        { name: 'FUNCTIONS_REQUEST_BODY_SIZE_LIMIT', value: '1048576' }
         { name: 'COSMOS_ENDPOINT', value: cosmos.properties.documentEndpoint }
         { name: 'COSMOS_DATABASE', value: databaseName }
         { name: 'COSMOS_CONTAINER', value: containerName }

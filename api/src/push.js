@@ -62,7 +62,8 @@ const statusMessages = {
 };
 
 // Returns the notification for the order's current status, or null when that status doesn't notify.
-export function statusNotification(order) {
+// photoUrl(id) gives the public URL of a coffee photo; the ready notification shows it when there is one.
+export function statusNotification(order, photoUrl) {
   const message = statusMessages[order?.status];
   if (!message) return null;
   const coffee = [caffeineLabels[order.caffeine], coffees.has(order.coffee) ? order.coffee : 'coffee']
@@ -75,12 +76,13 @@ export function statusNotification(order) {
     // and a repeated status replaces its own earlier notification.
     tag: `order-${order.id}-${order.status}`,
     url: '/order/',
+    ...(order.status === 'ready' && order.photo?.id && photoUrl && { image: photoUrl(order.photo.id) }),
   };
 }
 
 // A subscription the push service no longer accepts is removed.
-export async function notifyOrderStatus(order, repository, send) {
-  const notification = statusNotification(order);
+export async function notifyOrderStatus(order, repository, send, photoUrl) {
+  const notification = statusNotification(order, photoUrl);
   if (!notification || !order.pushSubscription) return 'skipped';
   try {
     await send(order.pushSubscription, JSON.stringify(notification));

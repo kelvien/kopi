@@ -10,6 +10,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(data.title || 'Kopi', {
     body: data.body || 'Your order has an update.',
     icon: '/favicon.png',
+    // A photo of the finished coffee; browsers that can't show large images ignore it.
+    ...(typeof data.image === 'string' && /^https?:\/\//.test(data.image) && { image: data.image }),
     // renotify alerts again if the same status is sent twice, instead of replacing it silently.
     ...(tag && { tag, renotify: true }),
     data: { url: data.url || '/order/' },

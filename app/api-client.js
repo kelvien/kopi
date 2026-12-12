@@ -86,6 +86,18 @@ export async function updateAdminHalfCaffGrind(passcode, id, halfCaffGrindSize) 
   return order;
 }
 
+// photo is a JPEG Blob.
+export async function uploadAdminOrderPhoto(passcode, id, photo) {
+  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/photo`, {
+    method: 'PUT',
+    headers: adminHeaders(passcode, { 'Content-Type': 'image/jpeg' }),
+    body: photo,
+  });
+  return order;
+}
+
+export const photoUrl = (photoId) => `${apiBaseUrl}/photos/${encodeURIComponent(photoId)}.jpg`;
+
 export async function setAdminHalfCaffBlend(passcode, caffeinatedBeanId, decafBeanId, grindSize) {
   return (await sendAdminJson(passcode, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, grindSize })).blend;
 }

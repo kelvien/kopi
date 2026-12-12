@@ -1,0 +1,111 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Group, Image, Modal, Stack, Text } from '@mantine/core';
+import { photoUrl } from '../api-client';
+
+const coffeeBrown = '#795332';
+const maxSide = 1600;
+// The API accepts up to 1,000,000 bytes.
+const maxBytes = 900_000;
+
+// Resizes any image the browser can show (including iPhone HEIC photos) to a JPEG small enough to upload.
+async function toJpeg(file) {
+  const source = URL.createObjectURL(file);
+  try {
+    const image = new window.Image();
+    image.src = source;
+    await image.decode();
+    const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(image.naturalWidth * scale);
+    canvas.height = Math.round(image.naturalHeight * scale);
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.85, 0.75, 0.6, 0.45]) {
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (blob && blob.size <= maxBytes) return blob;
+    }
+    throw new Error('That photo is too large. Try another one.');
+  } catch (error) {
+    if (error.message.startsWith('That photo')) throw error;
+    throw new Error('That file could not be read as a photo.');
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}
+
+// Asks for a photo of the finished coffee before marking the order ready. The photo is optional.
+export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) {
+  const input = useRef(null);
+  const [photo, setPhoto] = useState(null);
+  const [preview, setPreview] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setPhoto(null);
+    setError('');
+  }, [order?.id]);
+
+  useEffect(() => {
+    if (!photo) {
+      setPreview('');
+      return undefined;
+    }
+    const url = URL.createObjectURL(photo);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photo]);
+
+  async function choose(event) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    setError('');
+    setBusy(true);
+    try {
+      setPhoto(await toJpeg(file));
+    } catch (chooseError) {
+      setError(chooseError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markReady() {
+    setBusy(true);
+    setError('');
+    try {
+      if (photo && !(await onUpload(photo))) return;
+      setPhoto(null);
+      await onReady();
+    } catch (uploadError) {
+      setError(uploadError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const existing = !photo && order?.photoId ? photoUrl(order.photoId) : '';
+  const shown = preview || existing;
+
+  return (
+    <Modal opened={!!order} onClose={busy ? () => {} : onClose} title="Snap the coffee" centered>
+      <Stack gap="sm">
+        <Text size="sm">You can add a photo of {order?.name ? `${order.name}'s` : 'this'} coffee before marking it ready.</Text>
+        {shown && <Image src={shown} alt="Photo of the finished coffee" radius="md" mah={360} fit="contain" />}
+        {error && <Alert color="red" role="alert">{error}</Alert>}
+        <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={choose} />
+        <Button variant="light" color={coffeeBrown} disabled={busy} onClick={() => input.current?.click()}>
+          {shown ? 'Retake photo' : 'Add photo'}
+        </Button>
+        <Group justify="flex-end" gap="xs">
+          <Button variant="subtle" color="gray" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button color={coffeeBrown} loading={busy} onClick={markReady}>
+            {photo ? 'Save photo & mark ready' : shown ? 'Mark ready' : 'Mark ready without photo'}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
