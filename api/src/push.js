@@ -71,7 +71,7 @@ export function statusNotification(order) {
   return {
     title: message.title,
     body: message.body(order.customer?.name, coffee),
-    // One tag per order, so "ready" replaces "being prepared" instead of stacking.
+    // One tag per order, so "ready" replaces "being prepared" instead of stacking; public/sw.js still alerts for it.
     tag: `order-${order.id}`,
     url: '/order/',
   };

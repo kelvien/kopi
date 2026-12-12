@@ -1,4 +1,4 @@
-// Shows the "order ready" notification even when Kopi isn't open.
+// Shows order notifications (being prepared, ready) even when Kopi isn't open.
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -6,12 +6,20 @@ self.addEventListener('push', (event) => {
   } catch {
     // Show a generic notification for an unexpected payload.
   }
-  event.waitUntil(self.registration.showNotification(data.title || 'Kopi', {
-    body: data.body || 'Your order has an update.',
-    icon: '/favicon.png',
-    tag: data.tag,
-    data: { url: data.url || '/order/' },
-  }));
+  event.waitUntil((async () => {
+    const tag = typeof data.tag === 'string' && data.tag ? data.tag : undefined;
+    // A notification with the same tag would otherwise be replaced silently, so "ready" wouldn't alert
+    // while "being prepared" is still showing. Close the earlier one and alert again.
+    if (tag) {
+      for (const earlier of await self.registration.getNotifications({ tag })) earlier.close();
+    }
+    await self.registration.showNotification(data.title || 'Kopi', {
+      body: data.body || 'Your order has an update.',
+      icon: '/favicon.png',
+      ...(tag && { tag, renotify: true }),
+      data: { url: data.url || '/order/' },
+    });
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {
