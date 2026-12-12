@@ -8,6 +8,8 @@ const html = readFileSync(new URL('index.html', output), 'utf8');
 test('exports a phone entry page and a separate gated order page', () => {
   assert.match(html, /<input\b[^>]*\bname="phone"/);
   assert.match(html, /WhatsApp phone number/);
+  assert.equal((html.match(/aria-label="Phone number digit \d+ of 11"/g) ?? []).length, 11);
+  assert.match(html, /autocomplete="tel"/i);
   assert.match(html, />Continue</);
   assert.doesNotMatch(html, /\bid="order-form"/);
   assert.doesNotMatch(html, /Public order queue|Recent orders/);

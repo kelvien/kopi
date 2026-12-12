@@ -4,9 +4,10 @@ A Next.js and Mantine coffee-ordering site with an Azure Functions API and Cosmo
 DB persistence. An order is only shown as received after the API confirms it was
 stored.
 
-Enter an approved WhatsApp phone number on the front page to continue to the
-order page. A cookie keeps the number for 30 days so returning visitors can
-enter without typing it again. The cookie contains the phone number and is sent
+Enter or paste an approved WhatsApp phone number in the individual digit boxes
+on the front page to continue to the order page. A cookie keeps the number for
+30 days so returning visitors can enter without typing it again. The cookie
+contains the phone number and is sent
 to the website on requests; it uses `SameSite=Lax` and, on HTTPS, `Secure`.
 Clearing browser cookies signs the visitor out. The number is rechecked when
 opening the order page and when placing an order. The customer's name comes
