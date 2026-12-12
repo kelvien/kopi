@@ -3,7 +3,7 @@ import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
-import { beanType, getCurrentBean, loadOrderBean } from './beans.js';
+import { beanType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { addPhone, createBean, getMenu, removePhone, setCurrentBean, updateBean } from './menu-admin.js';
 import { createOrder } from './orders.js';
@@ -116,7 +116,7 @@ app.http('orders', {
         body,
         repository('COSMOS_CONTAINER'),
         (phone) => findCustomer(phone, menu),
-        () => loadOrderBean(menu),
+        (caffeine) => loadOrderBeans(menu, caffeine),
       );
       return { ...response, headers };
     } catch (error) {
@@ -186,7 +186,7 @@ app.http('beans', {
   authLevel: 'anonymous',
   handler: async (_request, context) => {
     try {
-      const response = await getCurrentBean(repository('COSMOS_MENU_CONTAINER'));
+      const response = await getCurrentBeans(repository('COSMOS_MENU_CONTAINER'));
       // Bean changes reach visitors within a minute.
       return { ...response, headers: { ...securityHeaders, 'Cache-Control': 'public, max-age=60' } };
     } catch (error) {

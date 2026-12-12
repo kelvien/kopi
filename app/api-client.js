@@ -36,9 +36,10 @@ export function checkPhone(phone, signal) {
   });
 }
 
-export async function fetchCurrentBean(signal) {
-  const { bean } = await request('/beans', { signal });
-  return bean;
+// Returns { caffeinated, decaf }; either is null when that type isn't on today's menu.
+export async function fetchCurrentBeans(signal) {
+  const { beans } = await request('/beans', { signal });
+  return beans;
 }
 
 export async function savePushSubscription(orderId, subscription) {
@@ -87,8 +88,9 @@ export async function updateAdminBean(passcode, id, bean) {
   return (await sendAdminJson(passcode, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
 }
 
-export async function setAdminCurrentBean(passcode, beanId) {
-  return (await sendAdminJson(passcode, '/manage/current-bean', 'PUT', { beanId })).currentBeanId;
+// caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.
+export async function setAdminCurrentBean(passcode, caffeine, beanId) {
+  return (await sendAdminJson(passcode, '/manage/current-bean', 'PUT', { caffeine, beanId })).currentBeanIds;
 }
 
 export async function addAdminPhone(passcode, phone, name) {

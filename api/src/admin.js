@@ -36,7 +36,30 @@ export function prepDurationMs(order) {
   return null;
 }
 
-const grindKeys = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
+const legacyGrindKeys = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
+
+// Orders store { caffeinated, decaf } beans; orders placed before bean types stored one "bean".
+function adminBeans(order) {
+  if (order.beans && typeof order.beans === 'object') {
+    return ['caffeinated', 'decaf'].filter((type) => order.beans[type]).map((type) => ({
+      type,
+      id: order.beans[type].id ?? null,
+      name: order.beans[type].name,
+      grindSize: order.beans[type].grindSize ?? null,
+    }));
+  }
+  if (!order.bean) return [];
+  const beans = [{
+    type: 'caffeinated',
+    id: order.bean.id ?? null,
+    name: order.bean.name,
+    grindSize: order.bean[legacyGrindKeys[order.caffeine]] ?? null,
+  }];
+  if (order.caffeine === 1 && order.bean.decafBean) {
+    beans.push({ type: 'decaf', id: order.bean.decafBean.id ?? null, name: order.bean.decafBean.name, grindSize: null });
+  }
+  return beans;
+}
 
 export function adminOrder(order) {
   return {
@@ -53,12 +76,7 @@ export function adminOrder(order) {
     createdAt: order.createdAt,
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
-    bean: order.bean ? {
-      id: order.bean.id ?? null,
-      name: order.bean.name,
-      grindSize: order.bean[grindKeys[order.caffeine]] ?? null,
-      decafBeanName: order.bean.decafBean?.name ?? null,
-    } : null,
+    beans: adminBeans(order),
   };
 }
 

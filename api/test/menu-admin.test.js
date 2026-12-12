@@ -1,36 +1,62 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findCustomer } from '../src/allowed-phones.js';
-import { loadOrderBean } from '../src/beans.js';
+import { loadOrderBeans } from '../src/beans.js';
 import { addPhone, createBean, getMenu, removePhone, setCurrentBean, updateBean } from '../src/menu-admin.js';
 import { memoryRepositories } from './memory-repositories.js';
 
 const menuRepository = () => memoryRepositories().menu;
 
-test('adds, edits, and switches the current bean', async () => {
+test('adds and edits typed beans, keeping only the grind sizes for the type', async () => {
   const menu = menuRepository();
-  const created = await createBean({ name: 'Peru Medium', url: 'https://example.com/peru', decafGrindSize: '16' }, menu);
+  assert.equal((await createBean({ name: 'Peru Medium' }, menu)).status, 400);
+  const created = await createBean({
+    name: 'Peru Medium', url: 'https://example.com/peru', caffeine: 'caffeinated', fullCaffGrindSize: '12', decafGrindSize: '16',
+  }, menu);
   assert.equal(created.status, 201);
   assert.equal(created.jsonBody.bean.id, 'peru-medium');
-  assert.equal(created.jsonBody.bean.decafGrindSize, 16);
-  assert.equal((await createBean({ name: 'Peru  medium' }, menu)).status, 409);
-  assert.equal((await createBean({ name: 'Bad', url: 'http://example.com' }, menu)).status, 400);
+  assert.equal(created.jsonBody.bean.fullCaffGrindSize, 12);
+  assert.equal(created.jsonBody.bean.decafGrindSize, null);
+  assert.equal((await createBean({ name: 'Peru  medium', caffeine: 'decaf' }, menu)).status, 409);
+  assert.equal((await createBean({ name: 'Bad', caffeine: 'decaf', url: 'http://example.com' }, menu)).status, 400);
 
-  const updated = await updateBean('peru-medium', { name: 'Peru Dark', fullCaffGrindSize: 'fine' }, menu);
-  assert.equal(updated.jsonBody.bean.name, 'Peru Dark');
+  const updated = await updateBean('peru-medium', { name: 'Peru Decaf', caffeine: 'decaf', decafGrindSize: 'fine' }, menu);
+  assert.equal(updated.jsonBody.bean.name, 'Peru Decaf');
+  assert.equal(updated.jsonBody.bean.caffeine, 'decaf');
   assert.equal(updated.jsonBody.bean.url, null);
-  assert.equal((await updateBean('current-beans', { name: 'X' }, menu)).status, 404);
-  assert.equal((await updateBean('peru-medium', { name: 'Peru Dark', decafBeanTypeId: 'peru-medium' }, menu)).status, 400);
-  assert.equal((await createBean({ name: 'Blend', decafBeanTypeId: 'missing' }, menu)).status, 400);
-  const mixed = await updateBean('local-test-bean', { name: 'Local Test Roast', decafBeanTypeId: 'peru-medium' }, menu);
-  assert.equal(mixed.jsonBody.bean.decafBeanTypeId, 'peru-medium');
+  assert.equal(updated.jsonBody.bean.fullCaffGrindSize, null);
+  assert.equal(updated.jsonBody.bean.decafGrindSize, 'fine');
+  assert.equal((await updateBean('current-beans', { name: 'X', caffeine: 'decaf' }, menu)).status, 404);
+});
 
-  assert.equal((await setCurrentBean({ beanId: 'missing' }, menu)).status, 404);
-  assert.equal((await setCurrentBean({ beanId: 'peru-medium' }, menu)).status, 200);
-  assert.equal((await loadOrderBean(menu)).fullCaffGrindSize, 'fine');
-  const { jsonBody } = await getMenu(menu);
-  assert.equal(jsonBody.currentBeanId, 'peru-medium');
-  assert.deepEqual(jsonBody.beans.map((bean) => bean.id), ['local-test-bean', 'peru-medium']);
+test('beans saved before types show no type and drop the old half-caff decaf link when edited', async () => {
+  const menu = menuRepository();
+  await menu.upsert({ id: 'house', type: 'bean', name: 'House', decafBeanTypeId: 'local-test-decaf', decafGrindSize: 9 });
+  assert.equal((await getMenu(menu)).jsonBody.beans.find((bean) => bean.id === 'house').caffeine, null);
+  await updateBean('house', { name: 'House', caffeine: 'caffeinated' }, menu);
+  const saved = await menu.read('house');
+  assert.equal(saved.decafBeanTypeId, undefined);
+  assert.equal(saved.decafGrindSize, undefined);
+});
+
+test('sets and clears the current caffeinated and decaf beans separately', async () => {
+  const menu = menuRepository();
+  await createBean({ name: 'Peru', caffeine: 'caffeinated', fullCaffGrindSize: 11 }, menu);
+  assert.deepEqual((await getMenu(menu)).jsonBody.currentBeanIds, { caffeinated: 'local-test-bean', decaf: 'local-test-decaf' });
+
+  assert.equal((await setCurrentBean({ caffeine: 'caffeinated', beanId: 'missing' }, menu)).status, 404);
+  assert.equal((await setCurrentBean({ caffeine: 'decaf', beanId: 'peru' }, menu)).status, 400);
+  assert.equal((await setCurrentBean({ caffeine: 'other', beanId: 'peru' }, menu)).status, 400);
+  const switched = await setCurrentBean({ caffeine: 'caffeinated', beanId: 'peru' }, menu);
+  assert.deepEqual(switched.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: 'local-test-decaf' });
+  assert.equal((await loadOrderBeans(menu, 2)).caffeinated.grindSize, 11);
+
+  const cleared = await setCurrentBean({ caffeine: 'decaf', beanId: null }, menu);
+  assert.deepEqual(cleared.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: null });
+  assert.equal(await loadOrderBeans(menu, 0), null);
+
+  // A current bean can't change type until it's off the menu.
+  assert.equal((await updateBean('peru', { name: 'Peru', caffeine: 'decaf' }, menu)).status, 409);
 });
 
 test('adds and removes allowed phones with names', async () => {

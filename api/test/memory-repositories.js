@@ -5,9 +5,17 @@ export const sampleBean = {
   id: 'local-test-bean',
   type: beanType,
   name: 'Local Test Roast',
+  caffeine: 'caffeinated',
   fullCaffGrindSize: 12,
   halfCaffGrindSize: 14,
+};
+export const sampleDecafBean = {
+  id: 'local-test-decaf',
+  type: beanType,
+  name: 'Local Test Decaf',
+  caffeine: 'decaf',
   decafGrindSize: 16,
+  halfCaffGrindSize: 15,
 };
 export const samplePhone = '+12025550123';
 
@@ -16,8 +24,9 @@ export function memoryRepositories() {
   let etag = 0;
   const menu = new Map([
     { id: allowedPhonesId, phones: [{ phone: samplePhone, name: 'Test Customer' }] },
-    { id: currentBeanId, beanId: sampleBean.id },
+    { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
     sampleBean,
+    sampleDecafBean,
   ].map((document) => [document.id, { ...document, _etag: String(++etag) }]));
   const orders = new Map();
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Group, Loader, Select, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Stack, Text, TextInput, Title } from '@mantine/core';
 import {
   addAdminPhone,
   createAdminBean,
@@ -12,16 +12,22 @@ import {
 } from '../api-client';
 
 const coffeeBrown = '#795332';
-const emptyBean = { name: '', url: '', decafBeanTypeId: '', fullCaffGrindSize: '', halfCaffGrindSize: '', decafGrindSize: '' };
-const grindFields = [
-  ['fullCaffGrindSize', '100% grind'],
-  ['halfCaffGrindSize', '50% grind'],
-  ['decafGrindSize', 'Decaf grind'],
+const emptyBean = { name: '', url: '', caffeine: '', fullCaffGrindSize: '', halfCaffGrindSize: '', decafGrindSize: '' };
+const caffeineTypes = [
+  { value: 'caffeinated', label: 'Caffeinated' },
+  { value: 'decaf', label: 'Decaf' },
 ];
+// Each bean type only keeps the grind sizes for drinks it goes into.
+const grindFields = {
+  caffeinated: [['fullCaffGrindSize', '100% grind'], ['halfCaffGrindSize', '50% grind']],
+  decaf: [['decafGrindSize', 'Decaf grind'], ['halfCaffGrindSize', '50% grind']],
+};
+// Beans saved before types existed count as caffeinated until an admin picks a type.
+const typeOf = (bean) => bean.caffeine ?? 'caffeinated';
 
 const toDraft = (bean) => Object.fromEntries(Object.keys(emptyBean).map((key) => [key, bean[key] == null ? '' : String(bean[key])]));
 
-function BeanForm({ initial, submitLabel, onSubmit, onCancel, decafOptions }) {
+function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const field = (key) => ({
@@ -47,19 +53,23 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel, decafOptions }) {
       <Stack gap="xs">
         <TextInput label="Name" required maxLength={120} {...field('name')} />
         <TextInput label="Link (https://, optional)" type="url" {...field('url')} />
-        <Select
-          label="Half caff is mixed with (decaf bean)"
-          placeholder="None"
-          clearable
-          data={decafOptions}
-          value={draft.decafBeanTypeId || null}
-          onChange={(value) => setDraft((current) => ({ ...current, decafBeanTypeId: value ?? '' }))}
-        />
-        <Group grow gap="xs">
-          {grindFields.map(([key, label]) => <TextInput key={key} label={label} maxLength={40} {...field(key)} />)}
-        </Group>
+        <Stack gap={4}>
+          <Text size="sm" fw={500}>Type</Text>
+          <SegmentedControl
+            data={caffeineTypes}
+            value={draft.caffeine || null}
+            onChange={(value) => setDraft((current) => ({ ...current, caffeine: value }))}
+            aria-label="Bean type"
+          />
+          {!draft.caffeine && <Text size="xs" c="dimmed">Choose caffeinated or decaf.</Text>}
+        </Stack>
+        {draft.caffeine && (
+          <Group grow gap="xs">
+            {grindFields[draft.caffeine].map(([key, label]) => <TextInput key={key} label={label} maxLength={40} {...field(key)} />)}
+          </Group>
+        )}
         <Group gap="xs">
-          <Button type="submit" size="xs" color={coffeeBrown} loading={busy}>{submitLabel}</Button>
+          <Button type="submit" size="xs" color={coffeeBrown} loading={busy} disabled={!draft.caffeine}>{submitLabel}</Button>
           {onCancel && <Button size="xs" variant="subtle" color="gray" onClick={onCancel}>Cancel</Button>}
         </Group>
       </Stack>
@@ -107,11 +117,12 @@ export default function MenuManager({ passcode, onUnauthorized }) {
     setEditing(null);
   });
 
-  async function makeCurrent(id) {
-    setSwitching(id);
+  // Puts a bean on today's menu for its type, or takes it off (beanId null).
+  async function setCurrent(caffeine, beanId, busyId) {
+    setSwitching(busyId);
     await run(async () => {
-      const currentBeanId = await setAdminCurrentBean(passcode, id);
-      setMenu((current) => ({ ...current, currentBeanId }));
+      const currentBeanIds = await setAdminCurrentBean(passcode, caffeine, beanId);
+      setMenu((current) => ({ ...current, currentBeanIds }));
     });
     setSwitching(null);
   }
@@ -138,9 +149,6 @@ export default function MenuManager({ passcode, onUnauthorized }) {
   }
 
   const nameOf = (id) => menu?.beans.find((bean) => bean.id === id)?.name ?? id;
-  const decafOptions = (excludeId) => (menu?.beans ?? [])
-    .filter((bean) => bean.id !== excludeId)
-    .map((bean) => ({ value: bean.id, label: bean.name }));
 
   if (!menu) return error ? <Alert color="red" role="alert">{error}</Alert> : <Loader color={coffeeBrown} />;
 
@@ -150,16 +158,21 @@ export default function MenuManager({ passcode, onUnauthorized }) {
 
       <Stack gap="sm">
         <Title order={2}>Coffee beans</Title>
+        <Text size="sm">
+          Current caffeinated: <b>{menu.currentBeanIds.caffeinated ? nameOf(menu.currentBeanIds.caffeinated) : 'none'}</b>
+          {' · '}
+          Current decaf: <b>{menu.currentBeanIds.decaf ? nameOf(menu.currentBeanIds.decaf) : 'none'}</b>
+        </Text>
         {menu.beans.length === 0 && <Text c="dimmed">No beans yet. Add one below.</Text>}
         {menu.beans.map((bean) => {
-          const current = bean.id === menu.currentBeanId;
+          const type = typeOf(bean);
+          const current = menu.currentBeanIds[type] === bean.id;
           return (
             <Card key={bean.id} withBorder padding="md">
               {editing === bean.id ? (
                 <BeanForm
                   initial={toDraft(bean)}
                   submitLabel="Save"
-                  decafOptions={decafOptions(bean.id)}
                   onSubmit={(draft) => saveBean(bean.id, draft)}
                   onCancel={() => setEditing(null)}
                 />
@@ -168,19 +181,26 @@ export default function MenuManager({ passcode, onUnauthorized }) {
                   <Stack gap={2}>
                     <Group gap="xs">
                       {bean.url ? <Anchor href={bean.url} target="_blank" rel="noreferrer" fw={600}>{bean.name}</Anchor> : <Text fw={600}>{bean.name}</Text>}
+                      {bean.caffeine
+                        ? <Badge color={type === 'decaf' ? 'grape' : 'orange'} variant="outline">{type === 'decaf' ? 'Decaf' : 'Caffeinated'}</Badge>
+                        : <Badge color="yellow" variant="light">Choose a type</Badge>}
                       {current && <Badge color="green" variant="light">Current</Badge>}
                     </Group>
-                    {bean.decafBeanTypeId && <Text size="sm">Half caff mixed with {nameOf(bean.decafBeanTypeId)}</Text>}
                     <Text size="sm" c="dimmed">
-                      {grindFields.map(([key, label]) => `${label} ${bean[key] ?? '—'}`).join(' · ')}
+                      {grindFields[type].map(([key, label]) => `${label} ${bean[key] ?? '—'}`).join(' · ')}
                     </Text>
                   </Stack>
                   <Group gap="xs" wrap="nowrap">
-                    {!current && (
-                      <Button size="xs" color={coffeeBrown} loading={switching === bean.id} disabled={switching !== null} onClick={() => makeCurrent(bean.id)}>
-                        Make current
-                      </Button>
-                    )}
+                    <Button
+                      size="xs"
+                      color={coffeeBrown}
+                      variant={current ? 'light' : 'filled'}
+                      loading={switching === bean.id}
+                      disabled={switching !== null}
+                      onClick={() => setCurrent(type, current ? null : bean.id, bean.id)}
+                    >
+                      {current ? 'Take off menu' : `Make current ${type === 'decaf' ? 'decaf' : 'caffeinated'}`}
+                    </Button>
                     <Button size="xs" variant="default" onClick={() => setEditing(bean.id)}>Edit</Button>
                   </Group>
                 </Group>
@@ -191,7 +211,7 @@ export default function MenuManager({ passcode, onUnauthorized }) {
         <Card withBorder padding="md">
           <Stack gap="xs">
             <Text fw={600}>Add a bean</Text>
-            <BeanForm initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} decafOptions={decafOptions(null)} />
+            <BeanForm initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} />
           </Stack>
         </Card>
       </Stack>

@@ -107,15 +107,26 @@ test('lists orders first in, first out', async () => {
   assert.deepEqual(result.jsonBody.orders.map((entry) => entry.id), [order.id, newer.id]);
 });
 
-test('shows the grind size that matches the order caffeine level', async () => {
-  const bean = { name: 'Peru', fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
+test('lists the beans each order used, including orders saved before bean types', async () => {
+  const beans = {
+    caffeinated: { id: 'peru', name: 'Peru', url: null, grindSize: 14 },
+    decaf: { id: 'swiss', name: 'Swiss Decaf', url: null, grindSize: 15 },
+  };
+  const legacy = { name: 'Peru', fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
   const result = await listOrders({ listRecent: async () => [
-    { ...order, caffeine: 1, bean: { ...bean, decafBean: { id: 'decaf', name: 'Decaf' } } },
-    { ...order, id: '11111111-1111-4111-8111-111111111111', caffeine: 0, bean: { name: 'Peru' } },
+    { ...order, caffeine: 1, beans },
+    { ...order, id: '11111111-1111-4111-8111-111111111111', caffeine: 1, bean: { ...legacy, decafBean: { id: 'd', name: 'Decaf' } } },
+    { ...order, id: '22222222-2222-4222-8222-222222222222' },
   ] });
-  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.bean), [
-    { id: null, name: 'Peru', grindSize: 14, decafBeanName: 'Decaf' },
-    { id: null, name: 'Peru', grindSize: null, decafBeanName: null },
+  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.beans), [
+    [
+      { type: 'caffeinated', id: 'peru', name: 'Peru', grindSize: 14 },
+      { type: 'decaf', id: 'swiss', name: 'Swiss Decaf', grindSize: 15 },
+    ],
+    [
+      { type: 'caffeinated', id: null, name: 'Peru', grindSize: 14 },
+      { type: 'decaf', id: 'd', name: 'Decaf', grindSize: null },
+    ],
+    [],
   ]);
-  assert.equal((await listOrders({ listRecent: async () => [order] })).jsonBody.orders[0].bean, null);
 });

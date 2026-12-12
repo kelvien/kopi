@@ -1,5 +1,5 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
-import { beanType, currentBeanId } from './beans.js';
+import { beanCaffeine, beanCaffeineTypes, beanType, currentBeanId, currentBeanIds, grindKeysByType } from './beans.js';
 
 const grindKeys = ['fullCaffGrindSize', 'halfCaffGrindSize', 'decafGrindSize'];
 const reservedIds = new Set([currentBeanId, allowedPhonesId]);
@@ -10,7 +10,8 @@ function adminBean(document) {
     id: document.id,
     name: document.name ?? '',
     url: document.url ?? null,
-    decafBeanTypeId: document.decafBeanTypeId ?? null,
+    // null until an admin chooses the type; until then the bean counts as caffeinated.
+    caffeine: beanCaffeineTypes.includes(document.caffeine) ? document.caffeine : null,
     ...Object.fromEntries(grindKeys.map((key) => [key, document[key] ?? null])),
   };
 }
@@ -42,13 +43,9 @@ export function validateBean(body) {
       return { error: 'Link must be an https:// URL.' };
     }
   }
-  let decafBeanTypeId = null;
-  if (body.decafBeanTypeId != null && body.decafBeanTypeId !== '') {
-    if (typeof body.decafBeanTypeId !== 'string') return { error: 'Choose a decaf bean from the menu.' };
-    decafBeanTypeId = body.decafBeanTypeId.trim();
-  }
-  const bean = { name, url, decafBeanTypeId };
-  for (const key of grindKeys) {
+  if (!beanCaffeineTypes.includes(body.caffeine)) return { error: 'Choose whether the bean is caffeinated or decaf.' };
+  const bean = { name, url, caffeine: body.caffeine };
+  for (const key of grindKeysByType[body.caffeine]) {
     const value = body[key];
     if (value == null || value === '') bean[key] = null;
     else if (typeof value === 'number' && Number.isFinite(value)) bean[key] = value;
@@ -58,15 +55,6 @@ export function validateBean(body) {
     } else return { error: 'Grind sizes must be numbers or text of at most 40 characters.' };
   }
   return { bean };
-}
-
-// The decaf bean must be a different bean on the menu.
-async function checkDecafBean(id, decafBeanTypeId, repository) {
-  if (!decafBeanTypeId) return null;
-  const decaf = decafBeanTypeId !== id && !reservedIds.has(decafBeanTypeId)
-    ? await repository.read(decafBeanTypeId)
-    : undefined;
-  return decaf?.type === beanType ? null : { status: 400, jsonBody: { error: 'Choose a different decaf bean from the menu.' } };
 }
 
 export async function getMenu(repository) {
@@ -79,7 +67,7 @@ export async function getMenu(repository) {
     status: 200,
     jsonBody: {
       beans: beans.map(adminBean).sort((a, b) => a.name.localeCompare(b.name)),
-      currentBeanId: typeof pointer?.beanId === 'string' ? pointer.beanId : null,
+      currentBeanIds: currentBeanIds(pointer),
       phones: adminPhones(phones),
     },
   };
@@ -90,8 +78,6 @@ export async function createBean(body, repository) {
   if (error) return { status: 400, jsonBody: { error } };
   const id = slugify(bean.name);
   if (!id || reservedIds.has(id)) return { status: 400, jsonBody: { error: 'Choose a different bean name.' } };
-  const invalidDecaf = await checkDecafBean(id, bean.decafBeanTypeId, repository);
-  if (invalidDecaf) return invalidDecaf;
   try {
     await repository.create({ id, type: beanType, ...bean });
   } catch (createError) {
@@ -106,20 +92,37 @@ export async function updateBean(id, body, repository) {
   if (existing?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
   const { bean, error } = validateBean(body);
   if (error) return { status: 400, jsonBody: { error } };
-  const invalidDecaf = await checkDecafBean(id, bean.decafBeanTypeId, repository);
-  if (invalidDecaf) return invalidDecaf;
-  const { _rid, _self, _etag, _attachments, _ts, ...rest } = existing;
+  if (bean.caffeine !== beanCaffeine(existing)) {
+    const ids = currentBeanIds(await repository.read(currentBeanId));
+    if (Object.values(ids).includes(id)) {
+      return { status: 409, jsonBody: { error: 'Take this bean off the current menu before changing its type.' } };
+    }
+  }
+  // Drop the retired half-caff decaf link and grind sizes the new type doesn't use.
+  const { _rid, _self, _etag, _attachments, _ts, decafBeanTypeId, ...rest } = existing;
+  for (const key of grindKeys) delete rest[key];
   const updated = { ...rest, ...bean };
   await repository.upsert(updated);
   return { status: 200, jsonBody: { bean: adminBean(updated) } };
 }
 
+// Sets or clears (beanId null) the current bean of one type: { caffeine: 'decaf', beanId: 'swiss-decaf' }.
 export async function setCurrentBean(body, repository) {
-  const beanId = typeof body?.beanId === 'string' ? body.beanId : '';
-  const bean = beanId && !reservedIds.has(beanId) ? await repository.read(beanId) : undefined;
-  if (bean?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
-  await repository.upsert({ id: currentBeanId, beanId });
-  return { status: 200, jsonBody: { currentBeanId: beanId } };
+  const caffeine = body?.caffeine;
+  if (!beanCaffeineTypes.includes(caffeine)) {
+    return { status: 400, jsonBody: { error: 'Choose caffeinated or decaf.' } };
+  }
+  const beanId = typeof body.beanId === 'string' ? body.beanId : null;
+  if (beanId !== null) {
+    const bean = !reservedIds.has(beanId) ? await repository.read(beanId) : undefined;
+    if (bean?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
+    if (beanCaffeine(bean) !== caffeine) {
+      return { status: 400, jsonBody: { error: `This bean isn't ${caffeine === 'decaf' ? 'decaf' : 'caffeinated'}.` } };
+    }
+  }
+  const ids = { ...currentBeanIds(await repository.read(currentBeanId)), [caffeine]: beanId };
+  await repository.upsert({ id: currentBeanId, caffeinatedBeanId: ids.caffeinated, decafBeanId: ids.decaf });
+  return { status: 200, jsonBody: { currentBeanIds: ids } };
 }
 
 // Saves the allow-list only if nobody else changed it since it was read.

@@ -29,7 +29,10 @@ full. Animation is disabled when reduced motion is requested. The cup icons are
 bottom-aligned, with the latte slightly larger than the cortado.
 An alert shows the espresso and milk composition of the selected coffee.
 Use the slider to choose decaf, 50% caffeine, or 100% caffeine; the emoji next
-to the label changes with the selection.
+to the label changes with the selection. Levels need today's beans: decaf needs
+a current decaf bean, 100% a current caffeinated bean, and 50% both. Levels
+without their beans are crossed out and can't be chosen, and the API rejects
+them too. With no current beans at all, every level stays available.
 Check "Make it sweet?" to choose a required flavor from the dropdown and a
 sweetness level of 25%, 50%, 75%, or 100%. The emoji next to the level changes
 with the selection. No flavor is initially selected, and the level defaults to
@@ -56,69 +59,82 @@ in `out/` at build time. The entry page is prerendered; the order form appears
 after a browser-side phone check. There is no Next.js server to run in
 production, and no Next.js API routes, Server Actions, or request-time rendering.
 
-Order submission and the current coffee bean use the separate Azure Functions
+Order submission and the current coffee beans use the separate Azure Functions
 API from the browser. Neither is fetched at build time or embedded in the
-static HTML, so submitting orders and changing the bean do not require
+static HTML, so submitting orders and changing beans do not require
 rebuilding the site.
 
 ## Today's coffee beans
 
-Beans live in the Cosmos DB `menu` container. The easiest way to manage them is
-the **Menu & customers** tab on the [admin page](#admin-page): add a bean, edit
-its name, link, and grind sizes, or click **Make current** to switch beans. The
-admin page creates each bean's `id` from its name. You can also add one item per
-bean in Data Explorer, with `"type": "bean"` and an `id` of your choice:
+Beans live in the Cosmos DB `menu` container. Each bean is either
+**caffeinated** or **decaf**, and the menu has up to one current bean of each
+type: a current caffeinated bean, a current decaf bean, or both. The order page
+shows them, for example "Today's coffee beans are from Peru and Swiss Water
+(decaf)".
+
+The easiest way to manage beans is the **Menu & customers** tab on the
+[admin page](#admin-page): add a bean, choose its type, edit its name, link,
+and grind sizes, and click **Make current caffeinated** or **Make current
+decaf** to put it on the menu, or **Take off menu** to remove it. The admin page
+creates each bean's `id` from its name. You can also add one item per bean in
+Data Explorer, with `"type": "bean"`, a `caffeine` type, and an `id` of your
+choice:
 
 ```json
 {
   "id": "peru-medium",
   "type": "bean",
+  "caffeine": "caffeinated",
   "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
   "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
   "fullCaffGrindSize": 12,
-  "halfCaffGrindSize": 14,
-  "decafGrindSize": 16
+  "halfCaffGrindSize": 14
 }
 ```
 
-Then point the `current-beans` item at the bean you are using:
-
 ```json
-{ "id": "current-beans", "beanId": "peru-medium" }
+{
+  "id": "swiss-water-decaf",
+  "type": "bean",
+  "caffeine": "decaf",
+  "name": "Swiss Water Decaf",
+  "decafGrindSize": 16,
+  "halfCaffGrindSize": 15
+}
 ```
 
-To switch beans without the admin page, open the Cosmos DB account in the Azure portal, go to
-**Data Explorer > kopi > menu > Items**, and change `beanId` in
+Then point the `current-beans` item at the beans you are using; set either to
+`null` to leave that type off the menu:
+
+```json
+{ "id": "current-beans", "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf" }
+```
+
+To switch beans without the admin page, open the Cosmos DB account in the Azure
+portal, go to **Data Explorer > kopi > menu > Items**, and edit
 `current-beans`; keep old bean items so you can switch back. `url` is optional;
 only `https://` links are shown, and other values display the name without a
 link. Names are limited to 120 characters. Visitors see the change within about
-a minute; no deployment is needed. If `current-beans` is missing, points to a
-missing item, or points to an item without `"type": "bean"`, or the API is
-unavailable, the bean line is hidden.
+a minute; no deployment is needed. A current bean that is missing, isn't
+`"type": "bean"`, or has the other caffeine type is ignored, and the bean line
+is hidden when neither type has a valid bean or the API is unavailable.
 
-`decafBeanTypeId` is optional: set it to the `id` of another bean item (the
-decaf bean) to record what half-caff drinks are mixed with. On the admin page,
-pick it from the **Half caff is mixed with** list. New orders save the decaf
-bean's `id` and name in `bean.decafBean`, and half-caff orders on the admin
-page show "Mixed with …".
+Beans saved before types existed have no `caffeine` field. They count as
+caffeinated, the admin page marks them **Choose a type**, and editing one
+requires choosing a type. Saving also removes the retired `decafBeanTypeId`
+link. An older `current-beans` item with only `beanId` counts as the current
+caffeinated bean. A bean that is on the menu can't change type; take it off the
+menu first.
 
-The three grind sizes are optional numbers or short text (up to 40 characters).
-They are never shown on the public page. Each new order saves the bean's `id`
-and a copy of its details, including grind sizes, in its `bean` field, so later
-edits don't change past orders and you can still group orders by bean. The
-admin page shows each order's bean and the grind size for its caffeine level
-(100% → `fullCaffGrindSize`, 50% → `halfCaffGrindSize`, decaf →
-`decafGrindSize`).
-
-Editing in Data Explorer requires a Cosmos DB **data-plane** role, because key
-authentication is disabled; Azure portal roles such as Owner don't grant data
-access. Add your Microsoft Entra object ID to the
-`COSMOS_DATA_EDITOR_PRINCIPAL_IDS` repository secret (comma-separated for
-several people) and deploy infrastructure. Each listed person gets
-Cosmos DB Built-in Data Contributor on the whole account. If Data Explorer
-reports a missing `readMetadata` permission, the object ID in that message is
-the one to add. When Data Explorer asks how to authenticate, choose Microsoft
-Entra ID.
+Grind sizes are optional numbers or short text (up to 40 characters), and each
+type keeps only the ones it uses: caffeinated beans have `fullCaffGrindSize`
+(100%) and `halfCaffGrindSize` (50%), and decaf beans have `decafGrindSize` and
+`halfCaffGrindSize` (50%). They are never shown on the public page. Each new
+order saves the beans its caffeine level uses in its `beans` field: 100% saves
+the current caffeinated bean, decaf the current decaf bean, and 50% both. Each
+saved bean has its `id`, name, link, and the grind size for that level, so later
+edits don't change past orders and you can still group orders by bean. The admin
+page lists each order's beans with their grind sizes.
 
 ## Admin page
 
@@ -130,7 +146,7 @@ default; choose one or more statuses to narrow the list. Every status change is 
 its time in the order's `statusHistory`, and orders that are ready or picked up
 show how long they took from Preparing to Ready (using the latest Preparing
 before the latest Ready). The **Menu & customers** tab adds and edits coffee
-beans, switches the current bean, and adds or removes allowed phone numbers
+beans, sets the current caffeinated and decaf beans, and adds or removes allowed phone numbers
 with their names. It is not linked from the order page and asks
 search engines not to index it.
 
@@ -258,7 +274,7 @@ node api/scripts/seed-cosmos-emulator.js
 ```
 
 The seed script keeps existing items. The sample menu allows `+12025550123`
-and sets a sample bean as current.
+and sets a sample caffeinated bean and a sample decaf bean as current.
 
 Start Azurite separately, then start the API and frontend in separate terminals:
 
@@ -485,7 +501,8 @@ Custom-domain DNS and certificates are not provisioned by this template.
 }
 ```
 
-`caffeine` is `0` (decaf), `1` (50%), or `2` (100%). `creamer` is `null` or
+`caffeine` is `0` (decaf), `1` (50%), or `2` (100%); a level whose beans
+aren't on today's menu returns 400 (see [Today's coffee beans](#todays-coffee-beans)). `creamer` is `null` or
 an allowed flavor (`brown-sugar`, `cinnamon-coffee-cake`, `gingerbread`) and
 an amount of `25`, `50`, `75`, or `100`. `requestId` must be a UUID v4; reuse
 the same UUID and payload for retries. New orders return 201, identical retries
@@ -501,10 +518,13 @@ nonempty. Invalid input returns 400 and an unapproved number returns 403.
 Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
-`GET /api/manage/menu` returns `{ beans, currentBeanId, phones }`;
+`GET /api/manage/menu` returns `{ beans, currentBeanIds, phones }`, where
+`currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
-its `name`, `url`, and grind sizes; `PUT /api/manage/current-bean` with
-`{ "beanId": "..." }` switches the current bean; `POST /api/manage/phones` with
+its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and grind
+sizes; `PUT /api/manage/current-bean` with
+`{ "caffeine": "decaf", "beanId": "..." }` sets the current bean of that type,
+or takes it off the menu when `beanId` is `null`; `POST /api/manage/phones` with
 `{ "phone": "+12345678900", "name": "Alex" }` allows a number, and
 `DELETE /api/manage/phones/{digits}` (digits only, no `+`) removes it.
 (Azure Functions reserves routes beginning with `admin`.)
@@ -512,10 +532,11 @@ its `name`, `url`, and grind sizes; `PUT /api/manage/current-bean` with
 `GET /api/orders` is not supported. There is deliberately no public queue or
 public status-write endpoint.
 
-`GET /api/beans` returns `{ "bean": { "name": "...", "url": "https://..." } }`,
-with `url` set to `null` when absent or not `https://`, or `{ "bean": null }`
-when no valid bean is configured. Responses may be cached for 60 seconds. Admins
-change the bean through the admin endpoints above.
+`GET /api/beans` returns
+`{ "beans": { "caffeinated": { "name": "...", "url": "https://..." }, "decaf": null } }`,
+with `url` set to `null` when absent or not `https://`, and a type set to
+`null` when it has no valid current bean. Responses may be cached for 60
+seconds. Admins change the beans through the admin endpoints above.
 
 **Before exposing this anonymous ordering API to untrusted traffic**, add
 server-verified bot protection and gateway rate limits (for example Azure API

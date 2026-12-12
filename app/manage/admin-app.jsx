@@ -188,15 +188,12 @@ export default function AdminApp() {
                               <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
                             </Group>
                             <Text size="sm">{describe(order)}</Text>
-                            {order.bean && (
-                              <Text size="sm">
-                                {order.bean.name}
-                                {order.bean.grindSize != null && <> · Grind <b>{order.bean.grindSize}</b></>}
+                            {order.beans.map((bean) => (
+                              <Text key={bean.type} size="sm">
+                                {bean.name}{bean.type === 'decaf' && ' (decaf)'}
+                                {bean.grindSize != null && <> · Grind <b>{bean.grindSize}</b></>}
                               </Text>
-                            )}
-                            {order.caffeine === 1 && order.bean?.decafBeanName && (
-                              <Text size="sm">Mixed with {order.bean.decafBeanName}</Text>
-                            )}
+                            ))}
                             {order.prepMs != null && (
                               <Text size="sm" c="dimmed">Prepared in {formatDuration(order.prepMs)}</Text>
                             )}

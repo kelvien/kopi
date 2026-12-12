@@ -9,14 +9,23 @@ const sampleBean = {
   id: 'local-test-bean',
   type: beanType,
   name: 'Local Test Roast',
+  caffeine: 'caffeinated',
   fullCaffGrindSize: 12,
   halfCaffGrindSize: 14,
+};
+const sampleDecafBean = {
+  id: 'local-test-decaf',
+  type: beanType,
+  name: 'Local Test Decaf',
+  caffeine: 'decaf',
   decafGrindSize: 16,
+  halfCaffGrindSize: 15,
 };
 const sampleMenu = [
   { id: allowedPhonesId, phones: [{ phone: '+12025550123', name: 'Test Customer' }] },
-  { id: currentBeanId, beanId: sampleBean.id },
+  { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
   sampleBean,
+  sampleDecafBean,
 ];
 
 const settings = new URL('../local.settings.json', import.meta.url);
