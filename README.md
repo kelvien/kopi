@@ -128,14 +128,26 @@ Grind sizes are optional numbers or short text (up to 40 characters).
 Caffeinated beans have `fullCaffGrindSize` (100%) and decaf beans have
 `decafGrindSize`; they are never shown on the public page. A 50% drink mixes the
 caffeinated and decaf beans, so its grind depends on the pair rather than either
-bean: admins enter it on each half-caff order instead (editing a bean removes an
-older per-bean `halfCaffGrindSize`).
+bean (editing a bean removes an older per-bean `halfCaffGrindSize`). Each pair is
+a **half-caff blend**: the Menu tab lists every caffeinated + decaf pair, current
+pair first, with **Set grind**/**Edit** for its grind size. Blends are saved in
+the menu container as:
+
+```json
+{
+  "id": "half-caff--peru-medium--swiss-water-decaf",
+  "type": "halfCaffBlend",
+  "caffeinatedBeanId": "peru-medium",
+  "decafBeanId": "swiss-water-decaf",
+  "grindSize": 13
+}
+```
 
 Each new order saves the beans its caffeine level uses in its `beans` field:
 100% saves the current caffeinated bean with its `fullCaffGrindSize`, decaf the
 current decaf bean with its `decafGrindSize`, and 50% both beans (each with its
-`id`, name, and link) plus one `halfCaffGrindSize` for the mix, starting as
-`null`:
+`id`, name, and link) plus one `halfCaffGrindSize` for the mix, copied from the
+current pair's blend (`null` if that blend has no grind size yet):
 
 ```json
 "beans": {
@@ -148,7 +160,7 @@ current decaf bean with its `decafGrindSize`, and 50% both beans (each with its
 Later bean edits don't change past orders, and you can still group orders by
 bean. The admin page lists each order's beans with their grind sizes ("Full-caff
 grind 12", "Decaf grind 16"), and half-caff orders show **Half-caff grind** with
-**Set**/**Edit** to enter it.
+**Set**/**Edit** to change it for that order only.
 
 ## Admin page
 
@@ -567,10 +579,13 @@ Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
 `PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
 admin-only note (an empty string or `null` clears it).
+`PUT /api/manage/half-caff-blends` with
+`{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "grindSize": 13 }`
+sets a pair's half-caff grind.
 `PUT /api/manage/orders/{id}/half-caff-grind` with `{ "halfCaffGrindSize": 13 }`
 sets a half-caff order's grind size for the mix (`null` clears it; other orders
 return 400).
-`GET /api/manage/menu` returns `{ beans, currentBeanIds, phones }`, where
+`GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones }`, where
 `currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
 its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and grind

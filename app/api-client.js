@@ -86,6 +86,10 @@ export async function updateAdminHalfCaffGrind(passcode, id, halfCaffGrindSize) 
   return order;
 }
 
+export async function setAdminHalfCaffBlend(passcode, caffeinatedBeanId, decafBeanId, grindSize) {
+  return (await sendAdminJson(passcode, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, grindSize })).blend;
+}
+
 export function fetchAdminMenu(passcode, signal) {
   return request('/manage/menu', { headers: adminHeaders(passcode), signal });
 }

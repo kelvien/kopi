@@ -5,9 +5,11 @@ import {
   isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderNote, updateOrderStatus,
 } from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
-import { beanType, getCurrentBeans, loadOrderBeans } from './beans.js';
+import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
-import { addPhone, createBean, getMenu, removePhone, setCurrentBean, updateBean } from './menu-admin.js';
+import {
+  addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean,
+} from './menu-admin.js';
 import { createOrder } from './orders.js';
 import { notifyOrderStatus, pushConfig, pushSender, saveOrderSubscription } from './push.js';
 
@@ -31,6 +33,13 @@ function getContainer(setting) {
   return database.container(process.env[setting]);
 }
 
+async function listByType(container, type) {
+  const { resources } = await container.items
+    .query({ query: 'SELECT * FROM c WHERE c.type = @type', parameters: [{ name: '@type', value: type }] })
+    .fetchAll();
+  return resources;
+}
+
 function repository(setting) {
   const container = getContainer(setting);
   return {
@@ -47,12 +56,8 @@ function repository(setting) {
     upsert: (document) => container.items.upsert(document),
     replace: (document, etag) => container.item(document.id, document.id)
       .replace(document, { accessCondition: { type: 'IfMatch', condition: etag } }),
-    listBeans: async () => {
-      const { resources } = await container.items
-        .query({ query: 'SELECT * FROM c WHERE c.type = @type', parameters: [{ name: '@type', value: beanType }] })
-        .fetchAll();
-      return resources;
-    },
+    listBeans: () => listByType(container, beanType),
+    listBlends: () => listByType(container, blendType),
     listRecent: async () => {
       const { resources } = await container.items
         .query('SELECT TOP 200 * FROM c ORDER BY c.createdAt DESC')
@@ -321,6 +326,13 @@ app.http('manageCurrentBean', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((_request, body) => setCurrentBean(body, repository('COSMOS_MENU_CONTAINER')))),
+});
+
+app.http('manageHalfCaffBlend', {
+  route: 'manage/half-caff-blends',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((_request, body) => setHalfCaffBlend(body, repository('COSMOS_MENU_CONTAINER')))),
 });
 
 app.http('managePhones', {

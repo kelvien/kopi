@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentBeanId, getCurrentBeans, loadOrderBeans } from '../src/beans.js';
+import { blendId, currentBeanId, getCurrentBeans, loadOrderBeans } from '../src/beans.js';
 
 const peru = {
   id: 'peru-medium', type: 'bean', caffeine: 'caffeinated', name: 'Peru', url: null,
@@ -60,12 +60,19 @@ test('orders save the beans and grind size for their caffeine level', async () =
   assert.deepEqual(await loadOrderBeans(both(), 2), {
     caffeinated: { id: peru.id, name: 'Peru', url: null, fullCaffGrindSize: 12 },
   });
+  // The half-caff grind belongs to the pair of beans, so it comes from their blend rather than either bean.
   assert.deepEqual(await loadOrderBeans(both(), 1), {
-    // The half-caff grind is for the mix, so it's entered on the order rather than taken from either bean.
     caffeinated: { id: peru.id, name: 'Peru', url: null },
     decaf: { id: swiss.id, name: 'Swiss Decaf', url: null },
     halfCaffGrindSize: null,
   });
+  const blend = { id: blendId(peru.id, swiss.id), type: 'halfCaffBlend', caffeinatedBeanId: peru.id, decafBeanId: swiss.id, grindSize: 13 };
+  const otherDecaf = { ...swiss, id: 'other-decaf' };
+  const otherBlend = { ...blend, id: blendId(peru.id, otherDecaf.id), decafBeanId: otherDecaf.id, grindSize: 9 };
+  const pointer = { caffeinatedBeanId: peru.id, decafBeanId: swiss.id };
+  assert.equal((await loadOrderBeans(repositoryWith(pointer, peru, swiss, otherDecaf, blend, otherBlend), 1)).halfCaffGrindSize, 13);
+  const otherPointer = { ...pointer, decafBeanId: otherDecaf.id };
+  assert.equal((await loadOrderBeans(repositoryWith(otherPointer, peru, swiss, otherDecaf, blend, otherBlend), 1)).halfCaffGrindSize, 9);
   assert.deepEqual(await loadOrderBeans(both(), 0), {
     decaf: { id: swiss.id, name: 'Swiss Decaf', url: null, decafGrindSize: 16 },
   });

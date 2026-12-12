@@ -1,5 +1,7 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
-import { beanCaffeine, beanCaffeineTypes, beanType, currentBeanId, currentBeanIds, grindKeysByType } from './beans.js';
+import {
+  beanCaffeine, beanCaffeineTypes, beanType, blendId, blendType, currentBeanId, currentBeanIds, grindKeysByType,
+} from './beans.js';
 
 const grindKeys = ['fullCaffGrindSize', 'decafGrindSize'];
 // Beans no longer keep a half-caff grind (it's entered per order); editing a bean removes an older one.
@@ -48,20 +50,57 @@ export function validateBean(body) {
   if (!beanCaffeineTypes.includes(body.caffeine)) return { error: 'Choose whether the bean is caffeinated or decaf.' };
   const bean = { name, url, caffeine: body.caffeine };
   for (const key of grindKeysByType[body.caffeine]) {
-    const value = body[key];
-    if (value == null || value === '') bean[key] = null;
-    else if (typeof value === 'number' && Number.isFinite(value)) bean[key] = value;
-    else if (typeof value === 'string' && value.trim().length <= 40) {
-      const text = value.trim();
-      bean[key] = /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text;
-    } else return { error: 'Grind sizes must be numbers or text of at most 40 characters.' };
+    const { value, error } = parseGrindSize(body[key]);
+    if (error) return { error };
+    bean[key] = value;
   }
   return { bean };
 }
 
+// Grind sizes are optional numbers or short text; numeric text is saved as a number.
+export function parseGrindSize(value) {
+  if (value == null || value === '') return { value: null };
+  if (typeof value === 'number' && Number.isFinite(value)) return { value };
+  if (typeof value === 'string' && value.trim().length <= 40) {
+    const text = value.trim();
+    if (!text) return { value: null };
+    return { value: /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text };
+  }
+  return { error: 'Grind sizes must be numbers or text of at most 40 characters.' };
+}
+
+const adminBlend = (document) => ({
+  caffeinatedBeanId: document.caffeinatedBeanId,
+  decafBeanId: document.decafBeanId,
+  grindSize: document.grindSize ?? null,
+});
+
+// Sets the grind size for one caffeinated + decaf pair: { caffeinatedBeanId, decafBeanId, grindSize }.
+export async function setHalfCaffBlend(body, repository) {
+  if (!body || typeof body !== 'object' || typeof body.caffeinatedBeanId !== 'string' || typeof body.decafBeanId !== 'string') {
+    return { status: 400, jsonBody: { error: 'Choose a caffeinated and a decaf bean.' } };
+  }
+  const { value: grindSize, error } = parseGrindSize(body.grindSize);
+  if (error) return { status: 400, jsonBody: { error } };
+  const [caffeinated, decaf] = await Promise.all([
+    reservedIds.has(body.caffeinatedBeanId) ? undefined : repository.read(body.caffeinatedBeanId),
+    reservedIds.has(body.decafBeanId) ? undefined : repository.read(body.decafBeanId),
+  ]);
+  if (caffeinated?.type !== beanType || decaf?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
+  if (beanCaffeine(caffeinated) !== 'caffeinated' || beanCaffeine(decaf) !== 'decaf') {
+    return { status: 400, jsonBody: { error: 'A blend needs one caffeinated and one decaf bean.' } };
+  }
+  const blend = {
+    id: blendId(caffeinated.id, decaf.id), type: blendType, caffeinatedBeanId: caffeinated.id, decafBeanId: decaf.id, grindSize,
+  };
+  await repository.upsert(blend);
+  return { status: 200, jsonBody: { blend: adminBlend(blend) } };
+}
+
 export async function getMenu(repository) {
-  const [beans, pointer, phones] = await Promise.all([
+  const [beans, blends, pointer, phones] = await Promise.all([
     repository.listBeans(),
+    repository.listBlends(),
     repository.read(currentBeanId),
     repository.read(allowedPhonesId),
   ]);
@@ -69,6 +108,7 @@ export async function getMenu(repository) {
     status: 200,
     jsonBody: {
       beans: beans.map(adminBean).sort((a, b) => a.name.localeCompare(b.name)),
+      blends: blends.map(adminBlend),
       currentBeanIds: currentBeanIds(pointer),
       phones: adminPhones(phones),
     },

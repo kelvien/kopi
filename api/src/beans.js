@@ -1,12 +1,15 @@
 export const currentBeanId = 'current-beans';
 export const beanType = 'bean';
+// A half-caff blend pairs one caffeinated and one decaf bean with the grind size for that mix.
+export const blendType = 'halfCaffBlend';
+export const blendId = (caffeinatedBeanId, decafBeanId) => `half-caff--${caffeinatedBeanId}--${decafBeanId}`;
 export const beanCaffeineTypes = ['caffeinated', 'decaf'];
 
 // Beans saved before caffeine types existed count as caffeinated.
 export const beanCaffeine = (document) => (document?.caffeine === 'decaf' ? 'decaf' : 'caffeinated');
 
-// Grind sizes each bean type keeps. The half-caff grind depends on the caffeinated and decaf beans mixed for an
-// order, so admins enter it on each half-caff order instead (order.beans.halfCaffGrindSize).
+// Grind sizes each bean type keeps. The half-caff grind depends on which caffeinated and decaf beans are mixed,
+// so it lives on a half-caff blend for that pair instead.
 export const grindKeysByType = {
   caffeinated: ['fullCaffGrindSize'],
   decaf: ['decafGrindSize'],
@@ -71,8 +74,8 @@ export function isLevelAvailable(current, caffeine) {
 }
 
 // Snapshot of the beans an order uses. 100% and decaf orders save the bean's grind size under that level's name;
-// half-caff orders save both beans and a halfCaffGrindSize for the mix, which an admin fills in on the order.
-export function orderBeans(current, caffeine) {
+// half-caff orders save both beans and the grind size of their blend (admins can still change it on the order).
+export function orderBeans(current, caffeine, halfCaffGrindSize = null) {
   const beans = {};
   for (const type of beanTypesForLevel[caffeine]) {
     const bean = publicBean(current[type]);
@@ -80,14 +83,20 @@ export function orderBeans(current, caffeine) {
     const key = grindKeyForLevel[caffeine];
     beans[type] = { id: current[type].id, ...bean, ...(key && { [key]: grindSize(current[type][key]) }) };
   }
-  if (caffeine === 1) beans.halfCaffGrindSize = null;
+  if (caffeine === 1) beans.halfCaffGrindSize = grindSize(halfCaffGrindSize);
   return beans;
 }
 
 // Returns null when today's beans don't cover the caffeine level.
 export async function loadOrderBeans(repository, caffeine) {
   const current = await readCurrentBeans(repository);
-  return isLevelAvailable(current, caffeine) ? orderBeans(current, caffeine) : null;
+  if (!isLevelAvailable(current, caffeine)) return null;
+  let blendGrind = null;
+  if (caffeine === 1 && current.caffeinated && current.decaf) {
+    const blend = await repository.read(blendId(current.caffeinated.id, current.decaf.id));
+    if (blend?.type === blendType) blendGrind = blend.grindSize;
+  }
+  return orderBeans(current, caffeine, blendGrind);
 }
 
 export async function getCurrentBeans(repository) {

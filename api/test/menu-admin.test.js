@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findCustomer } from '../src/allowed-phones.js';
 import { loadOrderBeans } from '../src/beans.js';
-import { addPhone, createBean, getMenu, removePhone, setCurrentBean, updateBean } from '../src/menu-admin.js';
+import {
+  addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean,
+} from '../src/menu-admin.js';
 import { memoryRepositories } from './memory-repositories.js';
 
 const menuRepository = () => memoryRepositories().menu;
@@ -82,4 +84,24 @@ test('rejects phone changes when the allow-list changed concurrently', async () 
   await addPhone({ phone: '+19998887777', name: 'A' }, menu);
   const racing = { ...menu, read: async () => stale };
   assert.equal((await addPhone({ phone: '+18887776666', name: 'B' }, racing)).status, 409);
+});
+
+test('half-caff blends set a grind size for each caffeinated and decaf pair', async () => {
+  const menu = menuRepository();
+  await createBean({ name: 'Swiss', caffeine: 'decaf' }, menu);
+  const blend = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf', grindSize: '13' };
+  assert.deepEqual((await setHalfCaffBlend(blend, menu)).jsonBody.blend, { ...blend, grindSize: 13 });
+  await setHalfCaffBlend({ ...blend, decafBeanId: 'swiss', grindSize: 'fine' }, menu);
+  await setHalfCaffBlend({ ...blend, grindSize: 14 }, menu);
+  assert.deepEqual((await getMenu(menu)).jsonBody.blends, [
+    { ...blend, grindSize: 14 },
+    { ...blend, decafBeanId: 'swiss', grindSize: 'fine' },
+  ]);
+  assert.equal((await loadOrderBeans(menu, 1)).halfCaffGrindSize, 14);
+
+  assert.equal((await setHalfCaffBlend({ ...blend, caffeinatedBeanId: 'swiss' }, menu)).status, 400);
+  assert.equal((await setHalfCaffBlend({ ...blend, decafBeanId: 'missing' }, menu)).status, 404);
+  assert.equal((await setHalfCaffBlend({ ...blend, decafBeanId: 'current-beans' }, menu)).status, 404);
+  assert.equal((await setHalfCaffBlend({ ...blend, grindSize: 'x'.repeat(41) }, menu)).status, 400);
+  assert.equal((await setHalfCaffBlend({ grindSize: 1 }, menu)).status, 400);
 });

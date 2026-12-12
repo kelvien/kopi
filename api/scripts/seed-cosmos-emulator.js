@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { CosmosClient } from '@azure/cosmos';
 import { getEmulatorOptions } from '../src/cosmos-emulator.js';
 import { allowedPhonesId } from '../src/allowed-phones.js';
-import { beanType, currentBeanId, orderBeans } from '../src/beans.js';
+import { beanType, blendId, blendType, currentBeanId, orderBeans } from '../src/beans.js';
 
 // Sample menu for a fresh emulator; existing items are left unchanged.
 const sampleBean = {
@@ -19,11 +19,19 @@ const sampleDecafBean = {
   caffeine: 'decaf',
   decafGrindSize: 16,
 };
+const sampleBlend = {
+  id: blendId(sampleBean.id, sampleDecafBean.id),
+  type: blendType,
+  caffeinatedBeanId: sampleBean.id,
+  decafBeanId: sampleDecafBean.id,
+  grindSize: 13,
+};
 const sampleMenu = [
   { id: allowedPhonesId, phones: [{ phone: '+12345678901', name: 'Dev' }] },
   { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
   sampleBean,
   sampleDecafBean,
+  sampleBlend,
 ];
 
 // Sample orders in each status, placed minutes before the seed runs. Fixed IDs keep re-runs from adding more;
@@ -39,13 +47,12 @@ const sampleOrders = [
     creamer: { flavor: 'gingerbread', amount: 50 },
     history: [['received', 12], ['preparing', 9], ['ready', 6]],
     note: 'Extra hot',
-    halfCaffGrindSize: 13,
   },
   { n: 4, coffee: 'cortado', caffeine: 2, creamer: { flavor: 'brown-sugar', amount: 25 }, history: [['received', 5], ['preparing', 3]] },
   { n: 5, coffee: 'latte', caffeine: 0, creamer: { flavor: 'cinnamon-coffee-cake', amount: 75 }, history: [['received', 1]] },
 ];
 
-function sampleOrder({ n, coffee, caffeine, creamer, history, note, halfCaffGrindSize }, now) {
+function sampleOrder({ n, coffee, caffeine, creamer, history, note }, now) {
   const statusHistory = history.map(([status, minutesAgo]) => ({
     status,
     at: new Date(now - minutesAgo * 60_000).toISOString(),
@@ -57,10 +64,7 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note, halfCaffGrin
     caffeine,
     creamer,
     customer: devCustomer,
-    beans: {
-      ...orderBeans({ caffeinated: sampleBean, decaf: sampleDecafBean }, caffeine),
-      ...(halfCaffGrindSize !== undefined && { halfCaffGrindSize }),
-    },
+    beans: orderBeans({ caffeinated: sampleBean, decaf: sampleDecafBean }, caffeine, sampleBlend.grindSize),
     status: last.status,
     createdAt: statusHistory[0].at,
     ...(statusHistory.length > 1 && { updatedAt: last.at }),
