@@ -54,7 +54,7 @@ test('sets and clears the current caffeinated and decaf beans separately', async
   assert.equal((await setCurrentBean({ caffeine: 'other', beanId: 'peru' }, menu)).status, 400);
   const switched = await setCurrentBean({ caffeine: 'caffeinated', beanId: 'peru' }, menu);
   assert.deepEqual(switched.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: 'local-test-decaf' });
-  assert.equal((await loadOrderBeans(menu, 2)).caffeinated.grindSize, 11);
+  assert.equal((await loadOrderBeans(menu, 2)).beans.caffeinated.grindSize, 11);
 
   const cleared = await setCurrentBean({ caffeine: 'decaf', beanId: null }, menu);
   assert.deepEqual(cleared.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: null });
@@ -96,7 +96,7 @@ test('half-caff blends set a grind size for each caffeinated and decaf pair', as
     { ...blend, grindSize: 14 },
     { ...blend, decafBeanId: 'swiss', grindSize: 'fine' },
   ]);
-  assert.equal((await loadOrderBeans(menu, 1)).halfCaffGrindSize, 14);
+  assert.equal((await loadOrderBeans(menu, 1)).halfCaffBlend.grindSize, 14);
 
   assert.equal((await setHalfCaffBlend({ ...blend, caffeinatedBeanId: 'swiss' }, menu)).status, 400);
   assert.equal((await setHalfCaffBlend({ ...blend, decafBeanId: 'missing' }, menu)).status, 404);

@@ -61,16 +61,16 @@ function sameRequest(existing, incoming) {
     && existing.customer.phone === incoming.customer.phone;
 }
 
-// loadBeans(caffeine) returns the beans for that level, or null when today's beans don't cover it.
-export async function createOrder(body, repository, findCustomer, loadBeans = async () => ({})) {
+// loadBeans(caffeine) returns { beans, halfCaffBlend? } for that level, or null when today's beans don't cover it.
+export async function createOrder(body, repository, findCustomer, loadBeans = async () => ({ beans: {} })) {
   const { value, error } = validateOrder(body);
   if (error) return { status: 400, jsonBody: { error } };
   const customer = await findCustomer(value.phone);
   if (!customer) {
     return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
   }
-  const beans = await loadBeans(value.caffeine);
-  if (!beans) {
+  const selection = await loadBeans(value.caffeine);
+  if (!selection) {
     return { status: 400, jsonBody: { error: "That caffeine level isn't available with today's beans." } };
   }
 
@@ -79,7 +79,8 @@ export async function createOrder(body, repository, findCustomer, loadBeans = as
   const order = {
     ...details,
     customer,
-    beans,
+    beans: selection.beans,
+    ...(selection.halfCaffBlend && { halfCaffBlend: selection.halfCaffBlend }),
     status: 'received',
     createdAt,
     statusHistory: [{ status: 'received', at: createdAt }],

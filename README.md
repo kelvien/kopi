@@ -146,15 +146,21 @@ the menu container as:
 
 Each new order saves the beans its caffeine level uses in its `beans` field:
 100% saves the current caffeinated bean with its `grindSize`, decaf the current
-decaf bean with its `grindSize`, and 50% both beans (each with its
-`id`, name, and link) plus one `halfCaffGrindSize` for the mix, copied from the
-current pair's blend (`null` if that blend has no grind size yet):
+decaf bean with its `grindSize`, and 50% both beans (each with its `id`, name,
+and link, without a grind size). A 50% order also saves a `halfCaffBlend`
+snapshot of the current pair's blend, so later menu changes don't alter past
+orders (`grindSize` is `null` if that blend has no grind size yet):
 
 ```json
 "beans": {
   "caffeinated": { "id": "peru-medium", "name": "Peru", "url": null },
-  "decaf": { "id": "swiss-water-decaf", "name": "Swiss Water Decaf", "url": null },
-  "halfCaffGrindSize": 13
+  "decaf": { "id": "swiss-water-decaf", "name": "Swiss Water Decaf", "url": null }
+},
+"halfCaffBlend": {
+  "id": "half-caff--peru-medium--swiss-water-decaf",
+  "caffeinatedBeanId": "peru-medium",
+  "decafBeanId": "swiss-water-decaf",
+  "grindSize": 13
 }
 ```
 
@@ -584,8 +590,8 @@ admin-only note (an empty string or `null` clears it).
 `{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "grindSize": 13 }`
 sets a pair's half-caff grind.
 `PUT /api/manage/orders/{id}/half-caff-grind` with `{ "halfCaffGrindSize": 13 }`
-sets a half-caff order's grind size for the mix (`null` clears it; other orders
-return 400).
+sets the order's `halfCaffBlend.grindSize` without changing the menu blend
+(`null` clears it; non-half-caff orders return 400).
 `GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones }`, where
 `currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces

@@ -86,7 +86,8 @@ export function adminOrder(order) {
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
     beans: adminBeans(order),
-    halfCaffGrindSize: order.caffeine === 1 ? order.beans?.halfCaffGrindSize ?? null : null,
+    // Some earlier half-caff orders saved the grind as beans.halfCaffGrindSize.
+    halfCaffGrindSize: order.caffeine === 1 ? order.halfCaffBlend?.grindSize ?? order.beans?.halfCaffGrindSize ?? null : null,
     note: typeof order.note === 'string' && order.note ? order.note : null,
   };
 }
@@ -133,7 +134,7 @@ export async function setOrderNote(id, body, repository) {
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
 
-// Half-caff orders mix the caffeinated and decaf beans, so an admin enters one grind size for the mix.
+// Changes the grind size in a half-caff order's halfCaffBlend snapshot, for that order only.
 export async function setHalfCaffGrindSize(id, body, repository) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
@@ -146,10 +147,13 @@ export async function setHalfCaffGrindSize(id, body, repository) {
   }
   const existing = await repository.read(id.toLowerCase());
   if (!existing) return { status: 404, jsonBody: { error: 'Order not found.' } };
-  if (existing.caffeine !== 1 || !existing.beans || typeof existing.beans !== 'object') {
+  if (existing.caffeine !== 1) {
     return { status: 400, jsonBody: { error: 'Only half-caff orders have a half-caff grind size.' } };
   }
-  const order = await repository.setHalfCaffGrindSize(existing.id, size);
+  const blend = existing.halfCaffBlend && typeof existing.halfCaffBlend === 'object'
+    ? existing.halfCaffBlend
+    : { id: null, caffeinatedBeanId: existing.beans?.caffeinated?.id ?? null, decafBeanId: existing.beans?.decaf?.id ?? null };
+  const order = await repository.setHalfCaffBlend(existing.id, { ...blend, grindSize: size });
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }

@@ -73,28 +73,40 @@ export function isLevelAvailable(current, caffeine) {
 }
 
 // Snapshot of the beans an order uses. 100% and decaf orders save the bean's grindSize; half-caff orders save both
-// beans and the grind size of their blend (admins can still change it on the order).
-export function orderBeans(current, caffeine, halfCaffGrindSize = null) {
+// beans without one, since their grind is the blend's.
+export function orderBeans(current, caffeine) {
   const beans = {};
   for (const type of beanTypesForLevel[caffeine]) {
     const bean = publicBean(current[type]);
     if (!bean) continue;
     beans[type] = { id: current[type].id, ...bean, ...(caffeine !== 1 && { grindSize: grindSize(beanGrindSize(current[type])) }) };
   }
-  if (caffeine === 1) beans.halfCaffGrindSize = grindSize(halfCaffGrindSize);
   return beans;
 }
 
-// Returns null when today's beans don't cover the caffeine level.
+// Snapshot of the half-caff blend for the current pair, saved on half-caff orders as order.halfCaffBlend.
+// Admins can still change its grind size on the order.
+export function orderHalfCaffBlend(current, blend) {
+  const caffeinatedBeanId = current.caffeinated?.id ?? null;
+  const decafBeanId = current.decaf?.id ?? null;
+  return {
+    id: caffeinatedBeanId && decafBeanId ? blendId(caffeinatedBeanId, decafBeanId) : null,
+    caffeinatedBeanId,
+    decafBeanId,
+    grindSize: grindSize(blend?.type === blendType ? blend.grindSize : null),
+  };
+}
+
+// Returns { beans } (plus halfCaffBlend for half-caff orders), or null when today's beans don't cover the level.
 export async function loadOrderBeans(repository, caffeine) {
   const current = await readCurrentBeans(repository);
   if (!isLevelAvailable(current, caffeine)) return null;
-  let blendGrind = null;
-  if (caffeine === 1 && current.caffeinated && current.decaf) {
-    const blend = await repository.read(blendId(current.caffeinated.id, current.decaf.id));
-    if (blend?.type === blendType) blendGrind = blend.grindSize;
-  }
-  return orderBeans(current, caffeine, blendGrind);
+  const beans = orderBeans(current, caffeine);
+  if (caffeine !== 1) return { beans };
+  const blend = current.caffeinated && current.decaf
+    ? await repository.read(blendId(current.caffeinated.id, current.decaf.id))
+    : undefined;
+  return { beans, halfCaffBlend: orderHalfCaffBlend(current, blend) };
 }
 
 export async function getCurrentBeans(repository) {

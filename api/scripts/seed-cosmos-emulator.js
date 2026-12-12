@@ -2,7 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { CosmosClient } from '@azure/cosmos';
 import { getEmulatorOptions } from '../src/cosmos-emulator.js';
 import { allowedPhonesId } from '../src/allowed-phones.js';
-import { beanType, blendId, blendType, currentBeanId, orderBeans } from '../src/beans.js';
+import {
+  beanType, blendId, blendType, currentBeanId, orderBeans, orderHalfCaffBlend,
+} from '../src/beans.js';
 
 // Sample menu for a fresh emulator; existing items are left unchanged.
 const sampleBean = {
@@ -52,6 +54,8 @@ const sampleOrders = [
   { n: 5, coffee: 'latte', caffeine: 0, creamer: { flavor: 'cinnamon-coffee-cake', amount: 75 }, history: [['received', 1]] },
 ];
 
+const sampleCurrent = { caffeinated: sampleBean, decaf: sampleDecafBean };
+
 function sampleOrder({ n, coffee, caffeine, creamer, history, note }, now) {
   const statusHistory = history.map(([status, minutesAgo]) => ({
     status,
@@ -64,7 +68,8 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note }, now) {
     caffeine,
     creamer,
     customer: devCustomer,
-    beans: orderBeans({ caffeinated: sampleBean, decaf: sampleDecafBean }, caffeine, sampleBlend.grindSize),
+    beans: orderBeans(sampleCurrent, caffeine),
+    ...(caffeine === 1 && { halfCaffBlend: orderHalfCaffBlend(sampleCurrent, sampleBlend) }),
     status: last.status,
     createdAt: statusHistory[0].at,
     ...(statusHistory.length > 1 && { updatedAt: last.at }),

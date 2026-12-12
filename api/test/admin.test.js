@@ -32,10 +32,10 @@ function memoryRepository() {
       return existing;
     },
     async read(orderId) { return documents.get(orderId); },
-    async setHalfCaffGrindSize(orderId, size) {
+    async setHalfCaffBlend(orderId, blend) {
       const existing = documents.get(orderId);
       if (!existing) return undefined;
-      existing.beans = { ...existing.beans, halfCaffGrindSize: size };
+      existing.halfCaffBlend = blend;
       return existing;
     },
     async setNote(orderId, note) {
@@ -127,12 +127,12 @@ test('lists the beans each order used, including orders saved before bean types'
   const beans = {
     caffeinated: { id: 'peru', name: 'Peru', url: null },
     decaf: { id: 'swiss', name: 'Swiss Decaf', url: null },
-    halfCaffGrindSize: 9,
   };
+  const halfCaffBlend = { id: 'half-caff--peru--swiss', caffeinatedBeanId: 'peru', decafBeanId: 'swiss', grindSize: 9 };
   const earlier = { decaf: { id: 'swiss', name: 'Swiss Decaf', url: null, grindSize: 16 } };
   const legacy = { name: 'Peru', fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
   const result = await listOrders({ listRecent: async () => [
-    { ...order, caffeine: 1, beans },
+    { ...order, caffeine: 1, beans, halfCaffBlend },
     { ...order, id: '11111111-1111-4111-8111-111111111111', caffeine: 1, bean: { ...legacy, decafBean: { id: 'd', name: 'Decaf' } } },
     { ...order, id: '22222222-2222-4222-8222-222222222222' },
     { ...order, id: '33333333-3333-4333-8333-333333333333', caffeine: 0, beans: earlier },
@@ -174,11 +174,15 @@ test('admins can add, change, and clear an order note that customers never see',
 test('admins set one half-caff grind size on half-caff orders only', async () => {
   const repository = memoryRepository();
   repository.documents.get(id).caffeine = 1;
-  repository.documents.get(id).beans = { caffeinated: { id: 'peru', name: 'Peru' }, decaf: { id: 'swiss', name: 'Swiss' }, halfCaffGrindSize: null };
+  repository.documents.get(id).beans = { caffeinated: { id: 'peru', name: 'Peru' }, decaf: { id: 'swiss', name: 'Swiss' } };
+  repository.documents.get(id).halfCaffBlend = { id: 'half-caff--peru--swiss', caffeinatedBeanId: 'peru', decafBeanId: 'swiss', grindSize: 13 };
   const saved = await setHalfCaffGrindSize(id, { halfCaffGrindSize: ' 9 ' }, repository);
   assert.equal(saved.status, 200);
   assert.equal(saved.jsonBody.order.halfCaffGrindSize, 9);
-  assert.equal(repository.documents.get(id).beans.halfCaffGrindSize, 9);
+  // Only this order's snapshot changes; the rest of the blend snapshot is kept.
+  assert.deepEqual(repository.documents.get(id).halfCaffBlend, {
+    id: 'half-caff--peru--swiss', caffeinatedBeanId: 'peru', decafBeanId: 'swiss', grindSize: 9,
+  });
   assert.equal((await setHalfCaffGrindSize(id, { halfCaffGrindSize: 'fine' }, repository)).jsonBody.order.halfCaffGrindSize, 'fine');
   assert.equal((await setHalfCaffGrindSize(id, { halfCaffGrindSize: '' }, repository)).jsonBody.order.halfCaffGrindSize, null);
 

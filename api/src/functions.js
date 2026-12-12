@@ -78,9 +78,9 @@ function repository(setting) {
         throw error;
       }
     },
-    setHalfCaffGrindSize: async (id, size) => {
+    setHalfCaffBlend: async (id, blend) => {
       try {
-        const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/beans/halfCaffGrindSize', value: size }]);
+        const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/halfCaffBlend', value: blend }]);
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
