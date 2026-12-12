@@ -27,12 +27,14 @@ test('exports a non-indexed admin page that asks for a passcode', () => {
 });
 
 test('exports referenced scripts, styles, and favicon', () => {
+  const favicon = html.match(/<link\b[^>]*\brel="icon"[^>]*\bhref="([^"]+)"/)?.[1];
+  assert.ok(favicon?.startsWith('/'), 'Missing favicon link');
   const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
     .map(([, path]) => path)
-    .filter((path) => path.startsWith('/_next/') || path === '/favicon.svg');
+    .filter((path) => path.startsWith('/_next/') || path === favicon);
   assert.ok(assets.some((path) => path.endsWith('.js')));
   assert.ok(assets.some((path) => path.endsWith('.css')));
-  assert.ok(assets.includes('/favicon.svg'));
+  assert.ok(assets.includes(favicon));
   for (const asset of assets) {
     const path = asset.slice(1).split('?')[0];
     assert.ok(statSync(new URL(path, output)).isFile(), `Missing exported asset: ${asset}`);
