@@ -1,13 +1,19 @@
 import { allowedPhonesId } from '../src/allowed-phones.js';
-import { beanType, currentBeanId } from '../src/beans.js';
+import { beanType, blendType, currentBeanId } from '../src/beans.js';
 
 export const sampleBean = {
   id: 'local-test-bean',
   type: beanType,
   name: 'Local Test Roast',
-  fullCaffGrindSize: 12,
-  halfCaffGrindSize: 14,
-  decafGrindSize: 16,
+  caffeine: 'caffeinated',
+  grindSize: 12,
+};
+export const sampleDecafBean = {
+  id: 'local-test-decaf',
+  type: beanType,
+  name: 'Local Test Decaf',
+  caffeine: 'decaf',
+  grindSize: 16,
 };
 export const samplePhone = '+12025550123';
 
@@ -16,8 +22,9 @@ export function memoryRepositories() {
   let etag = 0;
   const menu = new Map([
     { id: allowedPhonesId, phones: [{ phone: samplePhone, name: 'Test Customer' }] },
-    { id: currentBeanId, beanId: sampleBean.id },
+    { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
     sampleBean,
+    sampleDecafBean,
   ].map((document) => [document.id, { ...document, _etag: String(++etag) }]));
   const orders = new Map();
 
@@ -25,6 +32,7 @@ export function memoryRepositories() {
     menu: {
       read: async (id) => menu.get(id),
       listBeans: async () => [...menu.values()].filter((document) => document.type === beanType),
+      listBlends: async () => [...menu.values()].filter((document) => document.type === blendType),
       async create(document) {
         if (menu.has(document.id)) throw Object.assign(new Error('Item already exists.'), { code: 409 });
         menu.set(document.id, { ...document, _etag: String(++etag) });
@@ -52,6 +60,13 @@ export function memoryRepositories() {
         const order = orders.get(id);
         if (!order) return undefined;
         const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, { status, at: updatedAt }] };
+        orders.set(id, updated);
+        return updated;
+      },
+      async setNote(id, note) {
+        const order = orders.get(id);
+        if (!order) return undefined;
+        const updated = { ...order, note };
         orders.set(id, updated);
         return updated;
       },

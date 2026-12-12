@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkPhone, findCustomer } from '../src/allowed-phones.js';
 import { listOrders, updateOrderStatus } from '../src/admin.js';
-import { loadOrderBean } from '../src/beans.js';
+import { loadOrderBeans } from '../src/beans.js';
 import { createOrder } from '../src/orders.js';
 import { memoryRepositories, samplePhone } from './memory-repositories.js';
 
@@ -19,7 +19,7 @@ test('checks the phone, then places, retries, and manages an order', async () =>
     caffeine: 2,
     creamer: null,
   };
-  const placeOrder = () => createOrder(body, orders, (value) => findCustomer(value, menu), () => loadOrderBean(menu));
+  const placeOrder = () => createOrder(body, orders, (value) => findCustomer(value, menu), (caffeine) => loadOrderBeans(menu, caffeine));
   assert.equal((await placeOrder()).status, 201);
   assert.equal((await placeOrder()).status, 200);
 
@@ -27,5 +27,5 @@ test('checks the phone, then places, retries, and manages an order', async () =>
   const { jsonBody } = await listOrders(orders);
   assert.equal(jsonBody.orders.length, 1);
   assert.equal(jsonBody.orders[0].status, 'ready');
-  assert.equal(jsonBody.orders[0].bean.name, 'Local Test Roast');
+  assert.deepEqual(jsonBody.orders[0].beans.map((bean) => bean.name), ['Local Test Roast']);
 });

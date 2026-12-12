@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAdmin, listOrders, parsePasscodes, prepDurationMs, updateOrderStatus } from '../src/admin.js';
+import {
+  isAdmin, listOrders, maxNoteLength, parsePasscodes, prepDurationMs, setHalfCaffGrindSize, setOrderNote, updateOrderStatus,
+} from '../src/admin.js';
+import { publicOrder } from '../src/orders.js';
 
 const passcodeA = 'a'.repeat(8);
 const passcodeB = 'b'.repeat(40);
@@ -26,6 +29,19 @@ function memoryRepository() {
       if (!existing) return undefined;
       Object.assign(existing, { status, updatedAt });
       existing.statusHistory = [...(existing.statusHistory ?? []), { status, at: updatedAt }];
+      return existing;
+    },
+    async read(orderId) { return documents.get(orderId); },
+    async setHalfCaffBlend(orderId, blend) {
+      const existing = documents.get(orderId);
+      if (!existing) return undefined;
+      existing.halfCaffBlend = blend;
+      return existing;
+    },
+    async setNote(orderId, note) {
+      const existing = documents.get(orderId);
+      if (!existing) return undefined;
+      existing.note = note;
       return existing;
     },
   };
@@ -57,6 +73,21 @@ test('updates to an allowed status and rejects invalid requests', async () => {
   assert.equal((await updateOrderStatus(id, { status: 'done' }, repository)).status, 400);
   assert.equal((await updateOrderStatus('bad', { status: 'ready' }, repository)).status, 404);
   assert.equal((await updateOrderStatus(id.replace('0123', '9999'), { status: 'ready' }, repository)).status, 404);
+  assert.equal(repository.documents.get(id).status, 'ready');
+});
+
+test('offers every saved status change for notification, and a failed notification still saves the status', async () => {
+  const repository = memoryRepository();
+  const notified = [];
+  const notify = async (updated) => { notified.push(updated.status); };
+  await updateOrderStatus(id, { status: 'preparing' }, repository, notify);
+  await updateOrderStatus(id, { status: 'ready' }, repository, notify);
+  await updateOrderStatus(id, { status: 'picked-up' }, repository, notify);
+  assert.deepEqual(notified, ['preparing', 'ready', 'picked-up']);
+
+  const failing = async () => { throw new Error('push failed'); };
+  const result = await updateOrderStatus(id, { status: 'ready' }, repository, failing);
+  assert.equal(result.status, 200);
   assert.equal(repository.documents.get(id).status, 'ready');
 });
 
@@ -92,15 +123,73 @@ test('lists orders first in, first out', async () => {
   assert.deepEqual(result.jsonBody.orders.map((entry) => entry.id), [order.id, newer.id]);
 });
 
-test('shows the grind size that matches the order caffeine level', async () => {
-  const bean = { name: 'Peru', fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
+test('lists the beans each order used, including orders saved before bean types', async () => {
+  const beans = {
+    caffeinated: { id: 'peru', name: 'Peru', url: null },
+    decaf: { id: 'swiss', name: 'Swiss Decaf', url: null },
+  };
+  const halfCaffBlend = { id: 'half-caff--peru--swiss', caffeinatedBeanId: 'peru', decafBeanId: 'swiss', grindSize: 9 };
+  const earlier = { decaf: { id: 'swiss', name: 'Swiss Decaf', url: null, grindSize: 16 } };
+  const legacy = { name: 'Peru', fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
   const result = await listOrders({ listRecent: async () => [
-    { ...order, caffeine: 1, bean: { ...bean, decafBean: { id: 'decaf', name: 'Decaf' } } },
-    { ...order, id: '11111111-1111-4111-8111-111111111111', caffeine: 0, bean: { name: 'Peru' } },
+    { ...order, caffeine: 1, beans, halfCaffBlend },
+    { ...order, id: '11111111-1111-4111-8111-111111111111', caffeine: 1, bean: { ...legacy, decafBean: { id: 'd', name: 'Decaf' } } },
+    { ...order, id: '22222222-2222-4222-8222-222222222222' },
+    { ...order, id: '33333333-3333-4333-8333-333333333333', caffeine: 0, beans: earlier },
   ] });
-  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.bean), [
-    { id: null, name: 'Peru', grindSize: 14, decafBeanName: 'Decaf' },
-    { id: null, name: 'Peru', grindSize: null, decafBeanName: null },
+  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.beans), [
+    [
+      { type: 'caffeinated', id: 'peru', name: 'Peru', grindSize: null },
+      { type: 'decaf', id: 'swiss', name: 'Swiss Decaf', grindSize: null },
+    ],
+    [
+      { type: 'caffeinated', id: null, name: 'Peru', grindSize: 14 },
+      { type: 'decaf', id: 'd', name: 'Decaf', grindSize: null },
+    ],
+    [],
+    [{ type: 'decaf', id: 'swiss', name: 'Swiss Decaf', grindSize: 16 }],
   ]);
-  assert.equal((await listOrders({ listRecent: async () => [order] })).jsonBody.orders[0].bean, null);
+  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.halfCaffGrindSize), [9, null, null, null]);
+});
+
+test('admins can add, change, and clear an order note that customers never see', async () => {
+  const repository = memoryRepository();
+  const saved = await setOrderNote(id, { note: '  Extra hot  ' }, repository);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.jsonBody.order.note, 'Extra hot');
+  assert.equal((await listOrders(repository)).jsonBody.orders[0].note, 'Extra hot');
+  assert.equal('note' in publicOrder(repository.documents.get(id)), false);
+
+  assert.equal((await setOrderNote(id, { note: '   ' }, repository)).jsonBody.order.note, null);
+  assert.equal(repository.documents.get(id).note, null);
+  assert.equal((await setOrderNote(id, { note: null }, repository)).status, 200);
+
+  assert.equal((await setOrderNote(id, { note: 'x'.repeat(maxNoteLength + 1) }, repository)).status, 400);
+  assert.equal((await setOrderNote(id, { note: 5 }, repository)).status, 400);
+  assert.equal((await setOrderNote(id, {}, repository)).status, 400);
+  assert.equal((await setOrderNote('bad', { note: 'x' }, repository)).status, 404);
+  assert.equal((await setOrderNote(id.replace('0123', '9999'), { note: 'x' }, repository)).status, 404);
+});
+
+test('admins set one half-caff grind size on half-caff orders only', async () => {
+  const repository = memoryRepository();
+  repository.documents.get(id).caffeine = 1;
+  repository.documents.get(id).beans = { caffeinated: { id: 'peru', name: 'Peru' }, decaf: { id: 'swiss', name: 'Swiss' } };
+  repository.documents.get(id).halfCaffBlend = { id: 'half-caff--peru--swiss', caffeinatedBeanId: 'peru', decafBeanId: 'swiss', grindSize: 13 };
+  const saved = await setHalfCaffGrindSize(id, { halfCaffGrindSize: ' 9 ' }, repository);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.jsonBody.order.halfCaffGrindSize, 9);
+  // Only this order's snapshot changes; the rest of the blend snapshot is kept.
+  assert.deepEqual(repository.documents.get(id).halfCaffBlend, {
+    id: 'half-caff--peru--swiss', caffeinatedBeanId: 'peru', decafBeanId: 'swiss', grindSize: 9,
+  });
+  assert.equal((await setHalfCaffGrindSize(id, { halfCaffGrindSize: 'fine' }, repository)).jsonBody.order.halfCaffGrindSize, 'fine');
+  assert.equal((await setHalfCaffGrindSize(id, { halfCaffGrindSize: '' }, repository)).jsonBody.order.halfCaffGrindSize, null);
+
+  assert.equal((await setHalfCaffGrindSize(id, { halfCaffGrindSize: 'x'.repeat(41) }, repository)).status, 400);
+  assert.equal((await setHalfCaffGrindSize(id, {}, repository)).status, 400);
+  assert.equal((await setHalfCaffGrindSize('bad', { halfCaffGrindSize: 9 }, repository)).status, 404);
+  assert.equal((await setHalfCaffGrindSize(id.replace('0123', '9999'), { halfCaffGrindSize: 9 }, repository)).status, 404);
+  repository.documents.get(id).caffeine = 2;
+  assert.equal((await setHalfCaffGrindSize(id, { halfCaffGrindSize: 9 }, repository)).status, 400);
 });

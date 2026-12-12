@@ -8,7 +8,10 @@
     "COSMOS_DATABASE": "kopi",
     "COSMOS_CONTAINER": "orders",
     "COSMOS_MENU_CONTAINER": "menu",
-    "ADMIN_PASSCODES": ""
+    "ADMIN_PASSCODES": "12345678",
+    "WEB_PUSH_PUBLIC_KEY": "",
+    "WEB_PUSH_PRIVATE_KEY": "",
+    "WEB_PUSH_SUBJECT": "mailto:you@example.com"
   },
   "Host": {
     "CORS": "http://localhost:5173"

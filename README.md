@@ -29,7 +29,10 @@ full. Animation is disabled when reduced motion is requested. The cup icons are
 bottom-aligned, with the latte slightly larger than the cortado.
 An alert shows the espresso and milk composition of the selected coffee.
 Use the slider to choose decaf, 50% caffeine, or 100% caffeine; the emoji next
-to the label changes with the selection.
+to the label changes with the selection. Levels need today's beans: decaf needs
+a current decaf bean, 100% a current caffeinated bean, and 50% both. Levels
+without their beans are crossed out and can't be chosen, and the API rejects
+them too. With no current beans at all, every level stays available.
 Check "Make it sweet?" to choose a required flavor from the dropdown and a
 sweetness level of 25%, 50%, 75%, or 100%. The emoji next to the level changes
 with the selection. No flavor is initially selected, and the level defaults to
@@ -37,7 +40,9 @@ with the selection. No flavor is initially selected, and the level defaults to
 The Place order button stays at the bottom of the screen. While the order is
 being saved it disables itself and shows "Locking order in" with a half-filled
 chocolate wave; once the API confirms, it fills completely and shows "Ordered",
-and a confirmation shows the order reference.
+and a confirmation shows the order reference. The confirmation can also turn
+on browser notifications for when the order is being prepared and when it's
+ready (see [Order notifications](#order-notifications)).
 
 There is no public order queue or order-listing endpoint. Customers see only
 the confirmation for the order they just submitted.
@@ -54,82 +59,134 @@ in `out/` at build time. The entry page is prerendered; the order form appears
 after a browser-side phone check. There is no Next.js server to run in
 production, and no Next.js API routes, Server Actions, or request-time rendering.
 
-Order submission and the current coffee bean use the separate Azure Functions
+Order submission and the current coffee beans use the separate Azure Functions
 API from the browser. Neither is fetched at build time or embedded in the
-static HTML, so submitting orders and changing the bean do not require
+static HTML, so submitting orders and changing beans do not require
 rebuilding the site.
 
 ## Today's coffee beans
 
-Beans live in the Cosmos DB `menu` container. The easiest way to manage them is
-the **Menu & customers** tab on the [admin page](#admin-page): add a bean, edit
-its name, link, and grind sizes, or click **Make current** to switch beans. The
-admin page creates each bean's `id` from its name. You can also add one item per
-bean in Data Explorer, with `"type": "bean"` and an `id` of your choice:
+Beans live in the Cosmos DB `menu` container. Each bean is either
+**caffeinated** or **decaf**, and the menu has up to one current bean of each
+type: a current caffeinated bean, a current decaf bean, or both. The order page
+shows them, for example "Today's coffee beans are from Peru and Swiss Water
+(decaf)".
+
+The easiest way to manage beans is the **Menu** tab on the
+[admin page](#admin-page): add a bean, choose its type, edit its name, link,
+and grind sizes, and click **Make current caffeinated** or **Make current
+decaf** to put it on the menu, or **Take off menu** to remove it. The admin page
+creates each bean's `id` from its name. You can also add one item per bean in
+Data Explorer, with `"type": "bean"`, a `caffeine` type, and an `id` of your
+choice:
 
 ```json
 {
   "id": "peru-medium",
   "type": "bean",
+  "caffeine": "caffeinated",
   "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
   "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
-  "fullCaffGrindSize": 12,
-  "halfCaffGrindSize": 14,
-  "decafGrindSize": 16
+  "grindSize": 12
 }
 ```
 
-Then point the `current-beans` item at the bean you are using:
-
 ```json
-{ "id": "current-beans", "beanId": "peru-medium" }
+{
+  "id": "swiss-water-decaf",
+  "type": "bean",
+  "caffeine": "decaf",
+  "name": "Swiss Water Decaf",
+  "grindSize": 16
+}
 ```
 
-To switch beans without the admin page, open the Cosmos DB account in the Azure portal, go to
-**Data Explorer > kopi > menu > Items**, and change `beanId` in
+Then point the `current-beans` item at the beans you are using; set either to
+`null` to leave that type off the menu:
+
+```json
+{ "id": "current-beans", "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf" }
+```
+
+To switch beans without the admin page, open the Cosmos DB account in the Azure
+portal, go to **Data Explorer > kopi > menu > Items**, and edit
 `current-beans`; keep old bean items so you can switch back. `url` is optional;
 only `https://` links are shown, and other values display the name without a
 link. Names are limited to 120 characters. Visitors see the change within about
-a minute; no deployment is needed. If `current-beans` is missing, points to a
-missing item, or points to an item without `"type": "bean"`, or the API is
-unavailable, the bean line is hidden.
+a minute; no deployment is needed. A current bean that is missing, isn't
+`"type": "bean"`, or has the other caffeine type is ignored, and the bean line
+is hidden when neither type has a valid bean or the API is unavailable.
 
-`decafBeanTypeId` is optional: set it to the `id` of another bean item (the
-decaf bean) to record what half-caff drinks are mixed with. On the admin page,
-pick it from the **Half caff is mixed with** list. New orders save the decaf
-bean's `id` and name in `bean.decafBean`, and half-caff orders on the admin
-page show "Mixed with …".
+Beans saved before types existed have no `caffeine` field. They count as
+caffeinated, the admin page marks them **Choose a type**, and editing one
+requires choosing a type. Saving also removes the retired `decafBeanTypeId`
+link. An older `current-beans` item with only `beanId` counts as the current
+caffeinated bean. A bean that is on the menu can't change type; take it off the
+menu first.
 
-The three grind sizes are optional numbers or short text (up to 40 characters).
-They are never shown on the public page. Each new order saves the bean's `id`
-and a copy of its details, including grind sizes, in its `bean` field, so later
-edits don't change past orders and you can still group orders by bean. The
-admin page shows each order's bean and the grind size for its caffeine level
-(100% → `fullCaffGrindSize`, 50% → `halfCaffGrindSize`, decaf →
-`decafGrindSize`).
+Grind sizes are optional numbers or short text (up to 40 characters) and are
+never shown on the public page. Each bean has one `grindSize`: a caffeinated
+bean's is for 100% drinks and a decaf bean's for decaf drinks. A 50% drink mixes
+the caffeinated and decaf beans, so its grind depends on the pair rather than
+either bean. (Beans saved with grind sizes named by level, such as
+`fullCaffGrindSize`, still work; editing one renames it to `grindSize`.) A pair's
+grind is a **half-caff blend**. Blends aren't created automatically: use **Add a
+blend** on the Menu tab to choose a caffeinated bean, a decaf bean, and the grind
+size. Saved blends are listed with the current pair first and can be edited. If
+today's pair has no blend, the tab warns, and half-caff orders save a `null`
+grind size. Blends are saved in the menu container as:
 
-Editing in Data Explorer requires a Cosmos DB **data-plane** role, because key
-authentication is disabled; Azure portal roles such as Owner don't grant data
-access. Add your Microsoft Entra object ID to the
-`COSMOS_DATA_EDITOR_PRINCIPAL_IDS` repository secret (comma-separated for
-several people) and deploy infrastructure. Each listed person gets
-Cosmos DB Built-in Data Contributor on the whole account. If Data Explorer
-reports a missing `readMetadata` permission, the object ID in that message is
-the one to add. When Data Explorer asks how to authenticate, choose Microsoft
-Entra ID.
+```json
+{
+  "id": "half-caff--peru-medium--swiss-water-decaf",
+  "type": "halfCaffBlend",
+  "caffeinatedBeanId": "peru-medium",
+  "decafBeanId": "swiss-water-decaf",
+  "grindSize": 13
+}
+```
+
+Each new order saves the beans its caffeine level uses in its `beans` field:
+100% saves the current caffeinated bean with its `grindSize`, decaf the current
+decaf bean with its `grindSize`, and 50% both beans (each with its `id`, name,
+and link, without a grind size). A 50% order also saves a `halfCaffBlend`
+snapshot of the current pair's blend, so later menu changes don't alter past
+orders (`grindSize` is `null` if that blend has no grind size yet):
+
+```json
+"beans": {
+  "caffeinated": { "id": "peru-medium", "name": "Peru", "url": null },
+  "decaf": { "id": "swiss-water-decaf", "name": "Swiss Water Decaf", "url": null }
+},
+"halfCaffBlend": {
+  "id": "half-caff--peru-medium--swiss-water-decaf",
+  "caffeinatedBeanId": "peru-medium",
+  "decafBeanId": "swiss-water-decaf",
+  "grindSize": 13
+}
+```
+
+Later bean edits don't change past orders, and you can still group orders by
+bean. The admin page lists each order's beans with their grind sizes ("Grind
+12"), and half-caff orders show **Half-caff grind** with
+**Set**/**Edit** to change it for that order only.
 
 ## Admin page
 
-`/manage/` lists the 200 most recent orders oldest first (first in, first out),
-with customer name and phone number, and moves each order through `received` → `preparing` → `ready` → `picked-up`.
-Each order shows buttons for the next and previous step, plus Cancel; a
-cancelled order can be reopened as `received`. A status filter shows only `received` orders by
-default; add other statuses, or clear it to show every order. Every status change is recorded with
+`/manage/` shows the 200 most recent orders, with customer name and phone
+number, and moves each order through `received` → `preparing` → `ready` → `picked-up`.
+The **Current order** tab lists received, preparing, and ready orders oldest
+first (first in, first out); the **Past orders** tab lists picked-up and
+cancelled orders, most recent first. Each tab shows its order count. Each order
+shows buttons for the next and previous step, plus Cancel; a cancelled order can
+be reopened as `received`. Every status change is recorded with
 its time in the order's `statusHistory`, and orders that are ready or picked up
 show how long they took from Preparing to Ready (using the latest Preparing
-before the latest Ready). The **Menu & customers** tab adds and edits coffee
-beans, switches the current bean, and adds or removes allowed phone numbers
-with their names. It is not linked from the order page and asks
+before the latest Ready). Admins can add, edit, or clear a note of up to 500
+characters on any order (**Add note**); notes are only shown to admins, never to
+the customer or in notifications. The **Menu** tab adds and edits coffee
+beans and sets the current caffeinated and decaf beans, and the **Customers**
+tab adds or removes allowed phone numbers with their names. It is not linked from the order page and asks
 search engines not to index it.
 
 Admins sign in with a passcode. Each admin gets their own passcode of at least
@@ -147,11 +204,61 @@ infrastructure workflow fails if the secret is missing). To revoke an admin,
 remove their passcode from the secret and run the workflow again. The passcode
 is kept only for the current browser tab session.
 
+## Order notifications
+
+After ordering, customers can tap **Notify me about my order**. The browser
+asks for permission, and the order saves a web push subscription. Later orders
+from the same browser reuse that subscription automatically, so the customer
+only taps the button once (again only if they block notifications or the
+browser drops the subscription). When an admin
+marks the order `preparing` (**Preparing your Kopi**: "Alex, your decaf latte is
+being prepared.") or `ready` (**Kopi is ready!**: "Alex, your half-caff cortado is
+ready for pickup."), the API sends a notification, even if
+Kopi is closed. Each is a separate notification, so both stay in the
+notification center. Tapping either opens Kopi. Other status changes don't notify, and a
+notification failure never blocks the status change. Subscriptions that the
+push service reports as expired are removed from the order.
+
+- Android, desktop Chrome, Edge, Firefox, and Safari show the button directly.
+  On desktop, the browser must be running to receive the notification.
+- On iPhone and iPad (iOS 16.4+), web push only works for sites added to the
+  Home Screen. In a Safari tab the confirmation explains how: tap Share, then
+  **Add to Home Screen**, and order from the Kopi icon. The Home Screen app
+  keeps its own cookies, so the phone number is entered once more there.
+- If notifications are blocked, the confirmation says so; allow them in the
+  browser's site settings.
+
+Web push uses the browsers' free push services (Google, Mozilla, Apple, and
+Microsoft); there is no per-message cost. The API only sends to those push
+services. Notifications contain the customer's name and coffee, never the
+phone number, and the payload is encrypted end to end.
+
+The button appears only when the site is built with the public VAPID key.
+Generate a key pair once:
+
+```sh
+npx --prefix api web-push generate-vapid-keys --json
+```
+
+Save `publicKey` and `privateKey` as the `WEB_PUSH_PUBLIC_KEY` and
+`WEB_PUSH_PRIVATE_KEY` repository secrets, then run **Deploy Azure
+infrastructure** (which gives the API both keys) and **Deploy Azure
+application** (which builds the public key into the site as
+`NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`). Both workflows read the same secret, so the
+site and API always use the same key. Without the keys, notifications are
+turned off. Keep the same keys: changing them requires both deployments and
+invalidates existing subscriptions until customers turn notifications on again.
+For local development, put both keys and a `WEB_PUSH_SUBJECT` (a `mailto:` or
+`https:` contact) in `api/local.settings.json`, set
+`NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY` in `.env` to the same public key, and restart
+both. Browsers allow service workers on `http://localhost`, so notifications
+work locally too.
+
 ## Allowed phone numbers
 
 Only phone numbers on an allow-list can enter the order page or place
 orders; others get "Your phone number is not part of the Kopi club yet." Add
-or remove numbers and names on the admin page's **Menu & customers** tab, or in
+or remove numbers and names on the admin page's **Customers** tab, or in
 **Data Explorer > kopi > menu > Items**, create or edit the item with `id`
 `allowed-phones`:
 
@@ -185,10 +292,16 @@ Cosmos DB. Use Node.js 22.12+ (22.x), Azure Functions Core Tools v4, Azurite
 
 ```sh
 npm ci
-cp .env.example .env
 npm --prefix api ci
-cp api/local.settings.example.json api/local.settings.json
 ```
+
+Create the Cosmos emulator container below, then run `npm run setup` (or the
+VS Code task **Kopi: setup**). It is safe to re-run and only fills in what's
+missing: it creates `.env` and `api/local.settings.json` from the examples,
+generates local web push keys and copies the public key into `.env`, sets the
+admin passcode to `12345678` if none is set, starts the emulator container,
+waits until it's ready, and seeds the sample menu and orders. The manual steps below do the
+same thing.
 
 Start the Cosmos DB for NoSQL emulator. Keep its ports bound to loopback: the
 emulator doesn't enforce authentication.
@@ -210,10 +323,28 @@ containers, and a sample menu from the repository root:
 node api/scripts/seed-cosmos-emulator.js
 ```
 
-The seed script keeps existing items. The sample menu allows `+12025550123`
-and sets a sample bean as current.
+The seed script keeps existing items. The sample menu allows `+12345678901` (named Dev)
+and sets a sample caffeinated bean and a sample decaf bean as current. It also adds
+five sample orders from Dev, one in each status (received, preparing, ready,
+picked up, cancelled), placed in the hour before seeding. Re-running the seed
+resets those five orders (status, times, and saved beans) without touching other
+orders or the menu.
 
-Start Azurite separately, then start the API and frontend in separate terminals:
+`npm run dev:all` in any terminal, or **Terminal > Run Task > Kopi: dev** (or
+Shift+Cmd+B) in VS Code, starts the Cosmos emulator container, Azurite (data in
+`.azurite/`), the Functions API, and the site with labeled output in one
+terminal; press Ctrl+C to stop them all. It switches to the Node.js version in
+`.nvmrc` when nvm is installed, even if your default is older, and `npm start`
+in `api/` runs Core Tools v4 through `npx`, so no global install is needed.
+
+Starting again restarts: it first stops the site (port 5173) and Functions API
+(port 7071) if they were started from this checkout, and reports anything else
+holding those ports instead of stopping it. If Azurite is already listening on
+port 10000, it is reused. `npm run dev:stop` (or the **Kopi: stop** task) stops
+the site and API without starting them again; Azurite and the Cosmos emulator
+keep running.
+
+Or start Azurite separately, then start the API and frontend in separate terminals:
 
 ```sh
 cd api
@@ -229,8 +360,9 @@ CORS. The example frontend configuration calls `http://localhost:7071/api`.
 If you change the development port, update local CORS.
 In `npm run dev`, use the cookie icon in the top-right corner of the order
 page to clear the saved number and return to the WhatsApp number entry screen.
-To try the admin page at `/manage/`, set a local `ADMIN_PASSCODES` value of at
-least eight characters in `api/local.settings.json` and restart the API.
+To try the admin page at `/manage/`, use the passcode `12345678` from the
+example `api/local.settings.json`. It is for local development only; deployed
+admin passcodes come from the `ADMIN_PASSCODES` repository secret.
 
 The example Functions settings set `KOPI_COSMOS_EMULATOR` to `"true"` with an
 empty `COSMOS_ENDPOINT`. The emulator setting only works in local Functions
@@ -341,7 +473,9 @@ One-time setup:
 4. Add repository secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID`, and `ADMIN_PASSCODES` (see
    [Admin page](#admin-page)), plus optional
-   `COSMOS_DATA_EDITOR_PRINCIPAL_IDS` for Data Explorer editing. No Azure client secret or Function publish
+   `COSMOS_DATA_EDITOR_PRINCIPAL_IDS` for Data Explorer editing and optional
+   `WEB_PUSH_PUBLIC_KEY` and `WEB_PUSH_PRIVATE_KEY` for
+   [order notifications](#order-notifications). No Azure client secret or Function publish
    profile is required.
 5. Edit `infra/main.bicepparam` for your resource prefix, SWA region, and any
    additional allowed browser origins.
@@ -435,7 +569,8 @@ Custom-domain DNS and certificates are not provisioned by this template.
 }
 ```
 
-`caffeine` is `0` (decaf), `1` (50%), or `2` (100%). `creamer` is `null` or
+`caffeine` is `0` (decaf), `1` (50%), or `2` (100%); a level whose beans
+aren't on today's menu returns 400 (see [Today's coffee beans](#todays-coffee-beans)). `creamer` is `null` or
 an allowed flavor (`brown-sugar`, `cinnamon-coffee-cake`, `gingerbread`) and
 an amount of `25`, `50`, `75`, or `100`. `requestId` must be a UUID v4; reuse
 the same UUID and payload for retries. New orders return 201, identical retries
@@ -451,10 +586,21 @@ nonempty. Invalid input returns 400 and an unapproved number returns 403.
 Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
-`GET /api/manage/menu` returns `{ beans, currentBeanId, phones }`;
+`PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
+admin-only note (an empty string or `null` clears it).
+`PUT /api/manage/half-caff-blends` with
+`{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "grindSize": 13 }`
+sets a pair's half-caff grind.
+`PUT /api/manage/orders/{id}/half-caff-grind` with `{ "halfCaffGrindSize": 13 }`
+sets the order's `halfCaffBlend.grindSize` without changing the menu blend
+(`null` clears it; non-half-caff orders return 400).
+`GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones }`, where
+`currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
-its `name`, `url`, and grind sizes; `PUT /api/manage/current-bean` with
-`{ "beanId": "..." }` switches the current bean; `POST /api/manage/phones` with
+its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
+`grindSize`; `PUT /api/manage/current-bean` with
+`{ "caffeine": "decaf", "beanId": "..." }` sets the current bean of that type,
+or takes it off the menu when `beanId` is `null`; `POST /api/manage/phones` with
 `{ "phone": "+12345678900", "name": "Alex" }` allows a number, and
 `DELETE /api/manage/phones/{digits}` (digits only, no `+`) removes it.
 (Azure Functions reserves routes beginning with `admin`.)
@@ -462,10 +608,11 @@ its `name`, `url`, and grind sizes; `PUT /api/manage/current-bean` with
 `GET /api/orders` is not supported. There is deliberately no public queue or
 public status-write endpoint.
 
-`GET /api/beans` returns `{ "bean": { "name": "...", "url": "https://..." } }`,
-with `url` set to `null` when absent or not `https://`, or `{ "bean": null }`
-when no valid bean is configured. Responses may be cached for 60 seconds. Admins
-change the bean through the admin endpoints above.
+`GET /api/beans` returns
+`{ "beans": { "caffeinated": { "name": "...", "url": "https://..." }, "decaf": null } }`,
+with `url` set to `null` when absent or not `https://`, and a type set to
+`null` when it has no valid current bean. Responses are never cached, because
+the current beans decide which caffeine levels can be ordered. Admins change the beans through the admin endpoints above.
 
 **Before exposing this anonymous ordering API to untrusted traffic**, add
 server-verified bot protection and gateway rate limits (for example Azure API

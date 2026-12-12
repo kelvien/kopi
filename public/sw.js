@@ -1,0 +1,29 @@
+// Shows order notifications (being prepared, ready) even when Kopi isn't open.
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data?.json() ?? {};
+  } catch {
+    // Show a generic notification for an unexpected payload.
+  }
+  const tag = typeof data.tag === 'string' && data.tag ? data.tag : undefined;
+  event.waitUntil(self.registration.showNotification(data.title || 'Kopi', {
+    body: data.body || 'Your order has an update.',
+    icon: '/favicon.png',
+    // renotify alerts again if the same status is sent twice, instead of replacing it silently.
+    ...(tag && { tag, renotify: true }),
+    data: { url: data.url || '/order/' },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || '/order/', self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = windows.find((client) => new URL(client.url).origin === url.origin);
+    if (open) return open.focus();
+    return self.clients.openWindow(url.href);
+  })());
+});

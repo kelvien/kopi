@@ -295,6 +295,11 @@ html {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.caffeine-slider__labels [data-unavailable] {
+  color: var(--mantine-color-dark-1);
+  text-decoration: line-through;
+}
+
 .creamer-slider__labels {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }

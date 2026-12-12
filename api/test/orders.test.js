@@ -94,10 +94,27 @@ test('rejects phone numbers outside the allow-list without writing', async () =>
   assert.equal(repository.documents.size, 0);
 });
 
-test('saves the current bean on new orders without returning it', async () => {
+test('saves the beans and half-caff blend for the caffeine level on new orders without returning them', async () => {
   const repository = memoryRepository();
-  const bean = { name: 'Peru', url: null, fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
-  const result = await createOrder(request, repository, allowAll, async () => bean);
-  assert.deepEqual(repository.documents.get(request.requestId).bean, bean);
-  assert.equal(result.jsonBody.order.bean, undefined);
+  const beans = { caffeinated: { id: 'peru', name: 'Peru', url: null, grindSize: 12 } };
+  const levels = [];
+  const result = await createOrder(request, repository, allowAll, async (caffeine) => { levels.push(caffeine); return { beans }; });
+  assert.deepEqual(levels, [2]);
+  const saved = repository.documents.get(request.requestId);
+  assert.deepEqual(saved.beans, beans);
+  assert.equal('halfCaffBlend' in saved, false);
+  assert.equal(result.jsonBody.order.beans, undefined);
+
+  const halfCaffBlend = { id: 'half-caff--peru--swiss', caffeinatedBeanId: 'peru', decafBeanId: 'swiss', grindSize: 13 };
+  const halfCaff = { ...request, requestId: '11111111-1111-4111-8111-111111111111', caffeine: 1 };
+  const halfResult = await createOrder(halfCaff, repository, allowAll, async () => ({ beans, halfCaffBlend }));
+  assert.deepEqual(repository.documents.get(halfCaff.requestId).halfCaffBlend, halfCaffBlend);
+  assert.equal(halfResult.jsonBody.order.halfCaffBlend, undefined);
+});
+
+test('rejects a caffeine level that today\'s beans do not cover', async () => {
+  const repository = memoryRepository();
+  const result = await createOrder(request, repository, allowAll, async () => null);
+  assert.equal(result.status, 400);
+  assert.equal(repository.documents.size, 0);
 });

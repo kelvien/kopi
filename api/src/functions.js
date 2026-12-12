@@ -1,14 +1,21 @@
 import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
-import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from './admin.js';
+import {
+  isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderNote, updateOrderStatus,
+} from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
-import { beanType, getCurrentBean, loadOrderBean } from './beans.js';
+import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
-import { addPhone, createBean, getMenu, removePhone, setCurrentBean, updateBean } from './menu-admin.js';
+import {
+  addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean,
+} from './menu-admin.js';
 import { createOrder } from './orders.js';
+import { notifyOrderStatus, pushConfig, pushSender, saveOrderSubscription } from './push.js';
 
 const emulatorOptions = getEmulatorOptions(process.env);
+const webPush = pushConfig(process.env);
+const sendPush = pushSender(webPush);
 let database;
 function getContainer(setting) {
   if (!database) {
@@ -24,6 +31,13 @@ function getContainer(setting) {
   }
   if (!process.env[setting]) throw new Error(`Missing ${setting}`);
   return database.container(process.env[setting]);
+}
+
+async function listByType(container, type) {
+  const { resources } = await container.items
+    .query({ query: 'SELECT * FROM c WHERE c.type = @type', parameters: [{ name: '@type', value: type }] })
+    .fetchAll();
+  return resources;
 }
 
 function repository(setting) {
@@ -42,12 +56,8 @@ function repository(setting) {
     upsert: (document) => container.items.upsert(document),
     replace: (document, etag) => container.item(document.id, document.id)
       .replace(document, { accessCondition: { type: 'IfMatch', condition: etag } }),
-    listBeans: async () => {
-      const { resources } = await container.items
-        .query({ query: 'SELECT * FROM c WHERE c.type = @type', parameters: [{ name: '@type', value: beanType }] })
-        .fetchAll();
-      return resources;
-    },
+    listBeans: () => listByType(container, beanType),
+    listBlends: () => listByType(container, blendType),
     listRecent: async () => {
       const { resources } = await container.items
         .query('SELECT TOP 200 * FROM c ORDER BY c.createdAt DESC')
@@ -66,6 +76,42 @@ function repository(setting) {
       } catch (error) {
         if (error.code === 404) return undefined;
         throw error;
+      }
+    },
+    setHalfCaffBlend: async (id, blend) => {
+      try {
+        const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/halfCaffBlend', value: blend }]);
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
+    setNote: async (id, note) => {
+      try {
+        const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/note', value: note }]);
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
+    setPushSubscription: async (id, subscription) => {
+      try {
+        const { resource } = await container.item(id, id).patch([
+          { op: 'set', path: '/pushSubscription', value: subscription },
+        ]);
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
+    clearPushSubscription: async (id) => {
+      try {
+        await container.item(id, id).patch([{ op: 'set', path: '/pushSubscription', value: null }]);
+      } catch (error) {
+        if (error.code !== 404) throw error;
       }
     },
   };
@@ -95,7 +141,7 @@ app.http('orders', {
         body,
         repository('COSMOS_CONTAINER'),
         (phone) => findCustomer(phone, menu),
-        () => loadOrderBean(menu),
+        (caffeine) => loadOrderBeans(menu, caffeine),
       );
       return { ...response, headers };
     } catch (error) {
@@ -131,15 +177,43 @@ app.http('checkPhone', {
   },
 });
 
+app.http('orderPushSubscription', {
+  route: 'orders/{id}/push-subscription',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      if (!webPush) {
+        return { status: 503, headers, jsonBody: { error: 'Notifications are not available.' } };
+      }
+      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
+      }
+      let body;
+      try {
+        body = await request.json();
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        return { status: 400, headers, jsonBody: { error: 'The request body must be valid JSON.' } };
+      }
+      return { ...(await saveOrderSubscription(request.params.id, body, repository('COSMOS_CONTAINER'))), headers };
+    } catch (error) {
+      context.error('Push subscription failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'Notifications are temporarily unavailable. Please try again.' } };
+    }
+  },
+});
+
 app.http('beans', {
   route: 'beans',
   methods: ['GET'],
   authLevel: 'anonymous',
   handler: async (_request, context) => {
     try {
-      const response = await getCurrentBean(repository('COSMOS_MENU_CONTAINER'));
-      // Bean changes reach visitors within a minute.
-      return { ...response, headers: { ...securityHeaders, 'Cache-Control': 'public, max-age=60' } };
+      const response = await getCurrentBeans(repository('COSMOS_MENU_CONTAINER'));
+      // The current beans decide which caffeine levels can be ordered, so never serve a cached copy.
+      return { ...response, headers: { ...securityHeaders, 'Cache-Control': 'no-store' } };
     } catch (error) {
       context.error('Bean request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return {
@@ -159,7 +233,7 @@ function adminHandler(handle) {
       return { status: 401, headers, jsonBody: { error: 'Incorrect admin passcode.' } };
     }
     try {
-      return { ...(await handle(request)), headers };
+      return { ...(await handle(request, context)), headers };
     } catch (error) {
       context.error('Admin request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'The admin service is temporarily unavailable. Please try again.' } };
@@ -174,9 +248,9 @@ app.http('manageOrders', {
   handler: adminHandler(() => listOrders(repository('COSMOS_CONTAINER'))),
 });
 
-// Parses the JSON body before calling handle(request, body), or returns 400.
+// Parses the JSON body before calling handle(request, body, context), or returns 400.
 function withJsonBody(handle) {
-  return async (request) => {
+  return async (request, context) => {
     let body;
     try {
       body = await request.json();
@@ -184,7 +258,7 @@ function withJsonBody(handle) {
       if (!(error instanceof SyntaxError)) throw error;
       return { status: 400, jsonBody: { error: 'The request body must be valid JSON.' } };
     }
-    return handle(request, body);
+    return handle(request, body, context);
   };
 }
 
@@ -192,8 +266,35 @@ app.http('manageOrderStatus', {
   route: 'manage/orders/{id}',
   methods: ['PATCH'],
   authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body, context) => {
+    const orders = repository('COSMOS_CONTAINER');
+    return updateOrderStatus(request.params.id, body, orders, async (order) => {
+      if (!sendPush) return;
+      try {
+        await notifyOrderStatus(order, orders, sendPush);
+      } catch (error) {
+        // Push errors can echo the subscription endpoint; log only the status code.
+        context.warn('Order notification failed', { statusCode: error?.statusCode ?? 'internal' });
+      }
+    });
+  })),
+});
+
+app.http('manageOrderNote', {
+  route: 'manage/orders/{id}/note',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    updateOrderStatus(request.params.id, body, repository('COSMOS_CONTAINER'))
+    setOrderNote(request.params.id, body, repository('COSMOS_CONTAINER'))
+  ))),
+});
+
+app.http('manageOrderHalfCaffGrind', {
+  route: 'manage/orders/{id}/half-caff-grind',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => (
+    setHalfCaffGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'))
   ))),
 });
 
@@ -225,6 +326,13 @@ app.http('manageCurrentBean', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((_request, body) => setCurrentBean(body, repository('COSMOS_MENU_CONTAINER')))),
+});
+
+app.http('manageHalfCaffBlend', {
+  route: 'manage/half-caff-blends',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((_request, body) => setHalfCaffBlend(body, repository('COSMOS_MENU_CONTAINER')))),
 });
 
 app.http('managePhones', {

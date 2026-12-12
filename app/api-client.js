@@ -16,7 +16,7 @@ async function request(path, options = {}) {
     error.status = response.status;
     throw error;
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 
 export function submitOrder(order) {
@@ -36,9 +36,18 @@ export function checkPhone(phone, signal) {
   });
 }
 
-export async function fetchCurrentBean(signal) {
-  const { bean } = await request('/beans', { signal });
-  return bean;
+// Returns { caffeinated, decaf }; either is null when that type isn't on today's menu.
+export async function fetchCurrentBeans(signal) {
+  const { beans } = await request('/beans', { signal });
+  return beans;
+}
+
+export async function savePushSubscription(orderId, subscription) {
+  await request(`/orders/${encodeURIComponent(orderId)}/push-subscription`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(subscription),
+  });
 }
 
 function adminHeaders(passcode, extra = {}) {
@@ -57,6 +66,28 @@ export async function updateAdminOrderStatus(passcode, id, status) {
     body: JSON.stringify({ status }),
   });
   return order;
+}
+
+export async function updateAdminOrderNote(passcode, id, note) {
+  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/note`, {
+    method: 'PUT',
+    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ note }),
+  });
+  return order;
+}
+
+export async function updateAdminHalfCaffGrind(passcode, id, halfCaffGrindSize) {
+  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/half-caff-grind`, {
+    method: 'PUT',
+    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ halfCaffGrindSize }),
+  });
+  return order;
+}
+
+export async function setAdminHalfCaffBlend(passcode, caffeinatedBeanId, decafBeanId, grindSize) {
+  return (await sendAdminJson(passcode, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, grindSize })).blend;
 }
 
 export function fetchAdminMenu(passcode, signal) {
@@ -79,8 +110,9 @@ export async function updateAdminBean(passcode, id, bean) {
   return (await sendAdminJson(passcode, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
 }
 
-export async function setAdminCurrentBean(passcode, beanId) {
-  return (await sendAdminJson(passcode, '/manage/current-bean', 'PUT', { beanId })).currentBeanId;
+// caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.
+export async function setAdminCurrentBean(passcode, caffeine, beanId) {
+  return (await sendAdminJson(passcode, '/manage/current-bean', 'PUT', { caffeine, beanId })).currentBeanIds;
 }
 
 export async function addAdminPhone(passcode, phone, name) {

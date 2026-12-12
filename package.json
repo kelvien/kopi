@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --port 5173",
+    "setup": "node api/scripts/setup-local.js",
+    "dev:all": "./scripts/with-node.sh npm run dev:services",
+    "dev:services": "node scripts/stop-dev.js && docker start kopi-cosmos-emulator && concurrently --names azurite,api,web --prefix-colors gray,blue,magenta \"node scripts/start-azurite.js\" \"npm --prefix api start\" \"npm run dev\"",
+    "dev:stop": "node scripts/stop-dev.js",
     "build": "next build",
     "test": "npm run build && node --test test/*.test.js",
     "preview": "serve out"
@@ -18,6 +22,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "concurrently": "^9.2.5",
     "serve": "^14.2.8"
   }
 }

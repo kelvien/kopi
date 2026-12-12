@@ -1,7 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { grindSize } from './beans.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
 export const minPasscodeLength = 8;
+export const maxNoteLength = 500;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // ADMIN_PASSCODES holds one passcode per admin, separated by commas.
@@ -36,7 +38,37 @@ export function prepDurationMs(order) {
   return null;
 }
 
-const grindKeys = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
+
+// Orders saved before bean types stored one "bean" with all three grind sizes.
+const legacyGrindKeys = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
+
+// Orders store { caffeinated, decaf } beans; orders placed before bean types stored one "bean".
+function adminBeans(order) {
+  if (order.beans && typeof order.beans === 'object') {
+    return ['caffeinated', 'decaf'].filter((type) => order.beans[type]).map((type) => {
+      const bean = order.beans[type];
+      return {
+        type,
+        id: bean.id ?? null,
+        name: bean.name,
+        // Half-caff orders have one grind size for the mix (halfCaffGrindSize) instead of one per bean.
+        // Some earlier orders named the bean's grind by level.
+        grindSize: order.caffeine === 1 ? null : bean.grindSize ?? bean.fullCaffGrindSize ?? bean.decafGrindSize ?? null,
+      };
+    });
+  }
+  if (!order.bean) return [];
+  const beans = [{
+    type: 'caffeinated',
+    id: order.bean.id ?? null,
+    name: order.bean.name,
+    grindSize: order.bean[legacyGrindKeys[order.caffeine]] ?? null,
+  }];
+  if (order.caffeine === 1 && order.bean.decafBean) {
+    beans.push({ type: 'decaf', id: order.bean.decafBean.id ?? null, name: order.bean.decafBean.name, grindSize: null });
+  }
+  return beans;
+}
 
 export function adminOrder(order) {
   return {
@@ -53,12 +85,10 @@ export function adminOrder(order) {
     createdAt: order.createdAt,
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
-    bean: order.bean ? {
-      id: order.bean.id ?? null,
-      name: order.bean.name,
-      grindSize: order.bean[grindKeys[order.caffeine]] ?? null,
-      decafBeanName: order.bean.decafBean?.name ?? null,
-    } : null,
+    beans: adminBeans(order),
+    // Some earlier half-caff orders saved the grind as beans.halfCaffGrindSize.
+    halfCaffGrindSize: order.caffeine === 1 ? order.halfCaffBlend?.grindSize ?? order.beans?.halfCaffGrindSize ?? null : null,
+    note: typeof order.note === 'string' && order.note ? order.note : null,
   };
 }
 
@@ -69,7 +99,7 @@ export async function listOrders(repository) {
   return { status: 200, jsonBody: { orders: fifo.map(adminOrder) } };
 }
 
-export async function updateOrderStatus(id, body, repository) {
+export async function updateOrderStatus(id, body, repository, notifyCustomer = async () => {}) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
   }
@@ -77,6 +107,53 @@ export async function updateOrderStatus(id, body, repository) {
     return { status: 400, jsonBody: { error: `Status must be one of: ${orderStatuses.join(', ')}.` } };
   }
   const order = await repository.updateStatus(id.toLowerCase(), body.status, new Date().toISOString());
+  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  // The status change is already saved, so a failed notification must not fail the request.
+  try {
+    await notifyCustomer(order);
+  } catch {
+    // notifyCustomer reports its own failures.
+  }
+  return { status: 200, jsonBody: { order: adminOrder(order) } };
+}
+
+// Notes are for admins only: publicOrder never returns them and notifications never include them.
+export async function setOrderNote(id, body, repository) {
+  if (typeof id !== 'string' || !uuid.test(id)) {
+    return { status: 404, jsonBody: { error: 'Order not found.' } };
+  }
+  if (!body || typeof body !== 'object' || (body.note !== null && typeof body.note !== 'string')) {
+    return { status: 400, jsonBody: { error: 'The note must be text.' } };
+  }
+  const note = body.note?.trim() || null;
+  if (note && note.length > maxNoteLength) {
+    return { status: 400, jsonBody: { error: `The note can be at most ${maxNoteLength} characters.` } };
+  }
+  const order = await repository.setNote(id.toLowerCase(), note);
+  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  return { status: 200, jsonBody: { order: adminOrder(order) } };
+}
+
+// Changes the grind size in a half-caff order's halfCaffBlend snapshot, for that order only.
+export async function setHalfCaffGrindSize(id, body, repository) {
+  if (typeof id !== 'string' || !uuid.test(id)) {
+    return { status: 404, jsonBody: { error: 'Order not found.' } };
+  }
+  const value = body?.halfCaffGrindSize;
+  let size = value === null || value === '' ? null : grindSize(value);
+  if (typeof size === 'string' && /^-?\d+(\.\d+)?$/.test(size)) size = Number(size);
+  if (!body || typeof body !== 'object' || value === undefined || (size === null && value !== null && value !== '')) {
+    return { status: 400, jsonBody: { error: 'The grind size must be a number or text of at most 40 characters.' } };
+  }
+  const existing = await repository.read(id.toLowerCase());
+  if (!existing) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  if (existing.caffeine !== 1) {
+    return { status: 400, jsonBody: { error: 'Only half-caff orders have a half-caff grind size.' } };
+  }
+  const blend = existing.halfCaffBlend && typeof existing.halfCaffBlend === 'object'
+    ? existing.halfCaffBlend
+    : { id: null, caffeinatedBeanId: existing.beans?.caffeinated?.id ?? null, decafBeanId: existing.beans?.decaf?.id ?? null };
+  const order = await repository.setHalfCaffBlend(existing.id, { ...blend, grindSize: size });
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }

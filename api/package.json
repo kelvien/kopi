@@ -8,12 +8,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "func start",
+    "start": "npx --yes azure-functions-core-tools@4 start",
     "test": "node --test"
   },
   "dependencies": {
     "@azure/cosmos": "^4.3.0",
     "@azure/functions": "^4.7.0",
-    "@azure/identity": "^4.10.0"
+    "@azure/identity": "^4.10.0",
+    "web-push": "^3.6.7"
   }
 }

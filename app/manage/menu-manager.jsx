@@ -1,27 +1,30 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Group, Loader, Select, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Select, Stack, Text, TextInput, Title } from '@mantine/core';
 import {
   addAdminPhone,
   createAdminBean,
   fetchAdminMenu,
   removeAdminPhone,
   setAdminCurrentBean,
+  setAdminHalfCaffBlend,
   updateAdminBean,
 } from '../api-client';
 
 const coffeeBrown = '#795332';
-const emptyBean = { name: '', url: '', decafBeanTypeId: '', fullCaffGrindSize: '', halfCaffGrindSize: '', decafGrindSize: '' };
-const grindFields = [
-  ['fullCaffGrindSize', '100% grind'],
-  ['halfCaffGrindSize', '50% grind'],
-  ['decafGrindSize', 'Decaf grind'],
+const emptyBean = { name: '', url: '', caffeine: '', grindSize: '' };
+const caffeineTypes = [
+  { value: 'caffeinated', label: 'Caffeinated' },
+  { value: 'decaf', label: 'Decaf' },
 ];
+// Each bean has one grind size for its own drinks; half-caff grind sizes belong to a blend of two beans.
+// Beans saved before types existed count as caffeinated until an admin picks a type.
+const typeOf = (bean) => bean.caffeine ?? 'caffeinated';
 
 const toDraft = (bean) => Object.fromEntries(Object.keys(emptyBean).map((key) => [key, bean[key] == null ? '' : String(bean[key])]));
 
-function BeanForm({ initial, submitLabel, onSubmit, onCancel, decafOptions }) {
+function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const field = (key) => ({
@@ -47,19 +50,19 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel, decafOptions }) {
       <Stack gap="xs">
         <TextInput label="Name" required maxLength={120} {...field('name')} />
         <TextInput label="Link (https://, optional)" type="url" {...field('url')} />
-        <Select
-          label="Half caff is mixed with (decaf bean)"
-          placeholder="None"
-          clearable
-          data={decafOptions}
-          value={draft.decafBeanTypeId || null}
-          onChange={(value) => setDraft((current) => ({ ...current, decafBeanTypeId: value ?? '' }))}
-        />
-        <Group grow gap="xs">
-          {grindFields.map(([key, label]) => <TextInput key={key} label={label} maxLength={40} {...field(key)} />)}
-        </Group>
+        <Stack gap={4}>
+          <Text size="sm" fw={500}>Type</Text>
+          <SegmentedControl
+            data={caffeineTypes}
+            value={draft.caffeine || null}
+            onChange={(value) => setDraft((current) => ({ ...current, caffeine: value }))}
+            aria-label="Bean type"
+          />
+          {!draft.caffeine && <Text size="xs" c="dimmed">Choose caffeinated or decaf.</Text>}
+        </Stack>
+        <TextInput label="Grind size" maxLength={40} {...field('grindSize')} />
         <Group gap="xs">
-          <Button type="submit" size="xs" color={coffeeBrown} loading={busy}>{submitLabel}</Button>
+          <Button type="submit" size="xs" color={coffeeBrown} loading={busy} disabled={!draft.caffeine}>{submitLabel}</Button>
           {onCancel && <Button size="xs" variant="subtle" color="gray" onClick={onCancel}>Cancel</Button>}
         </Group>
       </Stack>
@@ -67,7 +70,124 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel, decafOptions }) {
   );
 }
 
-export default function MenuManager({ passcode, onUnauthorized }) {
+// One caffeinated + decaf pair and the grind size for mixing them.
+function BlendRow({ caffeinated, decaf, grindSize, current, onSave }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true);
+    if (await onSave(text.trim())) setEditing(false);
+    setBusy(false);
+  }
+
+  return (
+    <Card withBorder padding="sm">
+      <Group justify="space-between" wrap="nowrap" align="center">
+        <Stack gap={2}>
+          <Group gap="xs">
+            <Text fw={600}>{caffeinated.name} + {decaf.name}</Text>
+            {current && <Badge color="green" variant="light">Current</Badge>}
+          </Group>
+          {!editing && (
+            <Text size="sm" c="dimmed">Half-caff grind {grindSize == null ? 'not set' : <b>{grindSize}</b>}</Text>
+          )}
+        </Stack>
+        {editing ? (
+          <form onSubmit={save}>
+            <Group gap="xs" align="flex-end" wrap="nowrap">
+              <TextInput
+                label="Half-caff grind"
+                size="xs"
+                maxLength={40}
+                value={text}
+                onChange={(event) => setText(event.currentTarget.value)}
+                data-autofocus
+              />
+              <Button type="submit" size="xs" color={coffeeBrown} loading={busy}>Save</Button>
+              <Button size="xs" variant="subtle" color="gray" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>
+            </Group>
+          </form>
+        ) : (
+          <Button
+            size="xs"
+            variant="default"
+            onClick={() => { setText(grindSize == null ? '' : String(grindSize)); setEditing(true); }}
+          >
+            {grindSize == null ? 'Set grind' : 'Edit'}
+          </Button>
+        )}
+      </Group>
+    </Card>
+  );
+}
+
+// Picks a caffeinated and a decaf bean that don't have a blend yet, plus the grind size for mixing them.
+function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
+  const [caffeinatedBeanId, setCaffeinatedBeanId] = useState(null);
+  const [decafBeanId, setDecafBeanId] = useState(null);
+  const [grindSize, setGrindSize] = useState('');
+  const [busy, setBusy] = useState(false);
+  const exists = caffeinatedBeanId && decafBeanId && hasBlend(caffeinatedBeanId, decafBeanId);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    if (await onAdd(caffeinatedBeanId, decafBeanId, grindSize.trim())) {
+      setCaffeinatedBeanId(null);
+      setDecafBeanId(null);
+      setGrindSize('');
+    }
+    setBusy(false);
+  }
+
+  const options = (beans) => beans.map((bean) => ({ value: bean.id, label: bean.name }));
+  return (
+    <form onSubmit={submit}>
+      <Stack gap="xs">
+        <Select
+          label="Caffeinated bean"
+          placeholder="Choose a bean"
+          data={options(caffeinatedBeans)}
+          value={caffeinatedBeanId}
+          onChange={setCaffeinatedBeanId}
+          allowDeselect={false}
+        />
+        <Select
+          label="Decaf bean"
+          placeholder="Choose a bean"
+          data={options(decafBeans)}
+          value={decafBeanId}
+          onChange={setDecafBeanId}
+          allowDeselect={false}
+        />
+        <TextInput
+          label="Half-caff grind"
+          maxLength={40}
+          value={grindSize}
+          onChange={(event) => setGrindSize(event.currentTarget.value)}
+        />
+        {exists && <Text size="xs" c="red">That pair already has a blend. Edit it above.</Text>}
+        <Group gap="xs">
+          <Button
+            type="submit"
+            size="xs"
+            color={coffeeBrown}
+            loading={busy}
+            disabled={!caffeinatedBeanId || !decafBeanId || exists}
+          >
+            Add blend
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+}
+
+// section is 'menu' (coffee beans) or 'customers' (allowed phone numbers).
+export default function MenuManager({ section, passcode, onUnauthorized }) {
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
@@ -107,11 +227,12 @@ export default function MenuManager({ passcode, onUnauthorized }) {
     setEditing(null);
   });
 
-  async function makeCurrent(id) {
-    setSwitching(id);
+  // Puts a bean on today's menu for its type, or takes it off (beanId null).
+  async function setCurrent(caffeine, beanId, busyId) {
+    setSwitching(busyId);
     await run(async () => {
-      const currentBeanId = await setAdminCurrentBean(passcode, id);
-      setMenu((current) => ({ ...current, currentBeanId }));
+      const currentBeanIds = await setAdminCurrentBean(passcode, caffeine, beanId);
+      setMenu((current) => ({ ...current, currentBeanIds }));
     });
     setSwitching(null);
   }
@@ -137,10 +258,18 @@ export default function MenuManager({ passcode, onUnauthorized }) {
     setRemoving(null);
   }
 
+  const saveBlend = (caffeinatedBeanId, decafBeanId, grindSize) => run(async () => {
+    const blend = await setAdminHalfCaffBlend(passcode, caffeinatedBeanId, decafBeanId, grindSize || null);
+    setMenu((current) => ({
+      ...current,
+      blends: [
+        ...current.blends.filter((item) => item.caffeinatedBeanId !== caffeinatedBeanId || item.decafBeanId !== decafBeanId),
+        blend,
+      ],
+    }));
+  });
+
   const nameOf = (id) => menu?.beans.find((bean) => bean.id === id)?.name ?? id;
-  const decafOptions = (excludeId) => (menu?.beans ?? [])
-    .filter((bean) => bean.id !== excludeId)
-    .map((bean) => ({ value: bean.id, label: bean.name }));
 
   if (!menu) return error ? <Alert color="red" role="alert">{error}</Alert> : <Loader color={coffeeBrown} />;
 
@@ -148,91 +277,164 @@ export default function MenuManager({ passcode, onUnauthorized }) {
     <Stack gap="lg">
       {error && <Alert color="red" role="alert">{error}</Alert>}
 
-      <Stack gap="sm">
-        <Title order={2}>Coffee beans</Title>
-        {menu.beans.length === 0 && <Text c="dimmed">No beans yet. Add one below.</Text>}
-        {menu.beans.map((bean) => {
-          const current = bean.id === menu.currentBeanId;
-          return (
-            <Card key={bean.id} withBorder padding="md">
-              {editing === bean.id ? (
-                <BeanForm
-                  initial={toDraft(bean)}
-                  submitLabel="Save"
-                  decafOptions={decafOptions(bean.id)}
-                  onSubmit={(draft) => saveBean(bean.id, draft)}
-                  onCancel={() => setEditing(null)}
-                />
-              ) : (
-                <Group justify="space-between" align="flex-start" wrap="nowrap">
-                  <Stack gap={2}>
-                    <Group gap="xs">
-                      {bean.url ? <Anchor href={bean.url} target="_blank" rel="noreferrer" fw={600}>{bean.name}</Anchor> : <Text fw={600}>{bean.name}</Text>}
-                      {current && <Badge color="green" variant="light">Current</Badge>}
-                    </Group>
-                    {bean.decafBeanTypeId && <Text size="sm">Half caff mixed with {nameOf(bean.decafBeanTypeId)}</Text>}
-                    <Text size="sm" c="dimmed">
-                      {grindFields.map(([key, label]) => `${label} ${bean[key] ?? '—'}`).join(' · ')}
-                    </Text>
-                  </Stack>
-                  <Group gap="xs" wrap="nowrap">
-                    {!current && (
-                      <Button size="xs" color={coffeeBrown} loading={switching === bean.id} disabled={switching !== null} onClick={() => makeCurrent(bean.id)}>
-                        Make current
+      {section === 'menu' && (
+        <Stack gap="sm">
+          <Title order={2}>Coffee beans</Title>
+          <Text size="sm">
+            Current caffeinated: <b>{menu.currentBeanIds.caffeinated ? nameOf(menu.currentBeanIds.caffeinated) : 'none'}</b>
+            {' · '}
+            Current decaf: <b>{menu.currentBeanIds.decaf ? nameOf(menu.currentBeanIds.decaf) : 'none'}</b>
+          </Text>
+          {menu.beans.length === 0 && <Text c="dimmed">No beans yet. Add one below.</Text>}
+          {menu.beans.map((bean) => {
+            const type = typeOf(bean);
+            const current = menu.currentBeanIds[type] === bean.id;
+            return (
+              <Card key={bean.id} withBorder padding="md">
+                {editing === bean.id ? (
+                  <BeanForm
+                    initial={toDraft(bean)}
+                    submitLabel="Save"
+                    onSubmit={(draft) => saveBean(bean.id, draft)}
+                    onCancel={() => setEditing(null)}
+                  />
+                ) : (
+                  <Group justify="space-between" align="flex-start" wrap="nowrap">
+                    <Stack gap={2}>
+                      <Group gap="xs">
+                        {bean.url ? <Anchor href={bean.url} target="_blank" rel="noreferrer" fw={600}>{bean.name}</Anchor> : <Text fw={600}>{bean.name}</Text>}
+                        {bean.caffeine
+                          ? <Badge color={type === 'decaf' ? 'grape' : 'orange'} variant="outline">{type === 'decaf' ? 'Decaf' : 'Caffeinated'}</Badge>
+                          : <Badge color="yellow" variant="light">Choose a type</Badge>}
+                        {current && <Badge color="green" variant="light">Current</Badge>}
+                      </Group>
+                      <Text size="sm" c="dimmed">
+                        Grind {bean.grindSize ?? '—'}
+                      </Text>
+                    </Stack>
+                    <Group gap="xs" wrap="nowrap">
+                      <Button
+                        size="xs"
+                        color={coffeeBrown}
+                        variant={current ? 'light' : 'filled'}
+                        loading={switching === bean.id}
+                        disabled={switching !== null}
+                        onClick={() => setCurrent(type, current ? null : bean.id, bean.id)}
+                      >
+                        {current ? 'Take off menu' : `Make current ${type === 'decaf' ? 'decaf' : 'caffeinated'}`}
                       </Button>
-                    )}
-                    <Button size="xs" variant="default" onClick={() => setEditing(bean.id)}>Edit</Button>
+                      <Button size="xs" variant="default" onClick={() => setEditing(bean.id)}>Edit</Button>
+                    </Group>
                   </Group>
-                </Group>
-              )}
-            </Card>
-          );
-        })}
-        <Card withBorder padding="md">
-          <Stack gap="xs">
-            <Text fw={600}>Add a bean</Text>
-            <BeanForm initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} decafOptions={decafOptions(null)} />
-          </Stack>
-        </Card>
-      </Stack>
+                )}
+              </Card>
+            );
+          })}
+          <Card withBorder padding="md">
+            <Stack gap="xs">
+              <Text fw={600}>Add a bean</Text>
+              <BeanForm initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} />
+            </Stack>
+          </Card>
 
-      <Stack gap="sm">
-        <Title order={2}>Allowed phone numbers</Title>
-        {menu.phones.length === 0 && <Text c="dimmed">No phone numbers are allowed yet.</Text>}
-        {menu.phones.map(({ phone, name }) => (
-          <Group key={phone} justify="space-between" wrap="nowrap">
-            <Text>{name || <Text span c="dimmed">(no name)</Text>} · {phone}</Text>
-            <Button size="xs" variant="light" color="red" loading={removing === phone} onClick={() => removePhone(phone)}>
-              Remove
-            </Button>
-          </Group>
-        ))}
-        <form onSubmit={addPhone}>
-          <Group align="flex-end" gap="xs">
-            <TextInput
-              label="Phone"
-              placeholder="+12345678900"
-              type="tel"
-              required
-              value={phoneDraft.phone}
-              onChange={(event) => {
-                const { value } = event.currentTarget;
-                setPhoneDraft((current) => ({ ...current, phone: value }));
-              }}
-            />
-            <TextInput
-              label="Name"
-              maxLength={80}
-              value={phoneDraft.name}
-              onChange={(event) => {
-                const { value } = event.currentTarget;
-                setPhoneDraft((current) => ({ ...current, name: value }));
-              }}
-            />
-            <Button type="submit" color={coffeeBrown} loading={phoneBusy}>Add</Button>
-          </Group>
-        </form>
-      </Stack>
+          <Title order={2} mt="md">Half-caff blends</Title>
+          <Text size="sm" c="dimmed">
+            50% drinks mix a caffeinated and a decaf bean, so each pair has its own grind size. Half-caff orders save the
+            grind of the current pair; you can still change it on an order.
+          </Text>
+          {(() => {
+            const caffeinatedBeans = menu.beans.filter((bean) => typeOf(bean) === 'caffeinated');
+            const decafBeans = menu.beans.filter((bean) => typeOf(bean) === 'decaf');
+            const beanOf = (id) => menu.beans.find((bean) => bean.id === id) ?? { id, name: id };
+            const isCurrent = (blend) => menu.currentBeanIds.caffeinated === blend.caffeinatedBeanId
+              && menu.currentBeanIds.decaf === blend.decafBeanId;
+            const hasBlend = (c, d) => menu.blends.some((blend) => blend.caffeinatedBeanId === c && blend.decafBeanId === d);
+            // The current pair comes first, then by bean names.
+            const blends = [...menu.blends].sort((a, b) => Number(isCurrent(b)) - Number(isCurrent(a))
+              || beanOf(a.caffeinatedBeanId).name.localeCompare(beanOf(b.caffeinatedBeanId).name)
+              || beanOf(a.decafBeanId).name.localeCompare(beanOf(b.decafBeanId).name));
+            const currentMissing = menu.currentBeanIds.caffeinated && menu.currentBeanIds.decaf
+              && !hasBlend(menu.currentBeanIds.caffeinated, menu.currentBeanIds.decaf);
+            return (
+              <>
+                {blends.length === 0 && <Text c="dimmed">No blends yet. Add one below.</Text>}
+                {currentMissing && (
+                  <Alert color="yellow">
+                    Today&apos;s beans ({nameOf(menu.currentBeanIds.caffeinated)} + {nameOf(menu.currentBeanIds.decaf)}) have
+                    no blend, so half-caff orders won&apos;t get a grind size.
+                  </Alert>
+                )}
+                {blends.map((blend) => (
+                  <BlendRow
+                    key={blend.id}
+                    caffeinated={beanOf(blend.caffeinatedBeanId)}
+                    decaf={beanOf(blend.decafBeanId)}
+                    current={isCurrent(blend)}
+                    grindSize={blend.grindSize ?? null}
+                    onSave={(grindSize) => saveBlend(blend.caffeinatedBeanId, blend.decafBeanId, grindSize)}
+                  />
+                ))}
+                <Card withBorder padding="md">
+                  <Stack gap="xs">
+                    <Text fw={600}>Add a blend</Text>
+                    {caffeinatedBeans.length && decafBeans.length ? (
+                      <AddBlendForm
+                        caffeinatedBeans={caffeinatedBeans}
+                        decafBeans={decafBeans}
+                        hasBlend={hasBlend}
+                        onAdd={saveBlend}
+                      />
+                    ) : (
+                      <Text c="dimmed" size="sm">Add at least one caffeinated and one decaf bean first.</Text>
+                    )}
+                  </Stack>
+                </Card>
+              </>
+            );
+          })()}
+        </Stack>
+
+      )}
+
+      {section === 'customers' && (
+        <Stack gap="sm">
+          <Title order={2}>Allowed phone numbers</Title>
+          {menu.phones.length === 0 && <Text c="dimmed">No phone numbers are allowed yet.</Text>}
+          {menu.phones.map(({ phone, name }) => (
+            <Group key={phone} justify="space-between" wrap="nowrap">
+              <Text>{name || <Text span c="dimmed">(no name)</Text>} · {phone}</Text>
+              <Button size="xs" variant="light" color="red" loading={removing === phone} onClick={() => removePhone(phone)}>
+                Remove
+              </Button>
+            </Group>
+          ))}
+          <form onSubmit={addPhone}>
+            <Group align="flex-end" gap="xs">
+              <TextInput
+                label="Phone"
+                placeholder="+12345678900"
+                type="tel"
+                required
+                value={phoneDraft.phone}
+                onChange={(event) => {
+                  const { value } = event.currentTarget;
+                  setPhoneDraft((current) => ({ ...current, phone: value }));
+                }}
+              />
+              <TextInput
+                label="Name"
+                maxLength={80}
+                value={phoneDraft.name}
+                onChange={(event) => {
+                  const { value } = event.currentTarget;
+                  setPhoneDraft((current) => ({ ...current, name: value }));
+                }}
+              />
+              <Button type="submit" color={coffeeBrown} loading={phoneBusy}>Add</Button>
+            </Group>
+          </form>
+        </Stack>
+      )}
     </Stack>
   );
 }

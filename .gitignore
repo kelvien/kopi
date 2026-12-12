@@ -6,3 +6,4 @@ out/
 !.env.example
 local.settings.json
 infra/main.json
+.azurite/

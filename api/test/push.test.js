@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { notifyOrderStatus, pushConfig, saveOrderSubscription, validateSubscription } from '../src/push.js';
+
+const id = '01234567-89ab-4cde-8f01-23456789abcd';
+const subscription = {
+  endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+  expirationTime: null,
+  keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) },
+};
+
+function memoryRepository(order) {
+  const documents = new Map(order ? [[order.id, { ...order }]] : []);
+  return {
+    documents,
+    async setPushSubscription(orderId, pushSubscription) {
+      const existing = documents.get(orderId);
+      if (!existing) return undefined;
+      existing.pushSubscription = pushSubscription;
+      return existing;
+    },
+    async clearPushSubscription(orderId) {
+      documents.get(orderId).pushSubscription = null;
+    },
+  };
+}
+
+test('accepts only browser push service subscriptions', () => {
+  assert.deepEqual(validateSubscription(subscription), { endpoint: subscription.endpoint, keys: subscription.keys });
+  for (const endpoint of [
+    'https://web.push.apple.com/QGuQyavXutnMH',
+    'https://updates.push.services.mozilla.com/wpush/v2/abc',
+    'https://wns2-bl2p.notify.windows.com/w/?token=abc',
+  ]) {
+    assert.ok(validateSubscription({ ...subscription, endpoint }), endpoint);
+  }
+  for (const endpoint of [
+    'http://fcm.googleapis.com/fcm/send/abc',
+    'https://fcm.googleapis.com.evil.example/abc',
+    'https://evilfcm.googleapis.com/abc',
+    'https://fcm.googleapis.com:8443/abc',
+    'https://user@fcm.googleapis.com/abc',
+    'https://169.254.169.254/metadata',
+    'not a url',
+  ]) {
+    assert.equal(validateSubscription({ ...subscription, endpoint }), null, endpoint);
+  }
+  assert.equal(validateSubscription({ ...subscription, keys: { p256dh: 'bad key!', auth: 'a' } }), null);
+  assert.equal(validateSubscription({ endpoint: subscription.endpoint }), null);
+  assert.equal(validateSubscription(null), null);
+});
+
+test('saves a subscription on an existing order', async () => {
+  const repository = memoryRepository({ id, status: 'received' });
+  assert.equal((await saveOrderSubscription(id.toUpperCase(), subscription, repository)).status, 204);
+  assert.equal(repository.documents.get(id).pushSubscription.endpoint, subscription.endpoint);
+  assert.equal((await saveOrderSubscription(id, { endpoint: 'https://example.com' }, repository)).status, 400);
+  assert.equal((await saveOrderSubscription('bad', subscription, repository)).status, 404);
+  assert.equal((await saveOrderSubscription(id.replace('0123', '9999'), subscription, repository)).status, 404);
+});
+
+test('notifies preparing and ready orders with a subscription', async () => {
+  const sent = [];
+  const send = async (target, payload) => { sent.push({ target, payload: JSON.parse(payload) }); };
+  const ready = { id, status: 'ready', coffee: 'latte', customer: { name: 'Alex', phone: '+12345678900' }, pushSubscription: subscription };
+  const repository = memoryRepository(ready);
+
+  for (const status of ['received', 'picked-up', 'cancelled']) {
+    assert.equal(await notifyOrderStatus({ ...ready, status }, repository, send), 'skipped');
+  }
+  assert.equal(await notifyOrderStatus({ ...ready, pushSubscription: null }, repository, send), 'skipped');
+  assert.equal(await notifyOrderStatus({ ...ready, status: 'preparing', caffeine: 0 }, repository, send), 'sent');
+  assert.equal(await notifyOrderStatus({ ...ready, caffeine: 1 }, repository, send), 'sent');
+  assert.equal(await notifyOrderStatus({ ...ready, caffeine: 2, coffee: 'cortado' }, repository, send), 'sent');
+  assert.deepEqual(sent.map(({ payload }) => [payload.title, payload.body]), [
+    ['Preparing your Kopi', 'Alex, your decaf latte is being prepared.'],
+    ['Kopi is ready!', 'Alex, your half-caff latte is ready for pickup.'],
+    ['Kopi is ready!', 'Alex, your cortado is ready for pickup.'],
+  ]);
+  assert.equal(sent[0].target, subscription);
+  // Each status has its own tag, so "being prepared" and "ready" both stay visible.
+  assert.equal(sent[0].payload.tag, `order-${id}-preparing`);
+  assert.equal(sent[1].payload.tag, `order-${id}-ready`);
+  assert.doesNotMatch(JSON.stringify(sent), /\+12345678900/);
+});
+
+test('removes expired subscriptions and rethrows other push errors', async () => {
+  const ready = { id, status: 'ready', coffee: 'cortado', customer: { name: '' }, pushSubscription: subscription };
+  const repository = memoryRepository(ready);
+  const gone = async () => { throw Object.assign(new Error('Gone'), { statusCode: 410 }); };
+  assert.equal(await notifyOrderStatus(ready, repository, gone), 'expired');
+  assert.equal(repository.documents.get(id).pushSubscription, null);
+
+  const failing = async () => { throw Object.assign(new Error('Unavailable'), { statusCode: 503 }); };
+  await assert.rejects(notifyOrderStatus(ready, memoryRepository(ready), failing), /Unavailable/);
+});
+
+test('requires a public key, private key, and subject to enable push', () => {
+  const env = { WEB_PUSH_PUBLIC_KEY: 'public', WEB_PUSH_PRIVATE_KEY: 'private', WEB_PUSH_SUBJECT: 'https://kopi.example' };
+  assert.deepEqual(pushConfig(env), { publicKey: 'public', privateKey: 'private', subject: 'https://kopi.example' });
+  assert.equal(pushConfig({ ...env, WEB_PUSH_PRIVATE_KEY: ' ' }), null);
+  assert.equal(pushConfig({}), null);
+});

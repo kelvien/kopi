@@ -20,6 +20,13 @@ param additionalAllowedOrigins array = []
 @secure()
 param adminPasscodes string = ''
 
+@description('Web push VAPID public key (base64url). Leave empty to turn off order notifications.')
+param webPushPublicKey string = ''
+
+@description('Web push VAPID private key (base64url), paired with webPushPublicKey.')
+@secure()
+param webPushPrivateKey string = ''
+
 @description('Microsoft Entra object IDs of people who edit Cosmos DB data in Data Explorer.')
 param cosmosDataEditorPrincipalIds array = []
 
@@ -201,6 +208,10 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'COSMOS_CONTAINER', value: containerName }
         { name: 'COSMOS_MENU_CONTAINER', value: menuContainerName }
         { name: 'ADMIN_PASSCODES', value: adminPasscodes }
+        { name: 'WEB_PUSH_PUBLIC_KEY', value: webPushPublicKey }
+        { name: 'WEB_PUSH_PRIVATE_KEY', value: webPushPrivateKey }
+        // Push services contact this address if notifications misbehave.
+        { name: 'WEB_PUSH_SUBJECT', value: 'https://${website.properties.defaultHostname}' }
       ]
     }
   }

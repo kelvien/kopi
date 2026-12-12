@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { apiConfigured, fetchCurrentBean, submitOrder } from './api-client';
+import { apiConfigured, fetchCurrentBeans, submitOrder } from './api-client';
+import { enableOrderNotifications, orderNotificationSupport, resubscribeOrder } from './order-notifications';
 
 const coffeeBrown = '#795332';
 
@@ -18,6 +19,17 @@ const caffeineOptions = [
   { label: '100%', valueText: '100% caffeine', emoji: '🤪' },
 ];
 const caffeineMarks = caffeineOptions.map((_, value) => ({ value }));
+const allLevels = [0, 1, 2];
+
+// Decaf needs a decaf bean, 100% a caffeinated bean, and 50% both. With no current beans, every level is open.
+function availableLevels(beans) {
+  if (!beans?.caffeinated && !beans?.decaf) return allLevels;
+  return allLevels.filter((level) => (level === 2 || beans.decaf) && (level === 0 || beans.caffeinated));
+}
+
+function BeanName({ bean }) {
+  return bean.url ? <a href={bean.url}>{bean.name}</a> : bean.name;
+}
 
 const creamerFlavors = [
   { value: 'brown-sugar', label: 'Brown sugar' },
@@ -83,15 +95,18 @@ export default function OrderApp({ phone, name }) {
   const [creamerAmount, setCreamerAmount] = useState(50);
   const [orderStage, setOrderStage] = useState('idle');
   const [greeting, setGreeting] = useState('Good Morning');
-  const [bean, setBean] = useState(null);
+  const [beans, setBeans] = useState(null);
   const [orderError, setOrderError] = useState('');
   const [submittedOrder, setSubmittedOrder] = useState(null);
+  const [notifyState, setNotifyState] = useState('unsupported');
+  const [notifyError, setNotifyError] = useState('');
   const pendingRequest = useRef(null);
   const submitting = useRef(false);
   const reduceMotion = useReducedMotion();
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
   const flavorError = withCreamer && !creamerFlavor ? 'Choose a flavor.' : undefined;
   const locked = orderStage !== 'idle';
+  const levels = availableLevels(beans);
 
   useEffect(() => {
     setGreeting(getGreeting());
@@ -100,8 +115,12 @@ export default function OrderApp({ phone, name }) {
   useEffect(() => {
     if (!apiConfigured) return;
     const controller = new AbortController();
-    // The bean line stays hidden if it can't be loaded.
-    fetchCurrentBean(controller.signal).then(setBean, () => {});
+    // The bean line stays hidden, and every level stays open, if beans can't be loaded.
+    fetchCurrentBeans(controller.signal).then((current) => {
+      setBeans(current);
+      const open = availableLevels(current);
+      setCaffeine((level) => (open.includes(level) ? level : open[open.length - 1]));
+    }, () => {});
     return () => controller.abort();
   }, []);
 
@@ -124,8 +143,11 @@ export default function OrderApp({ phone, name }) {
     try {
       const { order } = await submitOrder({ ...details, requestId: pendingRequest.current.requestId });
       setSubmittedOrder(order);
+      setNotifyError('');
+      setNotifyState(orderNotificationSupport());
       setOrderStage('ordered');
       pendingRequest.current = null;
+      autoNotify(order.id);
     } catch (error) {
       const rejected = [400, 403, 409, 415].includes(error.status);
       if (rejected) pendingRequest.current = null;
@@ -133,6 +155,27 @@ export default function OrderApp({ phone, name }) {
       setOrderStage('idle');
     } finally {
       submitting.current = false;
+    }
+  }
+
+  // Customers who turned notifications on before don't need to tap the button again.
+  async function autoNotify(orderId) {
+    try {
+      if (await resubscribeOrder(orderId)) setNotifyState('enabled');
+    } catch {
+      // Leave the button so the customer can try again.
+    }
+  }
+
+  async function notifyMe() {
+    setNotifyState('enabling');
+    setNotifyError('');
+    try {
+      await enableOrderNotifications(submittedOrder.id);
+      setNotifyState('enabled');
+    } catch (error) {
+      setNotifyState(error.code === 'denied' ? 'denied' : 'supported');
+      if (error.code !== 'denied') setNotifyError(error.message || 'Could not turn on notifications. Please try again.');
     }
   }
 
@@ -144,17 +187,37 @@ export default function OrderApp({ phone, name }) {
             <header className="greeting">
               <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting}</h1>
             </header>
-            {bean && (
+            {(beans?.caffeinated || beans?.decaf) && (
               <Text className="bean-origin">
                 Today&apos;s coffee beans are from{' '}
-                {bean.url ? <a href={bean.url}>{bean.name}</a> : bean.name}
+                {beans.caffeinated && <BeanName bean={beans.caffeinated} />}
+                {beans.caffeinated && beans.decaf && ' and '}
+                {beans.decaf && <><BeanName bean={beans.decaf} /> (decaf)</>}
               </Text>
             )}
             {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
             {orderError && <Alert color="red" role="alert">{orderError}</Alert>}
             {submittedOrder && (
               <Alert color="green" title="Order received" role="status">
-                Order {submittedOrder.id.slice(0, 8)} is {submittedOrder.status}. WhatsApp notifications are not enabled yet.
+                <Stack gap="xs" align="flex-start">
+                  <span>Order {submittedOrder.id.slice(0, 8)} is {submittedOrder.status}.</span>
+                  {(notifyState === 'supported' || notifyState === 'enabling') && (
+                    <Button
+                      variant="light"
+                      color={coffeeBrown}
+                      onClick={notifyMe}
+                      loading={notifyState === 'enabling'}
+                    >
+                      Notify me about my order
+                    </Button>
+                  )}
+                  {notifyState === 'enabled' && <span>We&apos;ll notify you when your coffee is being prepared and when it&apos;s ready.</span>}
+                  {notifyState === 'denied' && <span>Notifications are blocked. Allow them in your browser settings to be notified.</span>}
+                  {notifyState === 'ios-home-screen' && (
+                    <span>To be notified on iPhone, tap Share, then Add to Home Screen, and order from the Kopi icon.</span>
+                  )}
+                  {notifyError && <span role="alert">{notifyError}</span>}
+                </Stack>
                 <Button
                   variant="subtle"
                   color={coffeeBrown}
@@ -215,23 +278,30 @@ export default function OrderApp({ phone, name }) {
               </Text>
               <div>
                 <Slider
-                  disabled={locked}
+                  disabled={locked || levels.length === 1}
                   className="caffeine-slider"
                   color={coffeeBrown}
                   min={0}
                   max={2}
                   step={1}
                   value={caffeine}
-                  onChange={setCaffeine}
+                  onChange={(value) => { if (levels.includes(value)) setCaffeine(value); }}
                   marks={caffeineMarks}
                   label={null}
                   thumbLabel="Caffeine level"
                   thumbValueText={(value) => caffeineOptions[value].valueText}
                 />
                 <div className="caffeine-slider__labels">
-                  {caffeineOptions.map(({ label }) => <span key={label}>{label}</span>)}
+                  {caffeineOptions.map(({ label }, level) => (
+                    <span key={label} data-unavailable={!levels.includes(level) || undefined}>{label}</span>
+                  ))}
                 </div>
               </div>
+              {levels.length === 1 && (
+                <Text size="sm" c="dimmed">
+                  {levels[0] === 0 ? 'Only decaf beans today.' : 'Only caffeinated beans today.'}
+                </Text>
+              )}
             </Stack>
             <Stack gap="sm">
               <Checkbox
