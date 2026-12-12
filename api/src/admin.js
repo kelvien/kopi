@@ -56,7 +56,9 @@ export function adminOrder(order) {
 
 export async function listOrders(repository) {
   const orders = await repository.listRecent();
-  return { status: 200, jsonBody: { orders: orders.map(adminOrder) } };
+  // First in, first out: the oldest order is served first.
+  const fifo = [...orders].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  return { status: 200, jsonBody: { orders: fifo.map(adminOrder) } };
 }
 
 export async function updateOrderStatus(id, body, repository) {

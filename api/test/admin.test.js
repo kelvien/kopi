@@ -85,3 +85,9 @@ test('status updates are recorded with their time', async () => {
   assert.deepEqual(history.map((entry) => entry.status), ['preparing', 'ready']);
   assert.ok(history.every((entry) => !Number.isNaN(Date.parse(entry.at))));
 });
+
+test('lists orders first in, first out', async () => {
+  const newer = { ...order, id: '11111111-1111-4111-8111-111111111111', createdAt: '2026-12-11T00:05:00.000Z' };
+  const result = await listOrders({ listRecent: async () => [newer, order] });
+  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.id), [order.id, newer.id]);
+});

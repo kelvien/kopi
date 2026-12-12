@@ -84,8 +84,8 @@ deployment. If Data Explorer asks how to authenticate, choose Microsoft Entra ID
 
 ## Admin page
 
-`/admin/` lists the 200 most recent orders with customer name and phone number,
-and moves each order through `received` → `preparing` → `ready` → `picked-up`.
+`/admin/` lists the 200 most recent orders oldest first (first in, first out),
+with customer name and phone number, and moves each order through `received` → `preparing` → `ready` → `picked-up`.
 Each order shows buttons for the next and previous step, plus Cancel; a
 cancelled order can be reopened as `received`. Every status change is recorded with
 its time in the order's `statusHistory`, and orders that are ready or picked up
