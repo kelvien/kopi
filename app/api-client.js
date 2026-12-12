@@ -68,6 +68,15 @@ export async function updateAdminOrderStatus(passcode, id, status) {
   return order;
 }
 
+export async function updateAdminOrderNote(passcode, id, note) {
+  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/note`, {
+    method: 'PUT',
+    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ note }),
+  });
+  return order;
+}
+
 export function fetchAdminMenu(passcode, signal) {
   return request('/manage/menu', { headers: adminHeaders(passcode), signal });
 }

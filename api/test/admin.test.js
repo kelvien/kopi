@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAdmin, listOrders, parsePasscodes, prepDurationMs, updateOrderStatus } from '../src/admin.js';
+import {
+  isAdmin, listOrders, maxNoteLength, parsePasscodes, prepDurationMs, setOrderNote, updateOrderStatus,
+} from '../src/admin.js';
+import { publicOrder } from '../src/orders.js';
 
 const passcodeA = 'a'.repeat(8);
 const passcodeB = 'b'.repeat(40);
@@ -26,6 +29,12 @@ function memoryRepository() {
       if (!existing) return undefined;
       Object.assign(existing, { status, updatedAt });
       existing.statusHistory = [...(existing.statusHistory ?? []), { status, at: updatedAt }];
+      return existing;
+    },
+    async setNote(orderId, note) {
+      const existing = documents.get(orderId);
+      if (!existing) return undefined;
+      existing.note = note;
       return existing;
     },
   };
@@ -129,4 +138,23 @@ test('lists the beans each order used, including orders saved before bean types'
     ],
     [],
   ]);
+});
+
+test('admins can add, change, and clear an order note that customers never see', async () => {
+  const repository = memoryRepository();
+  const saved = await setOrderNote(id, { note: '  Extra hot  ' }, repository);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.jsonBody.order.note, 'Extra hot');
+  assert.equal((await listOrders(repository)).jsonBody.orders[0].note, 'Extra hot');
+  assert.equal('note' in publicOrder(repository.documents.get(id)), false);
+
+  assert.equal((await setOrderNote(id, { note: '   ' }, repository)).jsonBody.order.note, null);
+  assert.equal(repository.documents.get(id).note, null);
+  assert.equal((await setOrderNote(id, { note: null }, repository)).status, 200);
+
+  assert.equal((await setOrderNote(id, { note: 'x'.repeat(maxNoteLength + 1) }, repository)).status, 400);
+  assert.equal((await setOrderNote(id, { note: 5 }, repository)).status, 400);
+  assert.equal((await setOrderNote(id, {}, repository)).status, 400);
+  assert.equal((await setOrderNote('bad', { note: 'x' }, repository)).status, 404);
+  assert.equal((await setOrderNote(id.replace('0123', '9999'), { note: 'x' }, repository)).status, 404);
 });

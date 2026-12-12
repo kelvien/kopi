@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Card, Container, Group, MultiSelect, PasswordInput, Stack, Tabs, Text, Title } from '@mantine/core';
-import { apiConfigured, fetchAdminOrders, updateAdminOrderStatus } from '../api-client';
+import {
+  Alert, Badge, Button, Card, Container, Group, MultiSelect, PasswordInput, Stack, Tabs, Text, Textarea, Title,
+} from '@mantine/core';
+import { apiConfigured, fetchAdminOrders, updateAdminOrderNote, updateAdminOrderStatus } from '../api-client';
 import MenuManager from './menu-manager';
 
 const coffeeBrown = '#795332';
@@ -15,6 +17,7 @@ const statuses = [
   { value: 'cancelled', label: 'Cancelled', color: 'red' },
 ];
 const flow = ['received', 'preparing', 'ready', 'picked-up'];
+const maxNoteLength = 500;
 const labelOf = (value) => statuses.find((option) => option.value === value)?.label ?? value;
 
 // Buttons for moving an order one step back or forward, or cancelling it.
@@ -49,6 +52,55 @@ function describe(order) {
   const parts = [coffees[order.coffee] ?? order.coffee, caffeineLevels[order.caffeine]];
   if (order.creamer) parts.push(`${flavors[order.creamer.flavor] ?? order.creamer.flavor} ${order.creamer.amount}%`);
   return parts.join(' · ');
+}
+
+// Notes are only visible to admins.
+function OrderNote({ order, saving, onSave }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+
+  function edit() {
+    setText(order.note ?? '');
+    setEditing(true);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (await onSave(text)) setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <form onSubmit={save}>
+        <Stack gap="xs">
+          <Textarea
+            label="Note (admins only)"
+            autosize
+            minRows={2}
+            maxLength={maxNoteLength}
+            value={text}
+            onChange={(event) => setText(event.currentTarget.value)}
+            data-autofocus
+          />
+          <Group gap="xs">
+            <Button type="submit" size="xs" color={coffeeBrown} loading={saving}>Save note</Button>
+            <Button size="xs" variant="subtle" color="gray" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
+          </Group>
+        </Stack>
+      </form>
+    );
+  }
+
+  return order.note ? (
+    <Group gap="xs" align="flex-start" wrap="nowrap">
+      <Text size="sm" style={{ whiteSpace: 'pre-wrap', flex: 1 }}>📝 {order.note}</Text>
+      <Button size="compact-xs" variant="subtle" color={coffeeBrown} disabled={saving} onClick={edit}>Edit note</Button>
+    </Group>
+  ) : (
+    <Group>
+      <Button size="compact-xs" variant="subtle" color={coffeeBrown} disabled={saving} onClick={edit}>Add note</Button>
+    </Group>
+  );
 }
 
 export default function AdminApp() {
@@ -117,6 +169,23 @@ export default function AdminApp() {
     } catch (saveError) {
       if (saveError.status === 401) signOut(saveError.message);
       else setError(saveError.message);
+    } finally {
+      setSaving((current) => ({ ...current, [id]: false }));
+    }
+  }
+
+  // Returns whether the note was saved.
+  async function changeNote(id, note) {
+    setSaving((current) => ({ ...current, [id]: true }));
+    setError('');
+    try {
+      const updated = await updateAdminOrderNote(passcode, id, note);
+      setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
+      return true;
+    } catch (saveError) {
+      if (saveError.status === 401) signOut(saveError.message);
+      else setError(saveError.message);
+      return false;
     } finally {
       setSaving((current) => ({ ...current, [id]: false }));
     }
@@ -211,6 +280,7 @@ export default function AdminApp() {
                             </Text>
                           </Stack>
                         </Group>
+                        <OrderNote order={order} saving={!!saving[order.id]} onSave={(note) => changeNote(order.id, note)} />
                         <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
                           {actionsFor(order.status).map((action) => (
                             <Button

@@ -64,6 +64,13 @@ export function memoryRepositories() {
         orders.set(id, updated);
         return updated;
       },
+      async setNote(id, note) {
+        const order = orders.get(id);
+        if (!order) return undefined;
+        const updated = { ...order, note };
+        orders.set(id, updated);
+        return updated;
+      },
     },
   };
 }

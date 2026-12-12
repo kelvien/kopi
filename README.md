@@ -145,7 +145,9 @@ cancelled order can be reopened as `received`. A status filter shows every order
 default; choose one or more statuses to narrow the list. Every status change is recorded with
 its time in the order's `statusHistory`, and orders that are ready or picked up
 show how long they took from Preparing to Ready (using the latest Preparing
-before the latest Ready). The **Menu** tab adds and edits coffee
+before the latest Ready). Admins can add, edit, or clear a note of up to 500
+characters on any order (**Add note**); notes are only shown to admins, never to
+the customer or in notifications. The **Menu** tab adds and edits coffee
 beans and sets the current caffeinated and decaf beans, and the **Customers**
 tab adds or removes allowed phone numbers with their names. It is not linked from the order page and asks
 search engines not to index it.
@@ -533,6 +535,8 @@ nonempty. Invalid input returns 400 and an unapproved number returns 403.
 Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
+`PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
+admin-only note (an empty string or `null` clears it).
 `GET /api/manage/menu` returns `{ beans, currentBeanIds, phones }`, where
 `currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces

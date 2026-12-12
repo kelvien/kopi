@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
 export const minPasscodeLength = 8;
+export const maxNoteLength = 500;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // ADMIN_PASSCODES holds one passcode per admin, separated by commas.
@@ -77,6 +78,7 @@ export function adminOrder(order) {
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
     beans: adminBeans(order),
+    note: typeof order.note === 'string' && order.note ? order.note : null,
   };
 }
 
@@ -102,5 +104,22 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   } catch {
     // notifyCustomer reports its own failures.
   }
+  return { status: 200, jsonBody: { order: adminOrder(order) } };
+}
+
+// Notes are for admins only: publicOrder never returns them and notifications never include them.
+export async function setOrderNote(id, body, repository) {
+  if (typeof id !== 'string' || !uuid.test(id)) {
+    return { status: 404, jsonBody: { error: 'Order not found.' } };
+  }
+  if (!body || typeof body !== 'object' || (body.note !== null && typeof body.note !== 'string')) {
+    return { status: 400, jsonBody: { error: 'The note must be text.' } };
+  }
+  const note = body.note?.trim() || null;
+  if (note && note.length > maxNoteLength) {
+    return { status: 400, jsonBody: { error: `The note can be at most ${maxNoteLength} characters.` } };
+  }
+  const order = await repository.setNote(id.toLowerCase(), note);
+  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }

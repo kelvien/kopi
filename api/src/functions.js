@@ -1,7 +1,7 @@
 import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
-import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from './admin.js';
+import { isAdmin, listOrders, parsePasscodes, setOrderNote, updateOrderStatus } from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
 import { beanType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
@@ -65,6 +65,15 @@ function repository(setting) {
           // Every order is created with statusHistory, so appending is safe.
           { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt } },
         ]);
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
+    setNote: async (id, note) => {
+      try {
+        const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/note', value: note }]);
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
@@ -253,6 +262,15 @@ app.http('manageOrderStatus', {
       }
     });
   })),
+});
+
+app.http('manageOrderNote', {
+  route: 'manage/orders/{id}/note',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => (
+    setOrderNote(request.params.id, body, repository('COSMOS_CONTAINER'))
+  ))),
 });
 
 app.http('manageMenu', {
