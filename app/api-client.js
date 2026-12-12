@@ -31,3 +31,21 @@ export async function fetchCurrentBean(signal) {
   const { bean } = await request('/beans', { signal });
   return bean;
 }
+
+function adminHeaders(passcode, extra = {}) {
+  return { 'X-Admin-Passcode': passcode, ...extra };
+}
+
+export async function fetchAdminOrders(passcode, signal) {
+  const { orders } = await request('/manage/orders', { headers: adminHeaders(passcode), signal });
+  return orders;
+}
+
+export async function updateAdminOrderStatus(passcode, id, status) {
+  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ status }),
+  });
+  return order;
+}

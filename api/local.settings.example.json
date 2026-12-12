@@ -6,7 +6,8 @@
     "COSMOS_ENDPOINT": "https://YOUR-ACCOUNT.documents.azure.com:443/",
     "COSMOS_DATABASE": "kopi",
     "COSMOS_CONTAINER": "orders",
-    "COSMOS_MENU_CONTAINER": "menu"
+    "COSMOS_MENU_CONTAINER": "menu",
+    "ADMIN_PASSCODES": "REPLACE-WITH-A-RANDOM-PASSCODE-OF-32-OR-MORE-CHARACTERS"
   },
   "Host": {
     "CORS": "http://localhost:5173"

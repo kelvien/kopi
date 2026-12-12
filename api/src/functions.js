@@ -1,6 +1,7 @@
 import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
+import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from './admin.js';
 import { isAllowedPhone } from './allowed-phones.js';
 import { getCurrentBean } from './beans.js';
 import { createOrder } from './orders.js';
@@ -28,6 +29,24 @@ function repository(setting) {
     read: async (id) => {
       try {
         const { resource } = await container.item(id, id).read();
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
+    listRecent: async () => {
+      const { resources } = await container.items
+        .query('SELECT TOP 200 * FROM c ORDER BY c.createdAt DESC')
+        .fetchAll();
+      return resources;
+    },
+    updateStatus: async (id, status, updatedAt) => {
+      try {
+        const { resource } = await container.item(id, id).patch([
+          { op: 'set', path: '/status', value: status },
+          { op: 'set', path: '/updatedAt', value: updatedAt },
+        ]);
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
@@ -89,4 +108,43 @@ app.http('beans', {
       };
     }
   },
+});
+
+// Azure Functions reserves routes starting with "admin", so admin APIs live under "manage".
+function adminHandler(handle) {
+  return async (request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    if (!isAdmin(request.headers.get('x-admin-passcode'), parsePasscodes(process.env.ADMIN_PASSCODES))) {
+      return { status: 401, headers, jsonBody: { error: 'Incorrect admin passcode.' } };
+    }
+    try {
+      return { ...(await handle(request)), headers };
+    } catch (error) {
+      context.error('Admin request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'Orders are temporarily unavailable. Please try again.' } };
+    }
+  };
+}
+
+app.http('manageOrders', {
+  route: 'manage/orders',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: adminHandler(() => listOrders(repository('COSMOS_CONTAINER'))),
+});
+
+app.http('manageOrderStatus', {
+  route: 'manage/orders/{id}',
+  methods: ['PATCH'],
+  authLevel: 'anonymous',
+  handler: adminHandler(async (request) => {
+    let body;
+    try {
+      body = await request.json();
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return { status: 400, jsonBody: { error: 'The request body must be valid JSON.' } };
+    }
+    return updateOrderStatus(request.params.id, body, repository('COSMOS_CONTAINER'));
+  }),
 });

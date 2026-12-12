@@ -13,6 +13,10 @@ param staticWebAppLocation string = 'eastus2'
 @description('Additional browser origins, for example https://coffee.example.com. No trailing slash.')
 param additionalAllowedOrigins array = []
 
+@description('Comma-separated admin passcodes, one per admin, each at least 32 characters.')
+@secure()
+param adminPasscodes string = ''
+
 var suffix = uniqueString(resourceGroup().id)
 var storageName = take(toLower('${namePrefix}${suffix}'), 24)
 var databaseName = 'kopi'
@@ -173,6 +177,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'COSMOS_DATABASE', value: databaseName }
         { name: 'COSMOS_CONTAINER', value: containerName }
         { name: 'COSMOS_MENU_CONTAINER', value: menuContainerName }
+        { name: 'ADMIN_PASSCODES', value: adminPasscodes }
       ]
     }
   }

@@ -31,8 +31,9 @@ and a confirmation shows the order reference.
 There is no public order queue or order-listing endpoint. Customers see only
 the confirmation for the order they just submitted.
 **Names and phone numbers are stored privately and are never returned by the API.**
-Orders currently remain `received`; staff sign-in and status updates are not
-implemented. Stored orders, including contact details, expire after 30 days.
+Orders start as `received`; admins change the status on the admin page.
+Stored orders, including contact details, expire 30 days after they were last
+changed.
 
 ## Static site generation
 
@@ -80,6 +81,26 @@ az cosmosdb sql role assignment create \
 
 `COSMOS_ACCOUNT` is the `cosmosAccountName` output of the infrastructure
 deployment. If Data Explorer asks how to authenticate, choose Microsoft Entra ID.
+
+## Admin page
+
+`/admin/` lists the 200 most recent orders with customer name and phone number,
+and lets admins set each order's status to `received`, `preparing`, `ready`,
+`picked-up`, or `cancelled`. It is not linked from the order page and asks
+search engines not to index it.
+
+Admins sign in with a passcode. Each admin gets their own random passcode of at
+least 32 characters; shorter passcodes are ignored. Generate one per admin:
+
+```sh
+openssl rand -base64 33
+```
+
+Save them, comma-separated, as the `ADMIN_PASSCODES` secret in the GitHub
+`production` environment, then run **Deploy Azure infrastructure** (the
+infrastructure workflow fails if the secret is missing). To revoke an admin,
+remove their passcode from the secret and run the workflow again. The passcode
+is kept only for the current browser tab session.
 
 ## Allowed phone numbers
 
@@ -210,8 +231,9 @@ One-time setup:
    equivalent custom role allowing these resources, Cosmos SQL role assignments,
    Function code deployment, and retrieving the SWA deployment token.
 5. Add environment secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and
-   `AZURE_SUBSCRIPTION_ID` to **production**. No Azure client secret or Function
-   publish profile is required.
+   `AZURE_SUBSCRIPTION_ID` to **production**, plus `ADMIN_PASSCODES` (see
+   [Admin page](#admin-page)). No Azure client secret or Function publish
+   profile is required.
 6. Edit `infra/main.bicepparam` for your resource prefix, SWA region, and any
    additional allowed browser origins.
 7. Run **Deploy Azure infrastructure** successfully first, then run
@@ -313,8 +335,13 @@ return 200, and reusing a UUID for a different order returns 409. Both successfu
 responses contain `{ "order": ... }` with only public fields. Phone numbers not
 on the allow-list return 403 and nothing is stored.
 
+Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
+`GET /api/manage/orders` lists recent orders, and
+`PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
+(Azure Functions reserves routes beginning with `admin`.)
+
 `GET /api/orders` is not supported. There is deliberately no public queue,
-customer lookup, or status-write endpoint.
+customer lookup, or public status-write endpoint.
 
 `GET /api/beans` returns `{ "bean": { "name": "...", "url": "https://..." } }`,
 with `url` set to `null` when absent or not `https://`, or `{ "bean": null }`

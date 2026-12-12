@@ -19,6 +19,13 @@ test('loads the current coffee bean at runtime instead of baking it into the HTM
   assert.doesNotMatch(html, /coffee beans are from|Mt\. Comfort/);
 });
 
+test('exports a non-indexed admin page that asks for a passcode', () => {
+  const admin = readFileSync(new URL('admin/index.html', output), 'utf8');
+  assert.match(admin, /<meta name="robots" content="noindex, nofollow"/);
+  assert.match(admin, /Admin passcode/);
+  assert.doesNotMatch(html, /Admin passcode/);
+});
+
 test('exports referenced scripts, styles, and favicon', () => {
   const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
     .map(([, path]) => path)

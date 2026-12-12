@@ -42,7 +42,14 @@ jobs:
         run: az bicep build --file infra/main.bicep --stdout > /dev/null
 
       - name: Deploy infrastructure
+        env:
+          ADMIN_PASSCODES: ${{ secrets.ADMIN_PASSCODES }}
         run: |
+          # Deploying without passcodes would remove admin access.
+          if [ -z "$ADMIN_PASSCODES" ]; then
+            echo "::error::Set the ADMIN_PASSCODES secret in the production environment."
+            exit 1
+          fi
           az deployment group create \
             --name kopi \
             --resource-group "$AZURE_RESOURCE_GROUP" \
