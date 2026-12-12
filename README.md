@@ -72,7 +72,7 @@ type: a current caffeinated bean, a current decaf bean, or both. The order page
 shows them, for example "Today's coffee beans are from Peru and Swiss Water
 (decaf)".
 
-The easiest way to manage beans is the **Menu & customers** tab on the
+The easiest way to manage beans is the **Menu** tab on the
 [admin page](#admin-page): add a bean, choose its type, edit its name, link,
 and grind sizes, and click **Make current caffeinated** or **Make current
 decaf** to put it on the menu, or **Take off menu** to remove it. The admin page
@@ -145,9 +145,9 @@ cancelled order can be reopened as `received`. A status filter shows every order
 default; choose one or more statuses to narrow the list. Every status change is recorded with
 its time in the order's `statusHistory`, and orders that are ready or picked up
 show how long they took from Preparing to Ready (using the latest Preparing
-before the latest Ready). The **Menu & customers** tab adds and edits coffee
-beans, sets the current caffeinated and decaf beans, and adds or removes allowed phone numbers
-with their names. It is not linked from the order page and asks
+before the latest Ready). The **Menu** tab adds and edits coffee
+beans and sets the current caffeinated and decaf beans, and the **Customers**
+tab adds or removes allowed phone numbers with their names. It is not linked from the order page and asks
 search engines not to index it.
 
 Admins sign in with a passcode. Each admin gets their own passcode of at least
@@ -214,7 +214,7 @@ work locally too.
 
 Only phone numbers on an allow-list can enter the order page or place
 orders; others get "Your phone number is not part of the Kopi club yet." Add
-or remove numbers and names on the admin page's **Menu & customers** tab, or in
+or remove numbers and names on the admin page's **Customers** tab, or in
 **Data Explorer > kopi > menu > Items**, create or edit the item with `id`
 `allowed-phones`:
 

@@ -77,7 +77,8 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
   );
 }
 
-export default function MenuManager({ passcode, onUnauthorized }) {
+// section is 'menu' (coffee beans) or 'customers' (allowed phone numbers).
+export default function MenuManager({ section, passcode, onUnauthorized }) {
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
@@ -156,103 +157,108 @@ export default function MenuManager({ passcode, onUnauthorized }) {
     <Stack gap="lg">
       {error && <Alert color="red" role="alert">{error}</Alert>}
 
-      <Stack gap="sm">
-        <Title order={2}>Coffee beans</Title>
-        <Text size="sm">
-          Current caffeinated: <b>{menu.currentBeanIds.caffeinated ? nameOf(menu.currentBeanIds.caffeinated) : 'none'}</b>
-          {' · '}
-          Current decaf: <b>{menu.currentBeanIds.decaf ? nameOf(menu.currentBeanIds.decaf) : 'none'}</b>
-        </Text>
-        {menu.beans.length === 0 && <Text c="dimmed">No beans yet. Add one below.</Text>}
-        {menu.beans.map((bean) => {
-          const type = typeOf(bean);
-          const current = menu.currentBeanIds[type] === bean.id;
-          return (
-            <Card key={bean.id} withBorder padding="md">
-              {editing === bean.id ? (
-                <BeanForm
-                  initial={toDraft(bean)}
-                  submitLabel="Save"
-                  onSubmit={(draft) => saveBean(bean.id, draft)}
-                  onCancel={() => setEditing(null)}
-                />
-              ) : (
-                <Group justify="space-between" align="flex-start" wrap="nowrap">
-                  <Stack gap={2}>
-                    <Group gap="xs">
-                      {bean.url ? <Anchor href={bean.url} target="_blank" rel="noreferrer" fw={600}>{bean.name}</Anchor> : <Text fw={600}>{bean.name}</Text>}
-                      {bean.caffeine
-                        ? <Badge color={type === 'decaf' ? 'grape' : 'orange'} variant="outline">{type === 'decaf' ? 'Decaf' : 'Caffeinated'}</Badge>
-                        : <Badge color="yellow" variant="light">Choose a type</Badge>}
-                      {current && <Badge color="green" variant="light">Current</Badge>}
+      {section === 'menu' && (
+        <Stack gap="sm">
+          <Title order={2}>Coffee beans</Title>
+          <Text size="sm">
+            Current caffeinated: <b>{menu.currentBeanIds.caffeinated ? nameOf(menu.currentBeanIds.caffeinated) : 'none'}</b>
+            {' · '}
+            Current decaf: <b>{menu.currentBeanIds.decaf ? nameOf(menu.currentBeanIds.decaf) : 'none'}</b>
+          </Text>
+          {menu.beans.length === 0 && <Text c="dimmed">No beans yet. Add one below.</Text>}
+          {menu.beans.map((bean) => {
+            const type = typeOf(bean);
+            const current = menu.currentBeanIds[type] === bean.id;
+            return (
+              <Card key={bean.id} withBorder padding="md">
+                {editing === bean.id ? (
+                  <BeanForm
+                    initial={toDraft(bean)}
+                    submitLabel="Save"
+                    onSubmit={(draft) => saveBean(bean.id, draft)}
+                    onCancel={() => setEditing(null)}
+                  />
+                ) : (
+                  <Group justify="space-between" align="flex-start" wrap="nowrap">
+                    <Stack gap={2}>
+                      <Group gap="xs">
+                        {bean.url ? <Anchor href={bean.url} target="_blank" rel="noreferrer" fw={600}>{bean.name}</Anchor> : <Text fw={600}>{bean.name}</Text>}
+                        {bean.caffeine
+                          ? <Badge color={type === 'decaf' ? 'grape' : 'orange'} variant="outline">{type === 'decaf' ? 'Decaf' : 'Caffeinated'}</Badge>
+                          : <Badge color="yellow" variant="light">Choose a type</Badge>}
+                        {current && <Badge color="green" variant="light">Current</Badge>}
+                      </Group>
+                      <Text size="sm" c="dimmed">
+                        {grindFields[type].map(([key, label]) => `${label} ${bean[key] ?? '—'}`).join(' · ')}
+                      </Text>
+                    </Stack>
+                    <Group gap="xs" wrap="nowrap">
+                      <Button
+                        size="xs"
+                        color={coffeeBrown}
+                        variant={current ? 'light' : 'filled'}
+                        loading={switching === bean.id}
+                        disabled={switching !== null}
+                        onClick={() => setCurrent(type, current ? null : bean.id, bean.id)}
+                      >
+                        {current ? 'Take off menu' : `Make current ${type === 'decaf' ? 'decaf' : 'caffeinated'}`}
+                      </Button>
+                      <Button size="xs" variant="default" onClick={() => setEditing(bean.id)}>Edit</Button>
                     </Group>
-                    <Text size="sm" c="dimmed">
-                      {grindFields[type].map(([key, label]) => `${label} ${bean[key] ?? '—'}`).join(' · ')}
-                    </Text>
-                  </Stack>
-                  <Group gap="xs" wrap="nowrap">
-                    <Button
-                      size="xs"
-                      color={coffeeBrown}
-                      variant={current ? 'light' : 'filled'}
-                      loading={switching === bean.id}
-                      disabled={switching !== null}
-                      onClick={() => setCurrent(type, current ? null : bean.id, bean.id)}
-                    >
-                      {current ? 'Take off menu' : `Make current ${type === 'decaf' ? 'decaf' : 'caffeinated'}`}
-                    </Button>
-                    <Button size="xs" variant="default" onClick={() => setEditing(bean.id)}>Edit</Button>
                   </Group>
-                </Group>
-              )}
-            </Card>
-          );
-        })}
-        <Card withBorder padding="md">
-          <Stack gap="xs">
-            <Text fw={600}>Add a bean</Text>
-            <BeanForm initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} />
-          </Stack>
-        </Card>
-      </Stack>
+                )}
+              </Card>
+            );
+          })}
+          <Card withBorder padding="md">
+            <Stack gap="xs">
+              <Text fw={600}>Add a bean</Text>
+              <BeanForm initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} />
+            </Stack>
+          </Card>
+        </Stack>
 
-      <Stack gap="sm">
-        <Title order={2}>Allowed phone numbers</Title>
-        {menu.phones.length === 0 && <Text c="dimmed">No phone numbers are allowed yet.</Text>}
-        {menu.phones.map(({ phone, name }) => (
-          <Group key={phone} justify="space-between" wrap="nowrap">
-            <Text>{name || <Text span c="dimmed">(no name)</Text>} · {phone}</Text>
-            <Button size="xs" variant="light" color="red" loading={removing === phone} onClick={() => removePhone(phone)}>
-              Remove
-            </Button>
-          </Group>
-        ))}
-        <form onSubmit={addPhone}>
-          <Group align="flex-end" gap="xs">
-            <TextInput
-              label="Phone"
-              placeholder="+12345678900"
-              type="tel"
-              required
-              value={phoneDraft.phone}
-              onChange={(event) => {
-                const { value } = event.currentTarget;
-                setPhoneDraft((current) => ({ ...current, phone: value }));
-              }}
-            />
-            <TextInput
-              label="Name"
-              maxLength={80}
-              value={phoneDraft.name}
-              onChange={(event) => {
-                const { value } = event.currentTarget;
-                setPhoneDraft((current) => ({ ...current, name: value }));
-              }}
-            />
-            <Button type="submit" color={coffeeBrown} loading={phoneBusy}>Add</Button>
-          </Group>
-        </form>
-      </Stack>
+      )}
+
+      {section === 'customers' && (
+        <Stack gap="sm">
+          <Title order={2}>Allowed phone numbers</Title>
+          {menu.phones.length === 0 && <Text c="dimmed">No phone numbers are allowed yet.</Text>}
+          {menu.phones.map(({ phone, name }) => (
+            <Group key={phone} justify="space-between" wrap="nowrap">
+              <Text>{name || <Text span c="dimmed">(no name)</Text>} · {phone}</Text>
+              <Button size="xs" variant="light" color="red" loading={removing === phone} onClick={() => removePhone(phone)}>
+                Remove
+              </Button>
+            </Group>
+          ))}
+          <form onSubmit={addPhone}>
+            <Group align="flex-end" gap="xs">
+              <TextInput
+                label="Phone"
+                placeholder="+12345678900"
+                type="tel"
+                required
+                value={phoneDraft.phone}
+                onChange={(event) => {
+                  const { value } = event.currentTarget;
+                  setPhoneDraft((current) => ({ ...current, phone: value }));
+                }}
+              />
+              <TextInput
+                label="Name"
+                maxLength={80}
+                value={phoneDraft.name}
+                onChange={(event) => {
+                  const { value } = event.currentTarget;
+                  setPhoneDraft((current) => ({ ...current, name: value }));
+                }}
+              />
+              <Button type="submit" color={coffeeBrown} loading={phoneBusy}>Add</Button>
+            </Group>
+          </form>
+        </Stack>
+      )}
     </Stack>
   );
 }

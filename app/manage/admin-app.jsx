@@ -142,11 +142,14 @@ export default function AdminApp() {
           <Tabs value={tab} onChange={setTab} color={coffeeBrown}>
             <Tabs.List>
               <Tabs.Tab value="orders">Orders</Tabs.Tab>
-              <Tabs.Tab value="menu">Menu &amp; customers</Tabs.Tab>
+              <Tabs.Tab value="menu">Menu</Tabs.Tab>
+              <Tabs.Tab value="customers">Customers</Tabs.Tab>
             </Tabs.List>
           </Tabs>
         )}
-        {passcode && tab === 'menu' ? <MenuManager passcode={passcode} onUnauthorized={signOut} /> : !passcode ? (
+        {passcode && tab !== 'orders' ? (
+          <MenuManager key={tab} section={tab} passcode={passcode} onUnauthorized={signOut} />
+        ) : !passcode ? (
           <form onSubmit={signIn}>
             <Stack gap="sm">
               <PasswordInput
