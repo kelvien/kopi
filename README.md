@@ -14,8 +14,10 @@ While the API checks the number, a full-screen coffee wave fills halfway with
 "Something is brewing".
 It drains on failure or fills completely before opening the order page on
 success. Reduced-motion preferences skip the animated movement.
-Enter or paste an approved number in the individual digit boxes to continue
-to the order page. On narrow screens, the boxes use two compact rows.
+Enter or paste an approved number in the phone field to continue to the order
+page. It formats the 11 digits as you type, for example `+1 (234) 567-8901`,
+and fits on one line on any screen width. Phone autofill and pasting a
+formatted number both work.
 A cookie keeps the phone number and name for 30 days so
 returning visitors can enter without typing the number
 again. It is sent to the website on requests and uses `SameSite=Lax` and, on
