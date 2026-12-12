@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Card, Container, Group, MultiSelect, PasswordInput, Stack, Text, Title } from '@mantine/core';
 import { apiConfigured, fetchAdminOrders, updateAdminOrderStatus } from '../api-client';
 
 const coffeeBrown = '#795332';
@@ -57,6 +57,11 @@ export default function AdminApp() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState({});
+  // Show newly placed orders by default; an empty filter shows every status.
+  const [statusFilter, setStatusFilter] = useState(['received']);
+  const visibleOrders = orders && (statusFilter.length
+    ? orders.filter((order) => statusFilter.includes(order.status))
+    : orders);
 
   // Keep the passcode only for this browser tab session.
   useEffect(() => {
@@ -145,58 +150,72 @@ export default function AdminApp() {
           </form>
         ) : orders && (
           orders.length === 0 ? <Text c="dimmed">No orders in the last 30 days.</Text> : (
-            <Stack gap="sm">
-              {orders.map((order) => {
-                const status = statuses.find((option) => option.value === order.status);
-                return (
-                  <Card key={order.id} withBorder padding="md">
-                    <Stack gap="sm">
-                      <Group justify="space-between" align="flex-start" wrap="nowrap">
-                        <Stack gap={2}>
-                          <Group gap="xs">
-                            <Text fw={600}>{order.name}</Text>
-                            <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
-                          </Group>
-                          <Text size="sm">{describe(order)}</Text>
-                          {order.bean && (
-                            <Text size="sm">
-                              {order.bean.name}
-                              {order.bean.grindSize != null && <> · Grind <b>{order.bean.grindSize}</b></>}
+            <>
+              <MultiSelect
+                label="Filter by status"
+                placeholder={statusFilter.length ? undefined : 'All statuses'}
+                data={statuses.map(({ value, label }) => ({
+                  value,
+                  label: `${label} (${orders.filter((order) => order.status === value).length})`,
+                }))}
+                value={statusFilter}
+                onChange={setStatusFilter}
+                clearable
+              />
+              {visibleOrders.length === 0 && <Text c="dimmed">No orders match this filter.</Text>}
+              <Stack gap="sm">
+                {visibleOrders.map((order) => {
+                  const status = statuses.find((option) => option.value === order.status);
+                  return (
+                    <Card key={order.id} withBorder padding="md">
+                      <Stack gap="sm">
+                        <Group justify="space-between" align="flex-start" wrap="nowrap">
+                          <Stack gap={2}>
+                            <Group gap="xs">
+                              <Text fw={600}>{order.name}</Text>
+                              <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
+                            </Group>
+                            <Text size="sm">{describe(order)}</Text>
+                            {order.bean && (
+                              <Text size="sm">
+                                {order.bean.name}
+                                {order.bean.grindSize != null && <> · Grind <b>{order.bean.grindSize}</b></>}
+                              </Text>
+                            )}
+                            {order.prepMs != null && (
+                              <Text size="sm" c="dimmed">Prepared in {formatDuration(order.prepMs)}</Text>
+                            )}
+                            <Text size="xs" c="dimmed">{order.phone} · #{order.id.slice(0, 8)}</Text>
+                          </Stack>
+                          <Stack component="time" dateTime={order.createdAt} gap={0} align="flex-end">
+                            <Text fz="xl" fw={700} lh={1.2} c={coffeeBrown}>
+                              {new Date(order.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                             </Text>
-                          )}
-                          {order.prepMs != null && (
-                            <Text size="sm" c="dimmed">Prepared in {formatDuration(order.prepMs)}</Text>
-                          )}
-                          <Text size="xs" c="dimmed">{order.phone} · #{order.id.slice(0, 8)}</Text>
-                        </Stack>
-                        <Stack component="time" dateTime={order.createdAt} gap={0} align="flex-end">
-                          <Text fz="xl" fw={700} lh={1.2} c={coffeeBrown}>
-                            {new Date(order.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                          </Text>
-                          <Text size="sm" fw={500}>
-                            {new Date(order.createdAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
-                          </Text>
-                        </Stack>
-                      </Group>
-                      <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
-                        {actionsFor(order.status).map((action) => (
-                          <Button
-                            key={action.status}
-                            size="xs"
-                            variant={action.variant}
-                            color={action.color}
-                            disabled={saving[order.id]}
-                            onClick={() => changeStatus(order.id, action.status)}
-                          >
-                            {action.label}
-                          </Button>
-                        ))}
-                      </Group>
-                    </Stack>
-                  </Card>
-                );
-              })}
-            </Stack>
+                            <Text size="sm" fw={500}>
+                              {new Date(order.createdAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
+                            </Text>
+                          </Stack>
+                        </Group>
+                        <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
+                          {actionsFor(order.status).map((action) => (
+                            <Button
+                              key={action.status}
+                              size="xs"
+                              variant={action.variant}
+                              color={action.color}
+                              disabled={saving[order.id]}
+                              onClick={() => changeStatus(order.id, action.status)}
+                            >
+                              {action.label}
+                            </Button>
+                          ))}
+                        </Group>
+                      </Stack>
+                    </Card>
+                  );
+                })}
+              </Stack>
+            </>
           )
         )}
       </Stack>
