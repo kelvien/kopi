@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, AppShell, Button, Checkbox, Container, Fieldset, NativeSelect, SegmentedControl, Slider, Stack, Text, TextInput } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
+import { apiConfigured, fetchCurrentBean, submitOrder } from './api-client';
 
 const coffeeBrown = '#795332';
 
@@ -82,37 +83,92 @@ export default function OrderApp() {
   const [creamerAmount, setCreamerAmount] = useState(50);
   const [orderStage, setOrderStage] = useState('idle');
   const [greeting, setGreeting] = useState('Good morning');
+  const [bean, setBean] = useState(null);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [orderError, setOrderError] = useState('');
+  const [submittedOrder, setSubmittedOrder] = useState(null);
+  const pendingRequest = useRef(null);
+  const submitting = useRef(false);
   const reduceMotion = useReducedMotion();
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
   const flavorError = withCreamer && !creamerFlavor ? 'Choose a flavor.' : undefined;
+  const locked = orderStage !== 'idle';
 
   useEffect(() => {
     setGreeting(getGreeting());
   }, []);
 
   useEffect(() => {
-    if (orderStage !== 'prepping') return;
+    if (!apiConfigured) return;
+    const controller = new AbortController();
+    // The bean line stays hidden if it can't be loaded.
+    fetchCurrentBean(controller.signal).then(setBean, () => {});
+    return () => controller.abort();
+  }, []);
 
-    const timer = setTimeout(() => setOrderStage('ordered'), reduceMotion ? 2000 : 3000);
-    return () => clearTimeout(timer);
-  }, [orderStage, reduceMotion]);
+  async function placeOrder(event) {
+    event.preventDefault();
+    if (submitting.current || locked || flavorError) return;
+    const details = {
+      coffee, caffeine, name, phone,
+      creamer: withCreamer ? { flavor: creamerFlavor, amount: creamerAmount } : null,
+    };
+    const signature = JSON.stringify(details);
+    if (pendingRequest.current && pendingRequest.current.signature !== signature) {
+      setOrderError('Retry the unchanged order first: its previous result is uncertain. Refreshing or changing the request may create another order.');
+      return;
+    }
+    pendingRequest.current ??= { signature, requestId: crypto.randomUUID() };
+    submitting.current = true;
+    setOrderStage('prepping');
+    setOrderError('');
+    try {
+      const { order } = await submitOrder({ ...details, requestId: pendingRequest.current.requestId });
+      setSubmittedOrder(order);
+      setOrderStage('ordered');
+      pendingRequest.current = null;
+    } catch (error) {
+      const rejected = [400, 409, 415].includes(error.status);
+      if (rejected) pendingRequest.current = null;
+      setOrderError(rejected ? error.message : `${error.message} If the result is uncertain, retry without changing the order to avoid duplicates.`);
+      setOrderStage('idle');
+    } finally {
+      submitting.current = false;
+    }
+  }
 
   return (
     <AppShell className="app-shell" padding="md">
       <AppShell.Main className="app-shell__main">
-        <Container size="xs" py="xl">
+        <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" py="xl">
           <Stack gap="lg">
             <header className="greeting">
               <h1 className="greeting__text">{greeting}</h1>
             </header>
-            <Text className="bean-origin">
-              Today&apos;s coffee beans are from{' '}
-              <a href="https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb">
-                Mt. Comfort Coffee Organic Peru Medium Roast
-              </a>
-            </Text>
+            {bean && (
+              <Text className="bean-origin">
+                Today&apos;s coffee beans are from{' '}
+                {bean.url ? <a href={bean.url}>{bean.name}</a> : bean.name}
+              </Text>
+            )}
+            {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
+            {orderError && <Alert color="red" role="alert">{orderError}</Alert>}
+            {submittedOrder && (
+              <Alert color="green" title="Order received" role="status">
+                Order {submittedOrder.id.slice(0, 8)} is {submittedOrder.status}. WhatsApp notifications are not enabled yet.
+                <Button
+                  variant="subtle"
+                  color={coffeeBrown}
+                  onClick={() => { setSubmittedOrder(null); setOrderStage('idle'); }}
+                >
+                  Place another order
+                </Button>
+              </Alert>
+            )}
             <Stack gap="xs">
               <SegmentedControl
+                disabled={locked}
                 role="radiogroup"
                 aria-label="Coffee type"
                 aria-describedby="coffee-composition"
@@ -161,6 +217,7 @@ export default function OrderApp() {
               </Text>
               <div>
                 <Slider
+                  disabled={locked}
                   className="caffeine-slider"
                   color={coffeeBrown}
                   min={0}
@@ -180,6 +237,7 @@ export default function OrderApp() {
             </Stack>
             <Stack gap="sm">
               <Checkbox
+                disabled={locked}
                 label="Make it sweet?"
                 checked={withCreamer}
                 onChange={(event) => setWithCreamer(event.currentTarget.checked)}
@@ -187,6 +245,7 @@ export default function OrderApp() {
               {withCreamer && (
                 <Stack gap="lg">
                   <NativeSelect
+                    disabled={locked}
                     id="creamer-flavor"
                     label="Flavor"
                     data={[{ value: '', label: 'None', disabled: true }, ...creamerFlavors]}
@@ -201,6 +260,7 @@ export default function OrderApp() {
                     </Text>
                     <div>
                       <Slider
+                        disabled={locked}
                         className="creamer-slider"
                         color={coffeeBrown}
                         min={25}
@@ -224,15 +284,31 @@ export default function OrderApp() {
             <Fieldset
               legend="Who is this coffee for?"
               styles={{ legend: { fontWeight: 500 } }}
+              disabled={locked}
             >
               <Stack gap="sm">
-                <TextInput label="Name" name="name" autoComplete="name" />
                 <TextInput
-                  label="Phone number"
+                  label="Name"
+                  name="name"
+                  autoComplete="name"
+                  required
+                  maxLength={80}
+                  value={name}
+                  onChange={(event) => setName(event.currentTarget.value)}
+                />
+                <TextInput
+                  label="WhatsApp phone number"
                   name="phone"
                   type="tel"
                   autoComplete="tel"
-                  description="For order-ready texts (not sent in this preview)."
+                  description="For order updates (your phone number will not be shared with anyone)"
+                  placeholder="+14155552671"
+                  required
+                  pattern="\+[1-9][0-9]{7,14}"
+                  title="International format, e.g. +14155552671"
+                  maxLength={16}
+                  value={phone}
+                  onChange={(event) => setPhone(event.currentTarget.value)}
                 />
               </Stack>
             </Fieldset>
@@ -245,10 +321,11 @@ export default function OrderApp() {
             className="submit-button"
             color={coffeeBrown}
             fullWidth
-            disabled={orderStage !== 'idle'}
+            type="submit"
+            form="order-form"
+            disabled={!apiConfigured || locked || Boolean(flavorError)}
             aria-busy={orderStage === 'prepping'}
             data-stage={orderStage}
-            onClick={() => setOrderStage('prepping')}
           >
             {orderStage !== 'idle' && (
               <span className="submit-button__fill" aria-hidden="true">

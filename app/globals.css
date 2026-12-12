@@ -182,13 +182,8 @@ html {
 }
 
 @keyframes submit-fill {
-  16.6667%,
-  83.3333% {
-    transform: translateY(48.3333%);
-  }
-
   to {
-    transform: translateY(0);
+    transform: translateY(48.3333%);
   }
 }
 

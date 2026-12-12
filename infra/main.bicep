@@ -1,0 +1,208 @@
+targetScope = 'resourceGroup'
+
+@description('Short lowercase prefix used for globally unique resource names.')
+@minLength(2)
+@maxLength(12)
+param namePrefix string = 'kopi'
+
+param location string = resourceGroup().location
+
+@description('Static Web Apps supports fewer regions than Functions and Cosmos DB.')
+param staticWebAppLocation string = 'eastus2'
+
+@description('Additional browser origins, for example https://coffee.example.com. No trailing slash.')
+param additionalAllowedOrigins array = []
+
+var suffix = uniqueString(resourceGroup().id)
+var storageName = take(toLower('${namePrefix}${suffix}'), 24)
+var databaseName = 'kopi'
+var containerName = 'orders'
+var menuContainerName = 'menu'
+
+resource website 'Microsoft.Web/staticSites@2023-12-01' = {
+  name: '${namePrefix}-web-${suffix}'
+  location: staticWebAppLocation
+  sku: {
+    name: 'Free'
+    tier: 'Free'
+  }
+  properties: {
+    allowConfigFileUpdates: true
+    stagingEnvironmentPolicy: 'Disabled'
+  }
+}
+
+resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageName
+  location: location
+  kind: 'StorageV2'
+  sku: {
+    name: 'Standard_LRS'
+  }
+  properties: {
+    supportsHttpsTrafficOnly: true
+    minimumTlsVersion: 'TLS1_2'
+    allowBlobPublicAccess: false
+  }
+}
+
+resource fileService 'Microsoft.Storage/storageAccounts/fileServices@2023-05-01' = {
+  parent: storage
+  name: 'default'
+}
+
+resource contentShare 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = {
+  parent: fileService
+  name: 'function-content'
+  properties: {
+    shareQuota: 5
+  }
+}
+
+resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
+  name: '${namePrefix}-cosmos-${suffix}'
+  location: location
+  kind: 'GlobalDocumentDB'
+  properties: {
+    databaseAccountOfferType: 'Standard'
+    capabilities: [
+      { name: 'EnableServerless' }
+    ]
+    locations: [
+      {
+        locationName: location
+        failoverPriority: 0
+        isZoneRedundant: false
+      }
+    ]
+    consistencyPolicy: {
+      defaultConsistencyLevel: 'Session'
+    }
+    disableLocalAuth: true
+    minimalTlsVersion: 'Tls12'
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-05-15' = {
+  parent: cosmos
+  name: databaseName
+  properties: {
+    resource: {
+      id: databaseName
+    }
+  }
+}
+
+resource orders 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
+  parent: database
+  name: containerName
+  properties: {
+    resource: {
+      id: containerName
+      partitionKey: {
+        paths: ['/id']
+        kind: 'Hash'
+        version: 2
+      }
+      // Customer contact details expire with the order after 30 days.
+      defaultTtl: 2592000
+    }
+  }
+}
+
+// Editable shop settings, such as the current coffee bean. Documents never expire.
+resource menu 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
+  parent: database
+  name: menuContainerName
+  properties: {
+    resource: {
+      id: menuContainerName
+      partitionKey: {
+        paths: ['/id']
+        kind: 'Hash'
+        version: 2
+      }
+    }
+  }
+}
+
+resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
+  name: '${namePrefix}-plan-${suffix}'
+  location: location
+  kind: 'linux'
+  sku: {
+    name: 'Y1'
+    tier: 'Dynamic'
+  }
+  properties: {
+    reserved: true
+  }
+}
+
+var storageConnection = 'DefaultEndpointsProtocol=https;AccountName=${storage.name};AccountKey=${storage.listKeys().keys[0].value};EndpointSuffix=${environment().suffixes.storage}'
+
+resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
+  name: '${namePrefix}-api-${suffix}'
+  location: location
+  kind: 'functionapp,linux'
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    serverFarmId: plan.id
+    httpsOnly: true
+    siteConfig: {
+      linuxFxVersion: 'NODE|22'
+      minTlsVersion: '1.2'
+      ftpsState: 'Disabled'
+      cors: {
+        allowedOrigins: concat(['https://${website.properties.defaultHostname}'], additionalAllowedOrigins)
+        supportCredentials: false
+      }
+      appSettings: [
+        { name: 'FUNCTIONS_EXTENSION_VERSION', value: '~4' }
+        { name: 'FUNCTIONS_WORKER_RUNTIME', value: 'node' }
+        { name: 'AzureWebJobsStorage', value: storageConnection }
+        { name: 'WEBSITE_CONTENTAZUREFILECONNECTIONSTRING', value: storageConnection }
+        { name: 'WEBSITE_CONTENTSHARE', value: contentShare.name }
+        { name: 'FUNCTIONS_REQUEST_BODY_SIZE_LIMIT', value: '16384' }
+        { name: 'SCM_DO_BUILD_DURING_DEPLOYMENT', value: 'true' }
+        { name: 'ENABLE_ORYX_BUILD', value: 'true' }
+        { name: 'COSMOS_ENDPOINT', value: cosmos.properties.documentEndpoint }
+        { name: 'COSMOS_DATABASE', value: databaseName }
+        { name: 'COSMOS_CONTAINER', value: containerName }
+        { name: 'COSMOS_MENU_CONTAINER', value: menuContainerName }
+      ]
+    }
+  }
+}
+
+resource cosmosAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
+  parent: cosmos
+  name: guid(cosmos.id, functionApp.id, 'orders-contributor')
+  properties: {
+    principalId: functionApp.identity.principalId
+    roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002'
+    scope: '${cosmos.id}/dbs/${databaseName}/colls/${containerName}'
+  }
+  dependsOn: [orders]
+}
+
+// The Function only reads the menu; edit it as an administrator in Data Explorer.
+resource menuAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
+  parent: cosmos
+  name: guid(cosmos.id, functionApp.id, 'menu-reader')
+  properties: {
+    principalId: functionApp.identity.principalId
+    roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000001'
+    scope: '${cosmos.id}/dbs/${databaseName}/colls/${menuContainerName}'
+  }
+  dependsOn: [menu]
+}
+
+output staticWebAppName string = website.name
+output websiteUrl string = 'https://${website.properties.defaultHostname}'
+output functionAppName string = functionApp.name
+output apiBaseUrl string = 'https://${functionApp.properties.defaultHostName}/api'
+output cosmosAccountName string = cosmos.name

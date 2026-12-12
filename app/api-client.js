@@ -1,0 +1,33 @@
+export const apiConfigured = Boolean(process.env.NEXT_PUBLIC_API_BASE_URL);
+const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, '');
+
+async function request(path, options = {}) {
+  if (!apiConfigured) throw new Error('Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.');
+  const timeout = AbortSignal.timeout(15000);
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    ...options,
+    signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+  });
+  if (!response.ok) {
+    const body = response.headers.get('content-type')?.includes('application/json')
+      ? await response.json()
+      : null;
+    const error = new Error(body?.error || `Request failed (${response.status}).`);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+
+export function submitOrder(order) {
+  return request('/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(order),
+  });
+}
+
+export async function fetchCurrentBean(signal) {
+  const { bean } = await request('/beans', { signal });
+  return bean;
+}
