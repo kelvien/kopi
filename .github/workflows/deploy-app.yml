@@ -23,7 +23,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  AZURE_CORE_OUTPUT: none
   AZURE_RESOURCE_GROUP: kopi
 
 jobs:
