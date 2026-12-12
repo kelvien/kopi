@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --port 5173",
+    "setup": "node api/scripts/setup-local.js",
     "dev:all": "docker start kopi-cosmos-emulator && concurrently --kill-others-on-fail --names azurite,api,web --prefix-colors gray,blue,magenta \"npx --yes azurite --silent --location .azurite\" \"npm --prefix api start\" \"npm run dev\"",
     "build": "next build",
     "test": "npm run build && node --test test/*.test.js",

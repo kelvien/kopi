@@ -248,10 +248,16 @@ Cosmos DB. Use Node.js 22.12+ (22.x), Azure Functions Core Tools v4, Azurite
 
 ```sh
 npm ci
-cp .env.example .env
 npm --prefix api ci
-cp api/local.settings.example.json api/local.settings.json
 ```
+
+Create the Cosmos emulator container below, then run `npm run setup` (or the
+VS Code task **Kopi: setup**). It is safe to re-run and only fills in what's
+missing: it creates `.env` and `api/local.settings.json` from the examples,
+generates local web push keys and copies the public key into `.env`, sets the
+admin passcode to `12345678` if none is set, starts the emulator container,
+waits until it's ready, and seeds the sample menu. The manual steps below do the
+same thing.
 
 Start the Cosmos DB for NoSQL emulator. Keep its ports bound to loopback: the
 emulator doesn't enforce authentication.

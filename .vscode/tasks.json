@@ -10,6 +10,13 @@
       "problemMatcher": []
     },
     {
+      "label": "Kopi: setup",
+      "detail": "Runs npm run setup: local config, web push keys, admin passcode, and emulator seed data.",
+      "type": "shell",
+      "command": "npm run setup",
+      "problemMatcher": []
+    },
+    {
       "label": "Kopi: dev (one terminal)",
       "detail": "Runs npm run dev:all: the same services with labeled output in a single terminal.",
       "type": "shell",
