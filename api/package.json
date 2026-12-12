@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "start": "func start",
+    "start": "npx --yes azure-functions-core-tools@4 start",
     "test": "node --test"
   },
   "dependencies": {

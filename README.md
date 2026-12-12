@@ -290,8 +290,9 @@ In VS Code, **Terminal > Run Task > Kopi: dev** (or Shift+Cmd+B) starts the
 Cosmos emulator container, Azurite (data in `.azurite/`), the Functions API,
 and the site, each in its own terminal. **Kopi: dev (one terminal)**, or
 `npm run dev:all` in any terminal, starts the same services with labeled output
-in a single terminal; press Ctrl+C to stop them all. Both need Node.js 22 and
-Core Tools on the `PATH`.
+in a single terminal; press Ctrl+C to stop them all. The tasks switch to the
+Node.js version in `.nvmrc` when nvm is installed, and `npm start` in `api/`
+runs Core Tools v4 through `npx`, so no global install is needed.
 
 Or start Azurite separately, then start the API and frontend in separate terminals:
 
