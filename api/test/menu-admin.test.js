@@ -86,16 +86,18 @@ test('rejects phone changes when the allow-list changed concurrently', async () 
   assert.equal((await updatePhone('12025550123', { name: 'New Name' }, racing)).status, 409);
 });
 
-test('requires a trimmed name of 7 to 80 characters when adding or editing a customer', async () => {
+test('requires a trimmed name of 3 to 80 characters when adding or editing a customer', async () => {
   const menu = menuRepository();
-  for (const name of ['', '  ', '123456', '  123456  ', 'x'.repeat(81), null]) {
+  for (const name of ['', '  ', 'Al', '  Al  ', 'A\u{1F600}', 'x'.repeat(81), null]) {
     assert.equal((await addPhone({ phone: '+19998887777', name }, menu)).status, 400);
     assert.equal((await updatePhone('12025550123', { name }, menu)).status, 400);
   }
   assert.equal(await findCustomer('+19998887777', menu), null);
   assert.equal((await findCustomer('+12025550123', menu)).name, 'Test Customer');
-  assert.equal((await addPhone({ phone: '+19998887777', name: ' 1234567 ' }, menu)).status, 201);
-  assert.equal((await findCustomer('+19998887777', menu)).name, '1234567');
+  assert.equal((await addPhone({ phone: '+19998887777', name: ' Sam ' }, menu)).status, 201);
+  assert.equal((await findCustomer('+19998887777', menu)).name, 'Sam');
+  assert.equal((await updatePhone('19998887777', { name: ' Rio ' }, menu)).status, 200);
+  assert.equal((await findCustomer('+19998887777', menu)).name, 'Rio');
   assert.equal((await updatePhone('19998887777', { name: 'x'.repeat(80) }, menu)).status, 200);
   assert.equal((await findCustomer('+19998887777', menu)).name.length, 80);
   assert.equal((await updatePhone('18887776666', { name: 'New Name' }, menu)).status, 404);
@@ -105,11 +107,11 @@ test('retains existing blank and short names until that customer is edited', asy
   const menu = menuRepository();
   await menu.upsert({ id: 'allowed-phones', phones: [
     { phone: '+12025550123', name: '' },
-    { phone: '+19998887777', name: 'Dev' },
+    { phone: '+19998887777', name: 'Al' },
   ] });
   assert.equal((await addPhone({ phone: '+18887776666', name: 'New Name' }, menu)).status, 201);
   assert.equal((await findCustomer('+12025550123', menu)).name, '');
-  assert.equal((await findCustomer('+19998887777', menu)).name, 'Dev');
+  assert.equal((await findCustomer('+19998887777', menu)).name, 'Al');
   assert.equal((await updatePhone('19998887777', { name: '  Updated Name  ' }, menu)).status, 200);
   assert.equal((await findCustomer('+19998887777', menu)).name, 'Updated Name');
   assert.equal((await findCustomer('+12025550123', menu)).name, '');

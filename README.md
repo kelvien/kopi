@@ -74,11 +74,11 @@ request's retry and freed after two minutes if the order was never saved.
 
 `/orders/` shows a table of all active orders from all customers, oldest first
 (FIFO), excluding cancelled and picked-up orders. Each row shows the order
-number, the customer's name with every character except the last three
-replaced by `*` (for example, `******per`; the customer's own name is shown in
-full), the drink, caffeine level, and creamer with sweetness (omitted without
-creamer), and
-current status; the customer's own order is highlighted. The calligraphic
+number, the customer's name, drink, caffeine level, creamer and sweetness
+(if any), and current status. The customer's own name is shown in full and their order is
+highlighted. Other names of up to four characters have their last two
+characters replaced by `*` (`Alex` becomes `Al**`); longer names show only
+their last three characters (`Christoph` becomes `******oph`). The calligraphic
 greeting reads "Patience is virtue". The page opens fully covered by the coffee
 overlay ("Something is brewing") and only drains once the customer's order is
 confirmed; any redirect away refills it first, so the list never flashes on
@@ -234,7 +234,7 @@ characters on any order (**Add note**); notes are only shown to admins, never to
 the customer or in notifications. The **Menu** tab adds and edits coffee
 beans and sets the current caffeinated and decaf beans, and the **Customers**
 tab adds or removes allowed phone numbers and edits customer names. New or
-edited names must contain 7 to 80 characters after trimming; existing shorter
+edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
 
@@ -353,7 +353,7 @@ or remove numbers and names on the admin page's **Customers** tab, or in
 
 Each number is `+` followed by 11 digits; spaces, dashes, and parentheses in
 the list are ignored. New or edited customer names in Manage must contain
-7 to 80 characters after trimming. Existing data may still use shorter names
+3 to 80 characters after trimming. Existing data may still use shorter names
 or `""` for a generic greeting. Each
 number must occur only once. **Replace existing string-only entries with
 objects containing `phone` and `name` before those customers can order.** Changes apply to the
@@ -363,9 +363,9 @@ rejected. The same data-plane role used for coffee beans lets you edit this item
 This is an allow-list, not identity verification: anyone who knows an approved
 number can use it, see its configured name, or, while that number has an
 order in progress, view the masked active-order queue. It does not prove phone ownership or prevent number guessing.
-Showing only a name suffix is masking, not full anonymity: the number of `*`
-reveals the name's length, and legacy names of three characters or fewer are
-shown in full.
+Masking is not full anonymity: the number of `*` reveals the name's length.
+Legacy names of one or two characters are fully masked in other customers'
+queue views.
 
 ## Local development
 
@@ -681,9 +681,9 @@ nonempty. Invalid input returns 400 and an unapproved number returns 403.
 After checking the allow-list, it returns `{ "orders": [] }` unless the caller
 has an order in progress; otherwise `{ "orders": [...] }` containing every
 `received`, `preparing`, or `ready` order in ascending `createdAt` order, without
-the admin list's 200-order limit. Each entry has only `number`, `name` (every
-character except the last three replaced by `*`), `coffee`, `caffeine`, `creamer`,
-`status`, `createdAt`, and `mine` (whether it is the caller's own order).
+the admin list's 200-order limit. Each entry has only `number`, `name`, `coffee`,
+`caffeine`, `creamer`, `status`, `createdAt`, and `mine` (whether it is the
+caller's own order). Names are masked as described for `/orders/` above.
 Invalid input returns 400 and unapproved numbers return 403.
 Responses use `Cache-Control: no-store`; the phone is sent in the JSON body,
 not the URL.
@@ -708,7 +708,7 @@ its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
 or takes it off the menu when `beanId` is `null`; `POST /api/manage/phones` with
 `{ "phone": "+12345678900", "name": "Alex Doe" }` allows a number;
 `PUT /api/manage/phones/{digits}` with `{ "name": "Alex Smith" }` updates
-an existing customer's name. Both require 7 to 80 trimmed name characters, and
+an existing customer's name. Both require 3 to 80 trimmed name characters, and
 `DELETE /api/manage/phones/{digits}` (digits only, no `+`) removes it.
 (Azure Functions reserves routes beginning with `admin`.)
 

@@ -86,9 +86,11 @@ export function publicOrder(order) {
   };
 }
 
-// Replaces every character except the last three with '*', counting emoji as one character.
 export function maskName(name) {
   const characters = Array.from(typeof name === 'string' ? name.trim() : '');
+  if (characters.length <= 4) {
+    return characters.slice(0, -2).join('') + '*'.repeat(Math.min(2, characters.length));
+  }
   return characters.map((character, index) => (index < characters.length - 3 ? '*' : character)).join('');
 }
 

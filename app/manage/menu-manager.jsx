@@ -433,9 +433,9 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
                   <Group align="flex-end" gap="xs">
                     <TextInput
                       label="Name"
-                      description="7 to 80 characters"
+                      description="3 to 80 characters"
                       required
-                      minLength={7}
+                      minLength={3}
                       maxLength={80}
                       value={nameDraft}
                       onChange={(event) => setNameDraft(event.currentTarget.value)}
@@ -472,9 +472,9 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
               />
               <TextInput
                 label="Name"
-                description="7 to 80 characters"
+                description="3 to 80 characters"
                 required
-                minLength={7}
+                minLength={3}
                 maxLength={80}
                 value={phoneDraft.name}
                 onChange={(event) => {

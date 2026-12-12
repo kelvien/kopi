@@ -179,14 +179,16 @@ test('queue returns every active order in FIFO order with drink details, masking
   }
 });
 
-test('queue handles legacy empty or short names and counts Unicode characters for the visible suffix', async () => {
-  const names = ['', 'Al', 'Somebody 😀😁😂'];
+test('queue hides the last two characters of short names and keeps the suffix for longer names', async () => {
+  const names = ['', 'A', 'Al', ' Sam ', 'A\u{1F600}CD', 'Jamie', 'Somebody 😀😁😂'];
   const order = (name, phone) => ({
     customer: { name, phone }, coffee: 'cortado', caffeine: 0, creamer: null, status: 'ready', createdAt: '2026-12-12T01:00:00Z',
   });
-  const repository = { listActive: async () => [order('Somebody', request.phone), ...names.map((name) => order(name, '+19998887777'))] };
+  const repository = { listActive: async () => [order('Alex', request.phone), ...names.map((name) => order(name, '+19998887777'))] };
   const result = await listActiveOrders({ phone: request.phone }, repository, allowAll);
-  assert.deepEqual(result.jsonBody.orders.map((o) => o.name), ['Somebody', '', 'Al', '*********😀😁😂']);
+  assert.deepEqual(result.jsonBody.orders.map((o) => o.name), [
+    'Alex', '', '*', '**', 'S**', 'A\u{1F600}**', '**mie', '*********😀😁😂',
+  ]);
   await assert.rejects(listActiveOrders({ phone: request.phone }, {
     async listActive() { throw new Error('Database unavailable'); },
   }, allowAll), /Database unavailable/);
