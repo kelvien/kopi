@@ -25,11 +25,28 @@ export function getLocalRepositories(env) {
     throw new Error('KOPI_LOCAL_TEST_DATA is only available in local Functions development.');
   }
 
-  const menu = new Map(localMenuDocuments().map((document) => [document.id, document]));
+  let etag = 0;
+  const menu = new Map(localMenuDocuments().map((document) => [document.id, { ...document, _etag: String(++etag) }]));
   const orders = new Map();
 
   return {
-    COSMOS_MENU_CONTAINER: { read: async (id) => menu.get(id) },
+    COSMOS_MENU_CONTAINER: {
+      read: async (id) => menu.get(id),
+      listBeans: async () => [...menu.values()].filter((document) => document.type === beanType),
+      async create(document) {
+        if (menu.has(document.id)) throw Object.assign(new Error('Item already exists.'), { code: 409 });
+        menu.set(document.id, { ...document, _etag: String(++etag) });
+      },
+      async upsert(document) {
+        menu.set(document.id, { ...document, _etag: String(++etag) });
+      },
+      async replace(document, expectedEtag) {
+        if (menu.get(document.id)?._etag !== expectedEtag) {
+          throw Object.assign(new Error('Item changed.'), { code: 412 });
+        }
+        menu.set(document.id, { ...document, _etag: String(++etag) });
+      },
+    },
     COSMOS_CONTAINER: {
       async create(order) {
         if (orders.has(order.id)) {

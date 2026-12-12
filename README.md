@@ -61,8 +61,11 @@ rebuilding the site.
 
 ## Today's coffee beans
 
-Beans live in the Cosmos DB `menu` container. Add one item per bean, with
-`"type": "bean"` and an `id` of your choice:
+Beans live in the Cosmos DB `menu` container. The easiest way to manage them is
+the **Menu & customers** tab on the [admin page](#admin-page): add a bean, edit
+its name, link, and grind sizes, or click **Make current** to switch beans. The
+admin page creates each bean's `id` from its name. You can also add one item per
+bean in Data Explorer, with `"type": "bean"` and an `id` of your choice:
 
 ```json
 {
@@ -82,7 +85,7 @@ Then point the `current-beans` item at the bean you are using:
 { "id": "current-beans", "beanId": "peru-medium" }
 ```
 
-To switch beans, open the Cosmos DB account in the Azure portal, go to
+To switch beans without the admin page, open the Cosmos DB account in the Azure portal, go to
 **Data Explorer > kopi > menu > Items**, and change `beanId` in
 `current-beans`; keep old bean items so you can switch back. `url` is optional;
 only `https://` links are shown, and other values display the name without a
@@ -118,7 +121,9 @@ cancelled order can be reopened as `received`. A status filter shows only `recei
 default; add other statuses, or clear it to show every order. Every status change is recorded with
 its time in the order's `statusHistory`, and orders that are ready or picked up
 show how long they took from Preparing to Ready (using the latest Preparing
-before the latest Ready). It is not linked from the order page and asks
+before the latest Ready). The **Menu & customers** tab adds and edits coffee
+beans, switches the current bean, and adds or removes allowed phone numbers
+with their names. It is not linked from the order page and asks
 search engines not to index it.
 
 Admins sign in with a passcode. Each admin gets their own passcode of at least
@@ -139,7 +144,8 @@ is kept only for the current browser tab session.
 ## Allowed phone numbers
 
 Only phone numbers on an allow-list can enter the order page or place
-orders; others get "Your phone number is not part of the Kopi club yet." In
+orders; others get "Your phone number is not part of the Kopi club yet." Add
+or remove numbers and names on the admin page's **Menu & customers** tab, or in
 **Data Explorer > kopi > menu > Items**, create or edit the item with `id`
 `allowed-phones`:
 
@@ -278,7 +284,8 @@ use `next start` for this static export.
   container (30-day TTL) and a `menu` container (no expiry), both partitioned
   by `/id`.
 - A system-assigned Function identity with Cosmos data access scoped per
-  container: read/write on `orders`, read-only on `menu`.
+  container: read/write on `orders` and `menu` (the admin page edits beans and
+  allowed phones).
   Cosmos key authentication is disabled; no Cosmos key reaches the site.
 
 These are public-network services secured with TLS and Cosmos identity-based
@@ -437,6 +444,12 @@ nonempty. Invalid input returns 400 and an unapproved number returns 403.
 Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
+`GET /api/manage/menu` returns `{ beans, currentBeanId, phones }`;
+`POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
+its `name`, `url`, and grind sizes; `PUT /api/manage/current-bean` with
+`{ "beanId": "..." }` switches the current bean; `POST /api/manage/phones` with
+`{ "phone": "+12345678900", "name": "Alex" }` allows a number, and
+`DELETE /api/manage/phones/{digits}` (digits only, no `+`) removes it.
 (Azure Functions reserves routes beginning with `admin`.)
 
 `GET /api/orders` is not supported. There is deliberately no public queue or
@@ -444,8 +457,8 @@ public status-write endpoint.
 
 `GET /api/beans` returns `{ "bean": { "name": "...", "url": "https://..." } }`,
 with `url` set to `null` when absent or not `https://`, or `{ "bean": null }`
-when no valid bean is configured. Responses may be cached for 60 seconds. The
-API cannot change the bean; edit it in Data Explorer.
+when no valid bean is configured. Responses may be cached for 60 seconds. Admins
+change the bean through the admin endpoints above.
 
 **Before exposing this anonymous ordering API to untrusted traffic**, add
 server-verified bot protection and gateway rate limits (for example Azure API

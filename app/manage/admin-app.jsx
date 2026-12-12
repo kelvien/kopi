@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Card, Container, Group, MultiSelect, PasswordInput, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Card, Container, Group, MultiSelect, PasswordInput, Stack, Tabs, Text, Title } from '@mantine/core';
 import { apiConfigured, fetchAdminOrders, updateAdminOrderStatus } from '../api-client';
+import MenuManager from './menu-manager';
 
 const coffeeBrown = '#795332';
 const passcodeKey = 'kopi-admin-passcode';
@@ -57,6 +58,7 @@ export default function AdminApp() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState({});
+  const [tab, setTab] = useState('orders');
   // Show newly placed orders by default; an empty filter shows every status.
   const [statusFilter, setStatusFilter] = useState(['received']);
   const visibleOrders = orders && (statusFilter.length
@@ -124,17 +126,27 @@ export default function AdminApp() {
     <Container size="sm" py="xl">
       <Stack gap="lg">
         <Group justify="space-between">
-          <Title order={1}>Orders</Title>
+          <Title order={1}>Manage</Title>
           {passcode && (
             <Group gap="xs">
-              <Button variant="light" color={coffeeBrown} loading={loading} onClick={() => load(passcode)}>Refresh</Button>
+              {tab === 'orders' && (
+                <Button variant="light" color={coffeeBrown} loading={loading} onClick={() => load(passcode)}>Refresh</Button>
+              )}
               <Button variant="subtle" color="gray" onClick={() => signOut()}>Sign out</Button>
             </Group>
           )}
         </Group>
         {!apiConfigured && <Alert color="yellow">The API is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
         {error && <Alert color="red" role="alert">{error}</Alert>}
-        {!passcode ? (
+        {passcode && (
+          <Tabs value={tab} onChange={setTab} color={coffeeBrown}>
+            <Tabs.List>
+              <Tabs.Tab value="orders">Orders</Tabs.Tab>
+              <Tabs.Tab value="menu">Menu &amp; customers</Tabs.Tab>
+            </Tabs.List>
+          </Tabs>
+        )}
+        {passcode && tab === 'menu' ? <MenuManager passcode={passcode} onUnauthorized={signOut} /> : !passcode ? (
           <form onSubmit={signIn}>
             <Stack gap="sm">
               <PasswordInput
