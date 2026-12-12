@@ -90,8 +90,8 @@ jobs:
           app-name: ${{ steps.infra.outputs.function_app }}
           package: api
           respect-funcignore: true
-          scm-do-build-during-deployment: true
-          enable-oryx-build: true
+          # Flex Consumption always runs an Oryx remote build when this is enabled.
+          remote-build: true
 
       - name: Retrieve Static Web Apps deployment token
         id: swa

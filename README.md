@@ -206,7 +206,9 @@ use `next start` for this static export.
 `infra/main.bicep` creates:
 
 - Azure Static Web Apps (Free) for the Next.js static export.
-- A Linux Consumption Function App (Node.js 22) and its private host storage.
+- A Flex Consumption Function App (Node.js 22, 512 MB instances, up to 40
+  instances) and its private host storage, including a private blob container
+  for the deployed Functions package.
 - Serverless Cosmos DB for NoSQL with a `kopi` database containing an `orders`
   container (30-day TTL) and a `menu` container (no expiry), both partitioned
   by `/id`.
@@ -215,13 +217,14 @@ use `next start` for this static export.
   Cosmos key authentication is disabled; no Cosmos key reaches the site.
 
 These are public-network services secured with TLS and Cosmos identity-based
-authorization, not private-endpoint resources. Host storage uses an account key
-in Function App settings; deployment outputs contain no secrets.
+authorization, not private-endpoint resources. Host and deployment storage use
+an account key in Function App settings, so the Contributor deploy identity
+doesn't need to create role assignments; deployment outputs contain no secrets.
 Azure charges may apply, particularly for storage and Cosmos.
 
 The template provisions infrastructure, **not application code**. Use an Azure
 subscription and credentials authorized to create the resources and Cosmos SQL
-role assignments. Choose a region supporting Linux Consumption and serverless
+role assignments. Choose a region supporting Flex Consumption and serverless
 Cosmos. Static Web Apps has its own region parameter, defaulting to `eastus2`.
 Use only lowercase letters and digits for `namePrefix`.
 
