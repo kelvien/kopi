@@ -10,6 +10,9 @@ param location string = resourceGroup().location
 @description('Static Web Apps supports fewer regions than Functions and Cosmos DB.')
 param staticWebAppLocation string = 'eastus2'
 
+@description('Cosmos DB region. Use another region when the resource group region lacks Cosmos capacity.')
+param cosmosLocation string = location
+
 @description('Additional browser origins, for example https://coffee.example.com. No trailing slash.')
 param additionalAllowedOrigins array = []
 
@@ -66,7 +69,7 @@ resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/con
 
 resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
   name: '${namePrefix}-cosmos-${suffix}'
-  location: location
+  location: cosmosLocation
   kind: 'GlobalDocumentDB'
   properties: {
     databaseAccountOfferType: 'Standard'
@@ -75,7 +78,7 @@ resource cosmos 'Microsoft.DocumentDB/databaseAccounts@2024-05-15' = {
     ]
     locations: [
       {
-        locationName: location
+        locationName: cosmosLocation
         failoverPriority: 0
         isZoneRedundant: false
       }
