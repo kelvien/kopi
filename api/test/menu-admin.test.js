@@ -115,6 +115,33 @@ test('retains existing blank and short names until that customer is edited', asy
   assert.equal((await findCustomer('+12025550123', menu)).name, '');
 });
 
+test('half-caff blends require explicitly caffeinated and decaf beans', async (t) => {
+  for (const [caffeinatedType, decafType] of [
+    [undefined, 'decaf'],
+    [null, 'decaf'],
+    ['unknown', 'decaf'],
+    ['decaf', 'decaf'],
+    ['caffeinated', undefined],
+    ['caffeinated', 'caffeinated'],
+  ]) {
+    await t.test(`${caffeinatedType} + ${decafType} is rejected`, async () => {
+      const menu = menuRepository();
+      const caffeinated = await menu.read('local-test-bean');
+      const decaf = await menu.read('local-test-decaf');
+      await menu.upsert({ ...caffeinated, caffeine: caffeinatedType });
+      await menu.upsert({ ...decaf, caffeine: decafType });
+
+      const response = await setHalfCaffBlend({
+        caffeinatedBeanId: caffeinated.id, decafBeanId: decaf.id, grindSize: 13,
+      }, menu);
+
+      assert.equal(response.status, 400);
+      assert.equal(response.jsonBody.error, 'A blend needs one caffeinated and one decaf bean.');
+      assert.deepEqual(await menu.listBlends(), []);
+    });
+  }
+});
+
 test('half-caff blends set a grind size for each caffeinated and decaf pair', async () => {
   const menu = menuRepository();
   await createBean({ name: 'Swiss', caffeine: 'decaf' }, menu);

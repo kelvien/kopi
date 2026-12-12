@@ -127,18 +127,27 @@ function BlendRow({ caffeinated, decaf, grindSize, current, onSave }) {
 
 // Picks a caffeinated and a decaf bean that don't have a blend yet, plus the grind size for mixing them.
 function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
-  const [caffeinatedBeanId, setCaffeinatedBeanId] = useState(null);
-  const [decafBeanId, setDecafBeanId] = useState(null);
+  const [selectedCaffeinatedId, setSelectedCaffeinatedId] = useState(null);
+  const [selectedDecafId, setSelectedDecafId] = useState(null);
   const [grindSize, setGrindSize] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const selectedBeanId = (beans, id) => {
+    if (beans.length === 1) return beans[0].id;
+    return beans.find((bean) => bean.id === id)?.id ?? null;
+  };
+  const caffeinatedBeanId = selectedBeanId(caffeinatedBeans, selectedCaffeinatedId);
+  const decafBeanId = selectedBeanId(decafBeans, selectedDecafId);
   const exists = caffeinatedBeanId && decafBeanId && hasBlend(caffeinatedBeanId, decafBeanId);
+  const canSubmit = caffeinatedBeanId && decafBeanId && !exists;
 
   async function submit(event) {
     event.preventDefault();
+    if (!canSubmit || busy) return;
     setBusy(true);
     if (await onAdd(caffeinatedBeanId, decafBeanId, grindSize.trim())) {
-      setCaffeinatedBeanId(null);
-      setDecafBeanId(null);
+      setSelectedCaffeinatedId(null);
+      setSelectedDecafId(null);
       setGrindSize('');
     }
     setBusy(false);
@@ -153,7 +162,8 @@ function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
           placeholder="Choose a bean"
           data={options(caffeinatedBeans)}
           value={caffeinatedBeanId}
-          onChange={setCaffeinatedBeanId}
+          onChange={setSelectedCaffeinatedId}
+          readOnly={caffeinatedBeans.length === 1}
           allowDeselect={false}
         />
         <Select
@@ -161,7 +171,8 @@ function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
           placeholder="Choose a bean"
           data={options(decafBeans)}
           value={decafBeanId}
-          onChange={setDecafBeanId}
+          onChange={setSelectedDecafId}
+          readOnly={decafBeans.length === 1}
           allowDeselect={false}
         />
         <TextInput
@@ -177,7 +188,7 @@ function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
             size="xs"
             color={coffeeBrown}
             loading={busy}
-            disabled={!caffeinatedBeanId || !decafBeanId || exists}
+            disabled={!canSubmit}
           >
             Add blend
           </Button>
@@ -357,8 +368,8 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
             grind of the current pair; you can still change it on an order.
           </Text>
           {(() => {
-            const caffeinatedBeans = menu.beans.filter((bean) => typeOf(bean) === 'caffeinated');
-            const decafBeans = menu.beans.filter((bean) => typeOf(bean) === 'decaf');
+            const caffeinatedBeans = menu.beans.filter((bean) => bean.caffeine === 'caffeinated');
+            const decafBeans = menu.beans.filter((bean) => bean.caffeine === 'decaf');
             const beanOf = (id) => menu.beans.find((bean) => bean.id === id) ?? { id, name: id };
             const isCurrent = (blend) => menu.currentBeanIds.caffeinated === blend.caffeinatedBeanId
               && menu.currentBeanIds.decaf === blend.decafBeanId;
@@ -391,7 +402,7 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
                 <Card withBorder padding="md">
                   <Stack gap="xs">
                     <Text fw={600}>Add a blend</Text>
-                    {caffeinatedBeans.length && decafBeans.length ? (
+                    {caffeinatedBeans.length > 0 && decafBeans.length > 0 ? (
                       <AddBlendForm
                         caffeinatedBeans={caffeinatedBeans}
                         decafBeans={decafBeans}
@@ -399,7 +410,7 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
                         onAdd={saveBlend}
                       />
                     ) : (
-                      <Text c="dimmed" size="sm">Add at least one caffeinated and one decaf bean first.</Text>
+                      <Text c="dimmed" size="sm">Add at least one caffeinated and one decaf bean first. Beans marked &quot;Choose a type&quot; need a type assigned before blending.</Text>
                     )}
                   </Stack>
                 </Card>
