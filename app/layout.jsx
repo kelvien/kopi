@@ -5,7 +5,7 @@ import './globals.css';
 
 export const metadata = {
   title: 'Kopi | Order a coffee',
-  icons: { icon: { url: '/favicon.svg', type: 'image/svg+xml' } },
+  icons: { icon: { url: '/favicon.png', type: 'image/png', sizes: '64x64' } },
 };
 
 export default function RootLayout({ children }) {
