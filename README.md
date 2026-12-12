@@ -162,7 +162,8 @@ Microsoft); there is no per-message cost. The API only sends to those push
 services. Notifications contain the customer's name and coffee, never the
 phone number, and the payload is encrypted end to end.
 
-The button appears only when the API has VAPID keys. Generate a key pair once:
+The button appears only when the site is built with the public VAPID key.
+Generate a key pair once:
 
 ```sh
 npx --prefix api web-push generate-vapid-keys --json
@@ -170,12 +171,17 @@ npx --prefix api web-push generate-vapid-keys --json
 
 Save `publicKey` and `privateKey` as the `WEB_PUSH_PUBLIC_KEY` and
 `WEB_PUSH_PRIVATE_KEY` repository secrets, then run **Deploy Azure
-infrastructure**. Without them, notifications are turned off. Keep the same
-keys: changing them invalidates existing subscriptions until customers turn
-notifications on again. For local development, put the keys and a
-`WEB_PUSH_SUBJECT` (a `mailto:` or `https:` contact) in
-`api/local.settings.json`. Browsers allow service workers on
-`http://localhost`, so notifications work locally too.
+infrastructure** (which gives the API both keys) and **Deploy Azure
+application** (which builds the public key into the site as
+`NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`). Both workflows read the same secret, so the
+site and API always use the same key. Without the keys, notifications are
+turned off. Keep the same keys: changing them requires both deployments and
+invalidates existing subscriptions until customers turn notifications on again.
+For local development, put both keys and a `WEB_PUSH_SUBJECT` (a `mailto:` or
+`https:` contact) in `api/local.settings.json`, set
+`NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY` in `.env` to the same public key, and restart
+both. Browsers allow service workers on `http://localhost`, so notifications
+work locally too.
 
 ## Allowed phone numbers
 

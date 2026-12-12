@@ -41,11 +41,6 @@ export async function fetchCurrentBean(signal) {
   return bean;
 }
 
-export async function fetchPushKey() {
-  const { publicKey } = await request('/push-key');
-  return publicKey;
-}
-
 export async function savePushSubscription(orderId, subscription) {
   await request(`/orders/${encodeURIComponent(orderId)}/push-subscription`, {
     method: 'PUT',

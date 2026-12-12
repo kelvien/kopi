@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { apiConfigured, fetchCurrentBean, fetchPushKey, submitOrder } from './api-client';
+import { apiConfigured, fetchCurrentBean, submitOrder } from './api-client';
 import { enableReadyNotification, readyNotificationSupport } from './ready-notification';
 
 const coffeeBrown = '#795332';
@@ -89,7 +89,6 @@ export default function OrderApp({ phone, name }) {
   const [submittedOrder, setSubmittedOrder] = useState(null);
   const [notifyState, setNotifyState] = useState('unsupported');
   const [notifyError, setNotifyError] = useState('');
-  const pushKey = useRef(null);
   const pendingRequest = useRef(null);
   const submitting = useRef(false);
   const reduceMotion = useReducedMotion();
@@ -129,17 +128,7 @@ export default function OrderApp({ phone, name }) {
       const { order } = await submitOrder({ ...details, requestId: pendingRequest.current.requestId });
       setSubmittedOrder(order);
       setNotifyError('');
-      const support = readyNotificationSupport();
-      if (support === 'supported' && !pushKey.current) {
-        // Offer notifications only once the API confirms they are configured.
-        setNotifyState('unsupported');
-        fetchPushKey().then((key) => {
-          pushKey.current = key;
-          setNotifyState('supported');
-        }, () => {});
-      } else {
-        setNotifyState(support);
-      }
+      setNotifyState(readyNotificationSupport());
       setOrderStage('ordered');
       pendingRequest.current = null;
     } catch (error) {
@@ -156,7 +145,7 @@ export default function OrderApp({ phone, name }) {
     setNotifyState('enabling');
     setNotifyError('');
     try {
-      await enableReadyNotification(submittedOrder.id, pushKey.current);
+      await enableReadyNotification(submittedOrder.id);
       setNotifyState('enabled');
     } catch (error) {
       setNotifyState(error.code === 'denied' ? 'denied' : 'supported');

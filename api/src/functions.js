@@ -173,25 +173,6 @@ app.http('orderPushSubscription', {
   },
 });
 
-app.http('pushKey', {
-  route: 'push-key',
-  methods: ['GET'],
-  authLevel: 'anonymous',
-  handler: async () => {
-    if (!webPush) {
-      return {
-        status: 404,
-        headers: { ...securityHeaders, 'Cache-Control': 'no-store' },
-        jsonBody: { error: 'Notifications are not available.' },
-      };
-    }
-    return {
-      headers: { ...securityHeaders, 'Cache-Control': 'public, max-age=300' },
-      jsonBody: { publicKey: webPush.publicKey },
-    };
-  },
-});
-
 app.http('beans', {
   route: 'beans',
   methods: ['GET'],

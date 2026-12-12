@@ -81,6 +81,8 @@ jobs:
       - name: Build and verify static site
         env:
           NEXT_PUBLIC_API_BASE_URL: ${{ steps.infra.outputs.api_base_url }}
+          # The same secret configures the API, so the site and API always use one key.
+          NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY: ${{ secrets.WEB_PUSH_PUBLIC_KEY }}
         run: npm test
 
       - name: Deploy Functions API
