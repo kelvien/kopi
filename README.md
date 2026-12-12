@@ -121,8 +121,8 @@ least 32 characters; shorter passcodes are ignored. Generate one per admin:
 openssl rand -base64 33
 ```
 
-Save them, comma-separated, as the `ADMIN_PASSCODES` secret in the GitHub
-`production` environment, then run **Deploy Azure infrastructure** (the
+Save them, comma-separated, as the `ADMIN_PASSCODES` repository secret, then
+run **Deploy Azure infrastructure** (the
 infrastructure workflow fails if the secret is missing). To revoke an admin,
 remove their passcode from the secret and run the workflow again. The passcode
 is kept only for the current browser tab session.
@@ -244,24 +244,23 @@ One-time setup:
 1. Create the Azure resource group `kopi` in a region supporting the services
    above. The workflows do not create it. Both workflows hardcode this name in
    their `AZURE_RESOURCE_GROUP` environment value; edit both to use another.
-2. Create the GitHub environment **production**, restrict deployment branches to
-   `main`, and configure any required approvals.
-3. Configure an Entra app registration or user-assigned managed identity for
+2. Configure an Entra app registration or user-assigned managed identity for
    GitHub OIDC. Trust issuer `https://token.actions.githubusercontent.com`,
-   audience `api://AzureADTokenExchange`, and the repository's exact
-   **production environment** subject. The legacy subject is
-   `repo:kelvien/kopi:environment:production`; repositories using immutable
-   subjects include owner/repository IDs. Match GitHub's actual subject format.
-4. Grant the deployment identity Contributor on the resource group, or an
+   audience `api://AzureADTokenExchange`, and the repository's **`main`
+   branch** subject. This repository uses immutable subjects, so the subject
+   is `repo:kelvien@5264624/kopi@1486185626:ref:refs/heads/main` (the legacy
+   format is `repo:kelvien/kopi:ref:refs/heads/main`). Deploy jobs run only
+   on `main` and do not use a GitHub environment.
+3. Grant the deployment identity Contributor on the resource group, or an
    equivalent custom role allowing these resources, Cosmos SQL role assignments,
    Function code deployment, and retrieving the SWA deployment token.
-5. Add environment secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and
-   `AZURE_SUBSCRIPTION_ID` to **production**, plus `ADMIN_PASSCODES` (see
+4. Add repository secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
+   `AZURE_SUBSCRIPTION_ID`, and `ADMIN_PASSCODES` (see
    [Admin page](#admin-page)). No Azure client secret or Function publish
    profile is required.
-6. Edit `infra/main.bicepparam` for your resource prefix, SWA region, and any
+5. Edit `infra/main.bicepparam` for your resource prefix, SWA region, and any
    additional allowed browser origins.
-7. Run **Deploy Azure infrastructure** successfully first, then run
+6. Run **Deploy Azure infrastructure** successfully first, then run
    **Deploy Azure application**. On the first merge, both may trigger: if the
    app runs before infrastructure exists, it fails with a setup error; rerun it
    after infrastructure succeeds.

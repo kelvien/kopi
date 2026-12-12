@@ -23,7 +23,6 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: production
     permissions:
       contents: read
       id-token: write
@@ -47,7 +46,7 @@ jobs:
         run: |
           # Deploying without passcodes would remove admin access.
           if [ -z "$ADMIN_PASSCODES" ]; then
-            echo "::error::Set the ADMIN_PASSCODES secret in the production environment."
+            echo "::error::Set the ADMIN_PASSCODES repository secret."
             exit 1
           fi
           az deployment group create \
