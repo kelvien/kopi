@@ -95,8 +95,9 @@ admin page shows each order's bean and the grind size for its caffeine level
 
 Editing in Data Explorer requires a Cosmos DB **data-plane** role, because key
 authentication is disabled; Azure portal roles such as Owner don't grant data
-access. Add your Microsoft Entra object ID to `cosmosDataEditorPrincipalIds` in
-`infra/main.bicepparam` and deploy infrastructure. Each listed person gets
+access. Add your Microsoft Entra object ID to the
+`COSMOS_DATA_EDITOR_PRINCIPAL_IDS` repository secret (comma-separated for
+several people) and deploy infrastructure. Each listed person gets
 Cosmos DB Built-in Data Contributor on the whole account. If Data Explorer
 reports a missing `readMetadata` permission, the object ID in that message is
 the one to add. When Data Explorer asks how to authenticate, choose Microsoft
@@ -273,7 +274,8 @@ One-time setup:
    Function code deployment, and retrieving the SWA deployment token.
 4. Add repository secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID`, and `ADMIN_PASSCODES` (see
-   [Admin page](#admin-page)). No Azure client secret or Function publish
+   [Admin page](#admin-page)), plus optional
+   `COSMOS_DATA_EDITOR_PRINCIPAL_IDS` for Data Explorer editing. No Azure client secret or Function publish
    profile is required.
 5. Edit `infra/main.bicepparam` for your resource prefix, SWA region, and any
    additional allowed browser origins.
