@@ -129,10 +129,12 @@ never shown on the public page. Each bean has one `grindSize`: a caffeinated
 bean's is for 100% drinks and a decaf bean's for decaf drinks. A 50% drink mixes
 the caffeinated and decaf beans, so its grind depends on the pair rather than
 either bean. (Beans saved with grind sizes named by level, such as
-`fullCaffGrindSize`, still work; editing one renames it to `grindSize`.) Each pair is
-a **half-caff blend**: the Menu tab lists every caffeinated + decaf pair, current
-pair first, with **Set grind**/**Edit** for its grind size. Blends are saved in
-the menu container as:
+`fullCaffGrindSize`, still work; editing one renames it to `grindSize`.) A pair's
+grind is a **half-caff blend**. Blends aren't created automatically: use **Add a
+blend** on the Menu tab to choose a caffeinated bean, a decaf bean, and the grind
+size. Saved blends are listed with the current pair first and can be edited. If
+today's pair has no blend, the tab warns, and half-caff orders save a `null`
+grind size. Blends are saved in the menu container as:
 
 ```json
 {

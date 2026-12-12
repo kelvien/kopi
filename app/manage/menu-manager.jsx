@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Select, Stack, Text, TextInput, Title } from '@mantine/core';
 import {
   addAdminPhone,
   createAdminBean,
@@ -121,6 +121,68 @@ function BlendRow({ caffeinated, decaf, grindSize, current, onSave }) {
         )}
       </Group>
     </Card>
+  );
+}
+
+// Picks a caffeinated and a decaf bean that don't have a blend yet, plus the grind size for mixing them.
+function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
+  const [caffeinatedBeanId, setCaffeinatedBeanId] = useState(null);
+  const [decafBeanId, setDecafBeanId] = useState(null);
+  const [grindSize, setGrindSize] = useState('');
+  const [busy, setBusy] = useState(false);
+  const exists = caffeinatedBeanId && decafBeanId && hasBlend(caffeinatedBeanId, decafBeanId);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    if (await onAdd(caffeinatedBeanId, decafBeanId, grindSize.trim())) {
+      setCaffeinatedBeanId(null);
+      setDecafBeanId(null);
+      setGrindSize('');
+    }
+    setBusy(false);
+  }
+
+  const options = (beans) => beans.map((bean) => ({ value: bean.id, label: bean.name }));
+  return (
+    <form onSubmit={submit}>
+      <Stack gap="xs">
+        <Select
+          label="Caffeinated bean"
+          placeholder="Choose a bean"
+          data={options(caffeinatedBeans)}
+          value={caffeinatedBeanId}
+          onChange={setCaffeinatedBeanId}
+          allowDeselect={false}
+        />
+        <Select
+          label="Decaf bean"
+          placeholder="Choose a bean"
+          data={options(decafBeans)}
+          value={decafBeanId}
+          onChange={setDecafBeanId}
+          allowDeselect={false}
+        />
+        <TextInput
+          label="Half-caff grind"
+          maxLength={40}
+          value={grindSize}
+          onChange={(event) => setGrindSize(event.currentTarget.value)}
+        />
+        {exists && <Text size="xs" c="red">That pair already has a blend. Edit it above.</Text>}
+        <Group gap="xs">
+          <Button
+            type="submit"
+            size="xs"
+            color={coffeeBrown}
+            loading={busy}
+            disabled={!caffeinatedBeanId || !decafBeanId || exists}
+          >
+            Add blend
+          </Button>
+        </Group>
+      </Stack>
+    </form>
   );
 }
 
@@ -283,23 +345,52 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
           {(() => {
             const caffeinatedBeans = menu.beans.filter((bean) => typeOf(bean) === 'caffeinated');
             const decafBeans = menu.beans.filter((bean) => typeOf(bean) === 'decaf');
-            if (!caffeinatedBeans.length || !decafBeans.length) {
-              return <Text c="dimmed">Add at least one caffeinated and one decaf bean to set a half-caff grind.</Text>;
-            }
-            const isCurrent = (c, d) => menu.currentBeanIds.caffeinated === c.id && menu.currentBeanIds.decaf === d.id;
-            // The current pair comes first.
-            const pairs = caffeinatedBeans.flatMap((c) => decafBeans.map((d) => [c, d]))
-              .sort(([c1, d1], [c2, d2]) => Number(isCurrent(c2, d2)) - Number(isCurrent(c1, d1)));
-            return pairs.map(([c, d]) => (
-              <BlendRow
-                key={`${c.id}|${d.id}`}
-                caffeinated={c}
-                decaf={d}
-                current={isCurrent(c, d)}
-                grindSize={menu.blends.find((blend) => blend.caffeinatedBeanId === c.id && blend.decafBeanId === d.id)?.grindSize ?? null}
-                onSave={(grindSize) => saveBlend(c.id, d.id, grindSize)}
-              />
-            ));
+            const beanOf = (id) => menu.beans.find((bean) => bean.id === id) ?? { id, name: id };
+            const isCurrent = (blend) => menu.currentBeanIds.caffeinated === blend.caffeinatedBeanId
+              && menu.currentBeanIds.decaf === blend.decafBeanId;
+            const hasBlend = (c, d) => menu.blends.some((blend) => blend.caffeinatedBeanId === c && blend.decafBeanId === d);
+            // The current pair comes first, then by bean names.
+            const blends = [...menu.blends].sort((a, b) => Number(isCurrent(b)) - Number(isCurrent(a))
+              || beanOf(a.caffeinatedBeanId).name.localeCompare(beanOf(b.caffeinatedBeanId).name)
+              || beanOf(a.decafBeanId).name.localeCompare(beanOf(b.decafBeanId).name));
+            const currentMissing = menu.currentBeanIds.caffeinated && menu.currentBeanIds.decaf
+              && !hasBlend(menu.currentBeanIds.caffeinated, menu.currentBeanIds.decaf);
+            return (
+              <>
+                {blends.length === 0 && <Text c="dimmed">No blends yet. Add one below.</Text>}
+                {currentMissing && (
+                  <Alert color="yellow">
+                    Today&apos;s beans ({nameOf(menu.currentBeanIds.caffeinated)} + {nameOf(menu.currentBeanIds.decaf)}) have
+                    no blend, so half-caff orders won&apos;t get a grind size.
+                  </Alert>
+                )}
+                {blends.map((blend) => (
+                  <BlendRow
+                    key={blend.id}
+                    caffeinated={beanOf(blend.caffeinatedBeanId)}
+                    decaf={beanOf(blend.decafBeanId)}
+                    current={isCurrent(blend)}
+                    grindSize={blend.grindSize ?? null}
+                    onSave={(grindSize) => saveBlend(blend.caffeinatedBeanId, blend.decafBeanId, grindSize)}
+                  />
+                ))}
+                <Card withBorder padding="md">
+                  <Stack gap="xs">
+                    <Text fw={600}>Add a blend</Text>
+                    {caffeinatedBeans.length && decafBeans.length ? (
+                      <AddBlendForm
+                        caffeinatedBeans={caffeinatedBeans}
+                        decafBeans={decafBeans}
+                        hasBlend={hasBlend}
+                        onAdd={saveBlend}
+                      />
+                    ) : (
+                      <Text c="dimmed" size="sm">Add at least one caffeinated and one decaf bean first.</Text>
+                    )}
+                  </Stack>
+                </Card>
+              </>
+            );
           })()}
         </Stack>
 
