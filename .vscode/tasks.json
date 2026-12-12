@@ -27,7 +27,7 @@
     },
     {
       "label": "Kopi: setup",
-      "detail": "Runs npm run setup: local config, web push keys, admin passcode, and emulator seed data.",
+      "detail": "Fills in missing local config, then deletes and reseeds local Cosmos orders and menu data. Keeps Azurite photos.",
       "type": "shell",
       "command": "${workspaceFolder}/scripts/with-node.sh npm run setup",
       "problemMatcher": []

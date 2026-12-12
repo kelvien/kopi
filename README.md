@@ -191,12 +191,13 @@ search engines not to index it.
 
 ### Coffee photos
 
-Clicking **Ready →** on a preparing order opens **Snap the coffee**. **Take
-photo** opens the camera on a phone, or a file picker on a computer. Choose
+Choosing **Ready (optional photo)** on an order opens **Snap the coffee**
+before the status changes. **Add photo** opens the camera on a phone, or a
+file picker on a computer. Choose
 **Save photo & mark ready**, or **Mark ready without photo** to skip the photo.
 The browser converts photos (including iPhone HEIC) to JPEG at up to 1600 pixels.
-The order card shows the photo; select it to open the full size. **Retake photo**
-replaces the order's photo.
+On the order card, click **View photo** to open the full-size photo in a new tab.
+**Retake photo** replaces the order's photo.
 
 Photos are stored as `{photoId}.jpg` in the `coffee-photos` Blob container in
 the Functions storage account (Azurite locally). Unlike orders, they never
@@ -316,12 +317,15 @@ npm --prefix api ci
 ```
 
 Create the Cosmos emulator container below, then run `npm run setup` (or the
-VS Code task **Kopi: setup**). It is safe to re-run and only fills in what's
-missing: it creates `.env` and `api/local.settings.json` from the examples,
+VS Code task **Kopi: setup**). Setup preserves existing configuration: it
+creates `.env` and `api/local.settings.json` from the examples if missing,
 generates local web push keys and copies the public key into `.env`, sets the
 admin passcode to `12345678` if none is set, starts the emulator container,
-waits until it's ready, and seeds the sample menu and orders. The manual steps below do the
-same thing.
+waits until it's ready, and reseeds the sample menu and orders.
+
+**Every seed run deletes all existing orders and menu data (including beans,
+blends, and the customer allow-list) in the configured local Cosmos emulator
+containers.** Azurite photos and Azure production data are not touched.
 
 Start the Cosmos DB for NoSQL emulator. Keep its ports bound to loopback: the
 emulator doesn't enforce authentication.
@@ -336,19 +340,18 @@ docker run --detach --name kopi-cosmos-emulator \
   mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
 ```
 
-Once `curl --fail http://127.0.0.1:8080/ready` succeeds, create the database,
-containers, and a sample menu from the repository root:
+Once `curl --fail http://127.0.0.1:8080/ready` succeeds and
+`api/local.settings.json` is configured, you can rerun just the seed from the
+repository root:
 
 ```sh
 node api/scripts/seed-cosmos-emulator.js
 ```
 
-The seed script keeps existing items. The sample menu allows `+12345678901` (named Dev)
-and sets a sample caffeinated bean and a sample decaf bean as current. It also adds
-five sample orders from Dev, one in each status (received, preparing, ready,
-picked up, cancelled), placed in the hour before seeding. Re-running the seed
-resets those five orders (status, times, and saved beans) without touching other
-orders or the menu.
+The sample menu allows `+12345678901` (named Dev) and sets a sample caffeinated
+bean and a sample decaf bean as current. It also adds five sample orders from
+Dev, one in each status (received, preparing, ready, picked up, cancelled),
+placed in the hour before seeding.
 
 `npm run dev:all` in any terminal, or **Terminal > Run Task > Kopi: dev** (or
 Shift+Cmd+B) in VS Code, starts the Cosmos emulator container, Azurite (data in

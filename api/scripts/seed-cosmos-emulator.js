@@ -6,7 +6,6 @@ import {
   beanType, blendId, blendType, currentBeanId, orderBeans, orderHalfCaffBlend,
 } from '../src/beans.js';
 
-// Sample menu for a fresh emulator; existing items are left unchanged.
 const sampleBean = {
   id: 'local-test-bean',
   type: beanType,
@@ -36,8 +35,7 @@ const sampleMenu = [
   sampleBlend,
 ];
 
-// Sample orders in each status, placed minutes before the seed runs. Fixed IDs keep re-runs from adding more;
-// each run resets them to this sample data.
+// Sample orders in each status, placed minutes before the seed runs.
 const devCustomer = { phone: '+12345678901', name: 'Dev' };
 const sampleOrders = [
   { n: 1, coffee: 'latte', caffeine: 2, creamer: null, history: [['received', 50], ['preparing', 45], ['ready', 41], ['picked-up', 38]] },
@@ -78,12 +76,13 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note }, now) {
   };
 }
 
-async function createMissing(container, documents) {
-  for (const document of documents) {
+async function clearContainer(container) {
+  const { resources: ids } = await container.items.query('SELECT VALUE c.id FROM c').fetchAll();
+  for (const id of ids) {
     try {
-      await container.items.create(document);
+      await container.item(id, id).delete();
     } catch (error) {
-      if (error.code !== 409) throw error;
+      if (error.code !== 404) throw error;
     }
   }
 }
@@ -96,6 +95,9 @@ const options = getEmulatorOptions({
   WEBSITE_INSTANCE_ID: process.env.WEBSITE_INSTANCE_ID,
 });
 if (!options) throw new Error('Set KOPI_COSMOS_EMULATOR to true in api/local.settings.json.');
+if (config.COSMOS_CONTAINER === config.COSMOS_MENU_CONTAINER) {
+  throw new Error('Set distinct containers for orders and menu in api/local.settings.json.');
+}
 
 const client = new CosmosClient(options);
 const { database } = await client.databases.createIfNotExists({ id: config.COSMOS_DATABASE });
@@ -106,7 +108,10 @@ const { container: orders } = await database.containers.createIfNotExists({
 const { container: menu } = await database.containers.createIfNotExists({
   id: config.COSMOS_MENU_CONTAINER, partitionKey,
 });
-await createMissing(menu, sampleMenu);
+console.log(`Clearing "${orders.id}" and "${menu.id}" in local Cosmos emulator database "${database.id}".`);
+await clearContainer(orders);
+await clearContainer(menu);
+for (const document of sampleMenu) await menu.items.create(document);
 const now = Date.now();
-for (const order of sampleOrders) await orders.items.upsert(sampleOrder(order, now));
+for (const order of sampleOrders) await orders.items.create(sampleOrder(order, now));
 console.log(`Seeded Cosmos emulator database "${database.id}" at ${options.endpoint}.`);

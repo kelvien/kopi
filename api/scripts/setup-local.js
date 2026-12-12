@@ -1,6 +1,5 @@
-// One-time local setup, safe to re-run: creates local config files, generates web push
-// (VAPID) keys, sets the dev admin passcode, and seeds the Cosmos emulator.
-// Existing values are kept; only missing ones are filled in.
+// Local setup fills in missing config, web push (VAPID) keys, and the dev admin
+// passcode, then replaces local Cosmos orders and menu items with sample data.
 import { execFileSync } from 'node:child_process';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
