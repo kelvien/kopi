@@ -69,11 +69,13 @@ test('notifies preparing and ready orders with a subscription', async () => {
     assert.equal(await notifyOrderStatus({ ...ready, status }, repository, send), 'skipped');
   }
   assert.equal(await notifyOrderStatus({ ...ready, pushSubscription: null }, repository, send), 'skipped');
-  assert.equal(await notifyOrderStatus({ ...ready, status: 'preparing' }, repository, send), 'sent');
-  assert.equal(await notifyOrderStatus(ready, repository, send), 'sent');
-  assert.deepEqual(sent.map(({ payload }) => payload.body), [
-    'Alex, your latte is being prepared.',
-    'Alex, your latte is ready for pickup.',
+  assert.equal(await notifyOrderStatus({ ...ready, status: 'preparing', caffeine: 0 }, repository, send), 'sent');
+  assert.equal(await notifyOrderStatus({ ...ready, caffeine: 1 }, repository, send), 'sent');
+  assert.equal(await notifyOrderStatus({ ...ready, caffeine: 2, coffee: 'cortado' }, repository, send), 'sent');
+  assert.deepEqual(sent.map(({ payload }) => [payload.title, payload.body]), [
+    ['Preparing your Kopi', 'Alex, your decaf latte is being prepared.'],
+    ['Kopi is ready!', 'Alex, your half-caff latte is ready for pickup.'],
+    ['Kopi is ready!', 'Alex, your cortado is ready for pickup.'],
   ]);
   assert.equal(sent[0].target, subscription);
   // Both share a tag so the ready notification replaces the preparing one.

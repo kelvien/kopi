@@ -10,6 +10,7 @@ const pushServiceHosts = [
   'notify.windows.com',
 ];
 const coffees = new Set(['latte', 'cortado']);
+const caffeineLabels = { 0: 'decaf', 1: 'half-caff' };
 
 function isPushServiceHost(hostname) {
   return pushServiceHosts.some((host) => hostname === host || hostname.endsWith(`.${host}`));
@@ -51,11 +52,11 @@ export async function saveOrderSubscription(id, body, repository) {
 // Customers are notified when their order starts being prepared and when it's ready.
 const statusMessages = {
   preparing: {
-    title: 'Your coffee is being prepared ☕',
+    title: 'Preparing your Kopi',
     body: (name, coffee) => (name ? `${name}, your ${coffee} is being prepared.` : `Your ${coffee} is being prepared.`),
   },
   ready: {
-    title: 'Your coffee is ready ☕',
+    title: 'Kopi is ready!',
     body: (name, coffee) => (name ? `${name}, your ${coffee} is ready for pickup.` : `Your ${coffee} is ready for pickup.`),
   },
 };
@@ -64,7 +65,9 @@ const statusMessages = {
 export function statusNotification(order) {
   const message = statusMessages[order?.status];
   if (!message) return null;
-  const coffee = coffees.has(order.coffee) ? order.coffee : 'coffee';
+  const coffee = [caffeineLabels[order.caffeine], coffees.has(order.coffee) ? order.coffee : 'coffee']
+    .filter(Boolean)
+    .join(' ');
   return {
     title: message.title,
     body: message.body(order.customer?.name, coffee),
