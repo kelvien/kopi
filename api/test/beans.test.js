@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentBeanId, getCurrentBean } from '../src/beans.js';
+import { currentBeanId, getCurrentBean, loadOrderBean } from '../src/beans.js';
 
 function repositoryWith(document) {
   return { async read(id) { return id === currentBeanId ? document : undefined; } };
@@ -42,4 +42,16 @@ test('database failures propagate instead of hiding an outage', async () => {
   await assert.rejects(getCurrentBean({
     async read() { throw new Error('Database unavailable'); },
   }), /Database unavailable/);
+});
+
+test('order snapshot keeps grind sizes, which the public endpoint hides', async () => {
+  const document = {
+    id: currentBeanId, name: 'Peru', url: null,
+    fullCaffGrindSize: 12, halfCaffGrindSize: ' 14 ', decafGrindSize: { bad: true },
+  };
+  assert.deepEqual(await loadOrderBean(repositoryWith(document)), {
+    name: 'Peru', url: null, fullCaffGrindSize: 12, halfCaffGrindSize: '14', decafGrindSize: null,
+  });
+  assert.deepEqual((await getCurrentBean(repositoryWith(document))).jsonBody.bean, { name: 'Peru', url: null });
+  assert.equal(await loadOrderBean(repositoryWith(undefined)), null);
 });

@@ -85,3 +85,11 @@ test('rejects phone numbers outside the allow-list without writing', async () =>
   assert.equal(result.status, 403);
   assert.equal(repository.documents.size, 0);
 });
+
+test('saves the current bean on new orders without returning it', async () => {
+  const repository = memoryRepository();
+  const bean = { name: 'Peru', url: null, fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
+  const result = await createOrder(request, repository, allowAll, async () => bean);
+  assert.deepEqual(repository.documents.get(request.requestId).bean, bean);
+  assert.equal(result.jsonBody.order.bean, undefined);
+});

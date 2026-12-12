@@ -158,6 +158,12 @@ export default function AdminApp() {
                             <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
                           </Group>
                           <Text size="sm">{describe(order)}</Text>
+                          {order.bean && (
+                            <Text size="sm">
+                              {order.bean.name}
+                              {order.bean.grindSize != null && <> · Grind <b>{order.bean.grindSize}</b></>}
+                            </Text>
+                          )}
                           {order.prepMs != null && (
                             <Text size="sm" c="dimmed">Prepared in {formatDuration(order.prepMs)}</Text>
                           )}

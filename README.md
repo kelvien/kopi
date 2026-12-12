@@ -55,7 +55,10 @@ The bean line is a single document in the Cosmos DB `menu` container:
 {
   "id": "current-beans",
   "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
-  "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb"
+  "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
+  "fullCaffGrindSize": 12,
+  "halfCaffGrindSize": 14,
+  "decafGrindSize": 16
 }
 ```
 
@@ -66,6 +69,13 @@ other values display the name without a link. Names are limited to 120
 characters. Visitors see the change within about a minute; no deployment is
 needed. If the document is missing or invalid, or the API is unavailable, the
 bean line is hidden.
+
+The three grind sizes are optional numbers or short text (up to 40 characters).
+They are never shown on the public page. Each new order saves a copy of the
+current bean, including grind sizes, in its `bean` field, so changing beans
+later doesn't change past orders. The admin page shows each order's bean and
+the grind size for its caffeine level (100% → `fullCaffGrindSize`, 50% →
+`halfCaffGrindSize`, decaf → `decafGrindSize`).
 
 Editing in Data Explorer requires a Cosmos DB **data-plane** role, because key
 authentication is disabled. Grant your own account Data Contributor on the

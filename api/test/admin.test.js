@@ -91,3 +91,15 @@ test('lists orders first in, first out', async () => {
   const result = await listOrders({ listRecent: async () => [newer, order] });
   assert.deepEqual(result.jsonBody.orders.map((entry) => entry.id), [order.id, newer.id]);
 });
+
+test('shows the grind size that matches the order caffeine level', async () => {
+  const bean = { name: 'Peru', fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
+  const result = await listOrders({ listRecent: async () => [
+    { ...order, caffeine: 1, bean },
+    { ...order, id: '11111111-1111-4111-8111-111111111111', caffeine: 0, bean: { name: 'Peru' } },
+  ] });
+  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.bean), [
+    { name: 'Peru', grindSize: 14 }, { name: 'Peru', grindSize: null },
+  ]);
+  assert.equal((await listOrders({ listRecent: async () => [order] })).jsonBody.orders[0].bean, null);
+});

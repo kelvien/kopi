@@ -3,7 +3,7 @@ import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from './admin.js';
 import { isAllowedPhone } from './allowed-phones.js';
-import { getCurrentBean } from './beans.js';
+import { getCurrentBean, loadOrderBean } from './beans.js';
 import { createOrder } from './orders.js';
 
 let database;
@@ -82,6 +82,7 @@ app.http('orders', {
         body,
         repository('COSMOS_CONTAINER'),
         (phone) => isAllowedPhone(phone, menu),
+        () => loadOrderBean(menu),
       );
       return { ...response, headers };
     } catch (error) {

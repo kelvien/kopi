@@ -63,7 +63,7 @@ function sameRequest(existing, incoming) {
     && existing.customer.phone === incoming.customer.phone;
 }
 
-export async function createOrder(body, repository, isAllowedPhone) {
+export async function createOrder(body, repository, isAllowedPhone, loadBean = async () => null) {
   const { value, error } = validateOrder(body);
   if (error) return { status: 400, jsonBody: { error } };
   if (!(await isAllowedPhone(value.customer.phone))) {
@@ -73,6 +73,7 @@ export async function createOrder(body, repository, isAllowedPhone) {
   const createdAt = new Date().toISOString();
   const order = {
     ...value,
+    bean: await loadBean(),
     status: 'received',
     createdAt,
     statusHistory: [{ status: 'received', at: createdAt }],

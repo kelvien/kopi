@@ -36,6 +36,8 @@ export function prepDurationMs(order) {
   return null;
 }
 
+const grindKeys = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
+
 export function adminOrder(order) {
   return {
     id: order.id,
@@ -51,6 +53,10 @@ export function adminOrder(order) {
     createdAt: order.createdAt,
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
+    bean: order.bean ? {
+      name: order.bean.name,
+      grindSize: order.bean[grindKeys[order.caffeine]] ?? null,
+    } : null,
   };
 }
 
