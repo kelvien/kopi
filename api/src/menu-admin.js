@@ -1,11 +1,9 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
 import {
-  beanCaffeine, beanCaffeineTypes, beanType, blendId, blendType, currentBeanId, currentBeanIds, grindKeysByType,
+  beanCaffeine, beanCaffeineTypes, beanGrindSize, beanType, blendId, blendType, currentBeanId, currentBeanIds, legacyGrindKeys,
 } from './beans.js';
 
-const grindKeys = ['fullCaffGrindSize', 'decafGrindSize'];
-// Beans no longer keep a half-caff grind (it's entered per order); editing a bean removes an older one.
-const retiredGrindKeys = ['halfCaffGrindSize'];
+
 const reservedIds = new Set([currentBeanId, allowedPhonesId]);
 const conflict = { status: 409, jsonBody: { error: 'The menu changed while saving. Refresh and try again.' } };
 
@@ -16,7 +14,7 @@ function adminBean(document) {
     url: document.url ?? null,
     // null until an admin chooses the type; until then the bean counts as caffeinated.
     caffeine: beanCaffeineTypes.includes(document.caffeine) ? document.caffeine : null,
-    ...Object.fromEntries(grindKeys.map((key) => [key, document[key] ?? null])),
+    grindSize: beanGrindSize(document),
   };
 }
 
@@ -48,13 +46,9 @@ export function validateBean(body) {
     }
   }
   if (!beanCaffeineTypes.includes(body.caffeine)) return { error: 'Choose whether the bean is caffeinated or decaf.' };
-  const bean = { name, url, caffeine: body.caffeine };
-  for (const key of grindKeysByType[body.caffeine]) {
-    const { value, error } = parseGrindSize(body[key]);
-    if (error) return { error };
-    bean[key] = value;
-  }
-  return { bean };
+  const { value: grindSize, error } = parseGrindSize(body.grindSize);
+  if (error) return { error };
+  return { bean: { name, url, caffeine: body.caffeine, grindSize } };
 }
 
 // Grind sizes are optional numbers or short text; numeric text is saved as a number.
@@ -140,9 +134,9 @@ export async function updateBean(id, body, repository) {
       return { status: 409, jsonBody: { error: 'Take this bean off the current menu before changing its type.' } };
     }
   }
-  // Drop the retired half-caff decaf link and grind sizes the new type doesn't use.
+  // Drop the retired half-caff decaf link and grind sizes named by level.
   const { _rid, _self, _etag, _attachments, _ts, decafBeanTypeId, ...rest } = existing;
-  for (const key of [...grindKeys, ...retiredGrindKeys]) delete rest[key];
+  for (const key of legacyGrindKeys) delete rest[key];
   const updated = { ...rest, ...bean };
   await repository.upsert(updated);
   return { status: 200, jsonBody: { bean: adminBean(updated) } };

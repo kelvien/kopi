@@ -6,14 +6,14 @@ export const sampleBean = {
   type: beanType,
   name: 'Local Test Roast',
   caffeine: 'caffeinated',
-  fullCaffGrindSize: 12,
+  grindSize: 12,
 };
 export const sampleDecafBean = {
   id: 'local-test-decaf',
   type: beanType,
   name: 'Local Test Decaf',
   caffeine: 'decaf',
-  decafGrindSize: 16,
+  grindSize: 16,
 };
 export const samplePhone = '+12025550123';
 

@@ -13,16 +13,12 @@ import {
 } from '../api-client';
 
 const coffeeBrown = '#795332';
-const emptyBean = { name: '', url: '', caffeine: '', fullCaffGrindSize: '', decafGrindSize: '' };
+const emptyBean = { name: '', url: '', caffeine: '', grindSize: '' };
 const caffeineTypes = [
   { value: 'caffeinated', label: 'Caffeinated' },
   { value: 'decaf', label: 'Decaf' },
 ];
-// Each bean type keeps the grind size for its own drinks; half-caff grind sizes belong to a blend of two beans.
-const grindFields = {
-  caffeinated: [['fullCaffGrindSize', '100% grind']],
-  decaf: [['decafGrindSize', 'Decaf grind']],
-};
+// Each bean has one grind size for its own drinks; half-caff grind sizes belong to a blend of two beans.
 // Beans saved before types existed count as caffeinated until an admin picks a type.
 const typeOf = (bean) => bean.caffeine ?? 'caffeinated';
 
@@ -64,11 +60,7 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
           />
           {!draft.caffeine && <Text size="xs" c="dimmed">Choose caffeinated or decaf.</Text>}
         </Stack>
-        {draft.caffeine && (
-          <Group grow gap="xs">
-            {grindFields[draft.caffeine].map(([key, label]) => <TextInput key={key} label={label} maxLength={40} {...field(key)} />)}
-          </Group>
-        )}
+        <TextInput label="Grind size" maxLength={40} {...field('grindSize')} />
         <Group gap="xs">
           <Button type="submit" size="xs" color={coffeeBrown} loading={busy} disabled={!draft.caffeine}>{submitLabel}</Button>
           {onCancel && <Button size="xs" variant="subtle" color="gray" onClick={onCancel}>Cancel</Button>}
@@ -255,7 +247,7 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
                         {current && <Badge color="green" variant="light">Current</Badge>}
                       </Group>
                       <Text size="sm" c="dimmed">
-                        {grindFields[type].map(([key, label]) => `${label} ${bean[key] ?? '—'}`).join(' · ')}
+                        Grind {bean.grindSize ?? '—'}
                       </Text>
                     </Stack>
                     <Group gap="xs" wrap="nowrap">

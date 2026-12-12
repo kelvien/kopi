@@ -87,7 +87,7 @@ choice:
   "caffeine": "caffeinated",
   "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
   "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
-  "fullCaffGrindSize": 12
+  "grindSize": 12
 }
 ```
 
@@ -97,7 +97,7 @@ choice:
   "type": "bean",
   "caffeine": "decaf",
   "name": "Swiss Water Decaf",
-  "decafGrindSize": 16
+  "grindSize": 16
 }
 ```
 
@@ -124,11 +124,12 @@ link. An older `current-beans` item with only `beanId` counts as the current
 caffeinated bean. A bean that is on the menu can't change type; take it off the
 menu first.
 
-Grind sizes are optional numbers or short text (up to 40 characters).
-Caffeinated beans have `fullCaffGrindSize` (100%) and decaf beans have
-`decafGrindSize`; they are never shown on the public page. A 50% drink mixes the
-caffeinated and decaf beans, so its grind depends on the pair rather than either
-bean (editing a bean removes an older per-bean `halfCaffGrindSize`). Each pair is
+Grind sizes are optional numbers or short text (up to 40 characters) and are
+never shown on the public page. Each bean has one `grindSize`: a caffeinated
+bean's is for 100% drinks and a decaf bean's for decaf drinks. A 50% drink mixes
+the caffeinated and decaf beans, so its grind depends on the pair rather than
+either bean. (Beans saved with grind sizes named by level, such as
+`fullCaffGrindSize`, still work; editing one renames it to `grindSize`.) Each pair is
 a **half-caff blend**: the Menu tab lists every caffeinated + decaf pair, current
 pair first, with **Set grind**/**Edit** for its grind size. Blends are saved in
 the menu container as:
@@ -144,8 +145,8 @@ the menu container as:
 ```
 
 Each new order saves the beans its caffeine level uses in its `beans` field:
-100% saves the current caffeinated bean with its `fullCaffGrindSize`, decaf the
-current decaf bean with its `decafGrindSize`, and 50% both beans (each with its
+100% saves the current caffeinated bean with its `grindSize`, decaf the current
+decaf bean with its `grindSize`, and 50% both beans (each with its
 `id`, name, and link) plus one `halfCaffGrindSize` for the mix, copied from the
 current pair's blend (`null` if that blend has no grind size yet):
 
@@ -158,8 +159,8 @@ current pair's blend (`null` if that blend has no grind size yet):
 ```
 
 Later bean edits don't change past orders, and you can still group orders by
-bean. The admin page lists each order's beans with their grind sizes ("Full-caff
-grind 12", "Decaf grind 16"), and half-caff orders show **Half-caff grind** with
+bean. The admin page lists each order's beans with their grind sizes ("Grind
+12"), and half-caff orders show **Half-caff grind** with
 **Set**/**Edit** to change it for that order only.
 
 ## Admin page
@@ -588,8 +589,8 @@ return 400).
 `GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones }`, where
 `currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
-its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and grind
-sizes; `PUT /api/manage/current-bean` with
+its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
+`grindSize`; `PUT /api/manage/current-bean` with
 `{ "caffeine": "decaf", "beanId": "..." }` sets the current bean of that type,
 or takes it off the menu when `beanId` is `null`; `POST /api/manage/phones` with
 `{ "phone": "+12345678900", "name": "Alex" }` allows a number, and

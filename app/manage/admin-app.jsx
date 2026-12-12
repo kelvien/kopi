@@ -20,8 +20,6 @@ const statuses = [
 ];
 const flow = ['received', 'preparing', 'ready', 'picked-up'];
 const maxNoteLength = 500;
-// Indexed by caffeine level: the grind size each order saved is for its level.
-const grindLabels = ['Decaf grind', null, 'Full-caff grind'];
 const orderTabs = {
   current: { label: 'Current order', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
   past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders in the last 30 days.', newestFirst: true },
@@ -301,7 +299,7 @@ export default function AdminApp() {
                             {order.beans.map((bean) => (
                               <Text key={bean.type} size="sm">
                                 {bean.name}{bean.type === 'decaf' && ' (decaf)'}
-                                {bean.grindSize != null && <> · {grindLabels[order.caffeine] ?? 'Grind'} <b>{bean.grindSize}</b></>}
+                                {bean.grindSize != null && <> · Grind <b>{bean.grindSize}</b></>}
                               </Text>
                             ))}
                             {order.prepMs != null && (

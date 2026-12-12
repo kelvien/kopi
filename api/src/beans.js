@@ -8,16 +8,15 @@ export const beanCaffeineTypes = ['caffeinated', 'decaf'];
 // Beans saved before caffeine types existed count as caffeinated.
 export const beanCaffeine = (document) => (document?.caffeine === 'decaf' ? 'decaf' : 'caffeinated');
 
-// Grind sizes each bean type keeps. The half-caff grind depends on which caffeinated and decaf beans are mixed,
-// so it lives on a half-caff blend for that pair instead.
-export const grindKeysByType = {
-  caffeinated: ['fullCaffGrindSize'],
-  decaf: ['decafGrindSize'],
-};
+// Each bean has one grindSize: caffeinated beans for 100% drinks, decaf beans for decaf drinks. The half-caff grind
+// depends on which caffeinated and decaf beans are mixed, so it lives on a half-caff blend for that pair instead.
+// Beans saved earlier named it by level; editing a bean renames it.
+export const legacyGrindKeys = ['fullCaffGrindSize', 'decafGrindSize', 'halfCaffGrindSize'];
+const legacyGrindKeyByType = { caffeinated: 'fullCaffGrindSize', decaf: 'decafGrindSize' };
+export const beanGrindSize = (document) => document?.grindSize ?? document?.[legacyGrindKeyByType[beanCaffeine(document)]] ?? null;
 
 // Indexed by order caffeine level: 0 decaf, 1 half caff, 2 full caff.
 const beanTypesForLevel = [['decaf'], ['caffeinated', 'decaf'], ['caffeinated']];
-export const grindKeyForLevel = ['decafGrindSize', null, 'fullCaffGrindSize'];
 
 // "current-beans" points at up to one bean of each type:
 // { "id": "current-beans", "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-decaf" }.
@@ -73,15 +72,14 @@ export function isLevelAvailable(current, caffeine) {
   return set.length === 0 || beanTypesForLevel[caffeine].every((type) => set.includes(type));
 }
 
-// Snapshot of the beans an order uses. 100% and decaf orders save the bean's grind size under that level's name;
-// half-caff orders save both beans and the grind size of their blend (admins can still change it on the order).
+// Snapshot of the beans an order uses. 100% and decaf orders save the bean's grindSize; half-caff orders save both
+// beans and the grind size of their blend (admins can still change it on the order).
 export function orderBeans(current, caffeine, halfCaffGrindSize = null) {
   const beans = {};
   for (const type of beanTypesForLevel[caffeine]) {
     const bean = publicBean(current[type]);
     if (!bean) continue;
-    const key = grindKeyForLevel[caffeine];
-    beans[type] = { id: current[type].id, ...bean, ...(key && { [key]: grindSize(current[type][key]) }) };
+    beans[type] = { id: current[type].id, ...bean, ...(caffeine !== 1 && { grindSize: grindSize(beanGrindSize(current[type])) }) };
   }
   if (caffeine === 1) beans.halfCaffGrindSize = grindSize(halfCaffGrindSize);
   return beans;

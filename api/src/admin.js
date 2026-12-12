@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { grindKeyForLevel, grindSize } from './beans.js';
+import { grindSize } from './beans.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
 export const minPasscodeLength = 8;
@@ -45,14 +45,17 @@ const legacyGrindKeys = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSi
 // Orders store { caffeinated, decaf } beans; orders placed before bean types stored one "bean".
 function adminBeans(order) {
   if (order.beans && typeof order.beans === 'object') {
-    const key = grindKeyForLevel[order.caffeine];
-    return ['caffeinated', 'decaf'].filter((type) => order.beans[type]).map((type) => ({
-      type,
-      id: order.beans[type].id ?? null,
-      name: order.beans[type].name,
-      // Half-caff orders have one grind size for the mix (halfCaffGrindSize) instead of one per bean.
-      grindSize: key ? order.beans[type][key] ?? order.beans[type].grindSize ?? null : null,
-    }));
+    return ['caffeinated', 'decaf'].filter((type) => order.beans[type]).map((type) => {
+      const bean = order.beans[type];
+      return {
+        type,
+        id: bean.id ?? null,
+        name: bean.name,
+        // Half-caff orders have one grind size for the mix (halfCaffGrindSize) instead of one per bean.
+        // Some earlier orders named the bean's grind by level.
+        grindSize: order.caffeine === 1 ? null : bean.grindSize ?? bean.fullCaffGrindSize ?? bean.decafGrindSize ?? null,
+      };
+    });
   }
   if (!order.bean) return [];
   const beans = [{
