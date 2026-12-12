@@ -19,7 +19,7 @@ const statuses = [
 const flow = ['received', 'preparing', 'ready', 'picked-up'];
 const maxNoteLength = 500;
 const orderTabs = {
-  current: { label: 'Current orders', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
+  current: { label: 'Current order', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
   past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders in the last 30 days.', newestFirst: true },
 };
 const labelOf = (value) => statuses.find((option) => option.value === value)?.label ?? value;

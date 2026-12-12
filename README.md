@@ -140,7 +140,7 @@ page lists each order's beans with their grind sizes.
 
 `/manage/` shows the 200 most recent orders, with customer name and phone
 number, and moves each order through `received` → `preparing` → `ready` → `picked-up`.
-The **Current orders** tab lists received, preparing, and ready orders oldest
+The **Current order** tab lists received, preparing, and ready orders oldest
 first (first in, first out); the **Past orders** tab lists picked-up and
 cancelled orders, most recent first. Each tab shows its order count. Each order
 shows buttons for the next and previous step, plus Cancel; a cancelled order can
