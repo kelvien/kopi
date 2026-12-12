@@ -21,7 +21,7 @@ export default function OrderConfirmation({ phone, refresh }) {
     if (!order) return undefined;
     let active = true;
     setNotifyState(orderNotificationSupport());
-    resubscribeOrder(order.id).then((enabled) => {
+    resubscribeOrder(order.id, order.phone).then((enabled) => {
       if (active && enabled) setNotifyState('enabled');
     }, (error) => {
       if (active) setNotifyError(error.message || 'Could not turn on notifications. Please try again.');
@@ -33,7 +33,7 @@ export default function OrderConfirmation({ phone, refresh }) {
     setNotifyState('enabling');
     setNotifyError('');
     try {
-      await enableOrderNotifications(order.id);
+      await enableOrderNotifications(order.id, order.phone);
       setNotifyState('enabled');
     } catch (error) {
       setNotifyState(error.code === 'denied' ? 'denied' : 'supported');

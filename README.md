@@ -276,10 +276,14 @@ a **Notify me on order updates** button, and a right-aligned **Refresh order que
 reads **Turning on notifications…**, then **We'll notify you when your coffee is being prepared and when it's
 ready.** (or
 **Notifications blocked** if permission is denied). The browser
-asks for permission, and the order saves a web push subscription. Later orders
-from the same browser reuse that subscription automatically, so the customer
-only taps the button once (again only if they block notifications or the
-browser drops the subscription). When an admin
+asks for permission, and the order saves a web push subscription. The browser
+remembers which phone number turned notifications on (in `localStorage`), and
+only that customer's later orders from the same browser reuse the subscription
+automatically, so they tap the button once (again only if they block
+notifications or the browser drops the subscription). Another customer signing
+in on the same browser sees the button instead of silently receiving the first
+customer's subscription; if they turn it on, the browser follows their orders
+from then on. Orders that already saved the subscription keep it. When an admin
 marks the order `preparing` (**Preparing your Kopi**: "Alex, your decaf latte is
 being prepared.") or `ready` (**Kopi is ready!**: "Alex, your half-caff cortado is
 ready for pickup."), the API sends a notification, even if
