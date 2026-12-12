@@ -1,13 +1,29 @@
 {
   // Tasks run through scripts/with-node.sh, which switches to the Node.js version in .nvmrc when nvm is installed.
-  // Terminal > Run Task > "Kopi: dev" (or Shift+Cmd+B) starts the Cosmos emulator, Azurite, the Functions API, and the site.
+  // Terminal > Run Task > "Kopi: dev" (or Shift+Cmd+B) stops any running Kopi site and API from this checkout, then starts
+  // the Cosmos emulator, Azurite, the Functions API, and the site. Run it again to restart everything.
   "version": "2.0.0",
   "tasks": [
     {
       "label": "Kopi: dev",
+      "dependsOn": ["Kopi: stop", "Kopi services"],
+      "dependsOrder": "sequence",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Kopi services",
       "dependsOn": ["Cosmos emulator", "Azurite", "Functions API", "Next.js site"],
       "dependsOrder": "parallel",
-      "group": { "kind": "build", "isDefault": true },
+      "hide": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Kopi: stop",
+      "detail": "Stops this checkout's site (5173) and Functions API (7071). Azurite and the Cosmos emulator keep running.",
+      "type": "shell",
+      "command": "${workspaceFolder}/scripts/with-node.sh npm run dev:stop",
+      "presentation": { "reveal": "silent" },
       "problemMatcher": []
     },
     {
@@ -19,7 +35,7 @@
     },
     {
       "label": "Kopi: dev (one terminal)",
-      "detail": "Runs npm run dev:all: the same services with labeled output in a single terminal.",
+      "detail": "Runs npm run dev:all: restarts the same services with labeled output in a single terminal.",
       "type": "shell",
       "command": "${workspaceFolder}/scripts/with-node.sh npm run dev:all",
       "isBackground": true,
@@ -39,15 +55,15 @@
     },
     {
       "label": "Azurite",
-      "detail": "Functions host storage on ports 10000-10002.",
+      "detail": "Functions host storage on ports 10000-10002; reuses an Azurite that's already running.",
       "type": "shell",
-      "command": "${workspaceFolder}/scripts/with-node.sh npx --yes azurite --silent --location .azurite",
+      "command": "${workspaceFolder}/scripts/with-node.sh node scripts/start-azurite.js",
       "isBackground": true,
       "presentation": { "group": "kopi" },
       "problemMatcher": {
         "owner": "kopi-azurite",
         "pattern": { "regexp": "^__never_matches__$" },
-        "background": { "activeBegins": true, "beginsPattern": "Azurite", "endsPattern": "successfully listening" }
+        "background": { "activeBegins": true, "beginsPattern": "Azurite", "endsPattern": "successfully listening|already running" }
       }
     },
     {

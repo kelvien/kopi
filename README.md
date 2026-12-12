@@ -297,6 +297,13 @@ in a single terminal; press Ctrl+C to stop them all. The tasks switch to the
 Node.js version in `.nvmrc` when nvm is installed, and `npm start` in `api/`
 runs Core Tools v4 through `npx`, so no global install is needed.
 
+Starting again restarts: both first stop the site (port 5173) and Functions API
+(port 7071) if they were started from this checkout, and report anything else
+holding those ports instead of stopping it. If Azurite is already listening on
+port 10000, it is reused. `npm run dev:stop` (or the **Kopi: stop** task) stops
+the site and API without starting them again; Azurite and the Cosmos emulator
+keep running.
+
 Or start Azurite separately, then start the API and frontend in separate terminals:
 
 ```sh
