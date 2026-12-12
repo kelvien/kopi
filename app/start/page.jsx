@@ -1,22 +1,23 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, Button, Container, Stack } from '@mantine/core';
+import { Alert, Button, Container, Stack, TextInput } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, checkPhone } from '../api-client';
 import CoffeeOverlay, {
   brewingHoldMs, brewingMessage, runCoffeeWave, useCoffeeCover,
 } from '../coffee-overlay';
 import { getStoredCustomer, storeCustomer } from '../phone-cookie';
-import { updatePhoneDigits } from '../phone-digits';
+import { editPhone, formatPhone, pastedPhone } from '../phone-input';
 
 const fillDurationMs = 700;
 const carryOverDrainMs = 1100;
 export default function Page() {
   const router = useRouter();
-  const [digits, setDigits] = useState(() => Array(11).fill(''));
-  const inputs = useRef([]);
+  const [digits, setDigits] = useState('');
+  const input = useRef(null);
+  const pendingCaret = useRef(null);
   const [error, setError] = useState('');
   // idle (no overlay) → empty → checking (half) → success (full) or failure (drained).
   const [checkStage, setCheckStage] = useState('idle');
@@ -27,7 +28,7 @@ export default function Page() {
   // Covered on arrival so a returning customer never sees the form before going to the order page.
   const { stage: coverStage, uncover, leave, carried } = useCoffeeCover(carryOverDuration);
   const loading = checkStage !== 'idle';
-  const phone = `+${digits.join('')}`;
+  const phone = `+${digits}`;
 
   useEffect(() => {
     if (getStoredCustomer()) leave('/');
@@ -35,35 +36,38 @@ export default function Page() {
     else uncover(carried() ? brewingHoldMs : 0);
   }, [leave, uncover, carried]);
 
-  function updateDigits(index, text) {
-    const result = updatePhoneDigits(digits, index, text);
+  // Reformatting moves the caret to the end, so put it back next to the digit being edited.
+  useLayoutEffect(() => {
+    if (pendingCaret.current === null || document.activeElement !== input.current) return;
+    input.current.setSelectionRange(pendingCaret.current, pendingCaret.current);
+    pendingCaret.current = null;
+  }, [digits]);
+
+  function changePhone(event) {
+    const { value, selectionStart } = event.currentTarget;
+    const result = editPhone(digits, value, selectionStart ?? value.length, event.nativeEvent.inputType);
     if (result.error) {
       setError(result.error);
       return;
     }
+    pendingCaret.current = result.caret;
     setDigits(result.digits);
     setError('');
-    if (result.focusIndex !== null) inputs.current[result.focusIndex]?.focus();
   }
 
-  function handleKeyDown(event, index) {
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      event.preventDefault();
-      const direction = event.key === 'ArrowLeft' ? -1 : 1;
-      inputs.current[Math.max(0, Math.min(10, index + direction))]?.focus();
-    } else if (event.key === 'Backspace') {
-      event.preventDefault();
-      const target = digits[index] || index === 0 ? index : index - 1;
-      setDigits((current) => current.map((digit, i) => (i === target ? '' : digit)));
-      inputs.current[Math.max(0, target - (target === index ? 1 : 0))]?.focus();
-      setError('');
-    }
+  function pastePhone(event) {
+    const pasted = pastedPhone(event.clipboardData.getData('text'));
+    if (!pasted) return;
+    event.preventDefault();
+    pendingCaret.current = formatPhone(pasted).length;
+    setDigits(pasted);
+    setError('');
   }
 
   async function enter(event) {
     event.preventDefault();
     if (submitting.current) return;
-    if (digits.some((digit) => !digit)) {
+    if (digits.length !== 11) {
       setError('Enter all 11 digits of your phone number.');
       return;
     }
@@ -90,36 +94,21 @@ export default function Page() {
           <header className="greeting">
             <h1 className="greeting__text">Welcome</h1>
           </header>
-          <fieldset className="phone-input">
-            <legend>WhatsApp phone number</legend>
-            <p id="phone-description">Enter 11 digits including the country code, e.g. +12345678901.</p>
-            <div className="phone-input__row">
-              <span aria-hidden="true">+</span>
-              <div className="phone-input__digits">
-                {digits.map((digit, index) => (
-                  <input
-                    key={index}
-                    ref={(element) => { inputs.current[index] = element; }}
-                    type="tel"
-                    inputMode="numeric"
-                    autoComplete={index === 0 ? 'tel' : 'off'}
-                    aria-label={`Phone number digit ${index + 1} of 11`}
-                    aria-describedby="phone-description"
-                    value={digit}
-                    disabled={loading}
-                    onFocus={(event) => event.currentTarget.select()}
-                    onChange={(event) => updateDigits(index, event.currentTarget.value)}
-                    onKeyDown={(event) => handleKeyDown(event, index)}
-                    onPaste={(event) => {
-                      event.preventDefault();
-                      updateDigits(index, event.clipboardData.getData('text'));
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-            <input type="hidden" name="phone" value={phone} />
-          </fieldset>
+          <TextInput
+            ref={input}
+            label="WhatsApp phone number"
+            description="11 digits including the country code"
+            placeholder="+1 (234) 567-8901"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            size="md"
+            value={formatPhone(digits)}
+            disabled={loading}
+            onChange={changePhone}
+            onPaste={pastePhone}
+          />
+          <input type="hidden" name="phone" value={phone} />
           {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
           {error && <Alert color="red" role="alert">{error}</Alert>}
           <Button type="submit" color="#795332" loading={loading} disabled={!apiConfigured}>Continue</Button>

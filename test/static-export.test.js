@@ -8,8 +8,9 @@ const html = readFileSync(new URL('start/index.html', output), 'utf8');
 test('exports the phone entry page at /start/ and the gated order page at /', () => {
   assert.match(html, /<input\b[^>]*\bname="phone"/);
   assert.match(html, /WhatsApp phone number/);
-  assert.equal((html.match(/aria-label="Phone number digit \d+ of 11"/g) ?? []).length, 11);
-  assert.match(html, /autocomplete="tel"/i);
+  // One phone field instead of a box per digit, so it fits narrow screens.
+  assert.equal((html.match(/<input\b[^>]*\btype="tel"/g) ?? []).length, 1);
+  assert.match(html, /<input\b[^>]*\btype="tel"[^>]*\bautocomplete="tel"|<input\b[^>]*\bautocomplete="tel"[^>]*\btype="tel"/i);
   assert.match(html, />Continue</);
   assert.doesNotMatch(html, /\bid="order-form"/);
   assert.doesNotMatch(html, /Public order queue|Recent orders/);
@@ -25,7 +26,7 @@ test('exports the phone entry page at /start/ and the gated order page at /', ()
 });
 
 test('shows a Welcome heading above the WhatsApp phone input', () => {
-  assert.match(html, /<h1\b[^>]*>Welcome<\/h1>[\s\S]*<legend>WhatsApp phone number<\/legend>/);
+  assert.match(html, /<h1\b[^>]*>Welcome<\/h1>[\s\S]*<label\b[^>]*>WhatsApp phone number<\/label>/);
   // Starts covered so returning customers don't see the form before going to the order page.
   assert.match(html, /class="phone-check-overlay"[^>]*data-stage="full"/);
 });
