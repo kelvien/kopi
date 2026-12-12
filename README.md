@@ -104,7 +104,7 @@ deployment. If Data Explorer asks how to authenticate, choose Microsoft Entra ID
 
 ## Admin page
 
-`/admin/` lists the 200 most recent orders oldest first (first in, first out),
+`/manage/` lists the 200 most recent orders oldest first (first in, first out),
 with customer name and phone number, and moves each order through `received` → `preparing` → `ready` → `picked-up`.
 Each order shows buttons for the next and previous step, plus Cancel; a
 cancelled order can be reopened as `received`. A status filter shows only `received` orders by
