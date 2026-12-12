@@ -276,8 +276,9 @@ CORS. The example frontend configuration calls `http://localhost:7071/api`.
 If you change the development port, update local CORS.
 In `npm run dev`, use the cookie icon in the top-right corner of the order
 page to clear the saved number and return to the WhatsApp number entry screen.
-To try the admin page at `/manage/`, set a local `ADMIN_PASSCODES` value of at
-least eight characters in `api/local.settings.json` and restart the API.
+To try the admin page at `/manage/`, use the passcode `12345678` from the
+example `api/local.settings.json`. It is for local development only; deployed
+admin passcodes come from the `ADMIN_PASSCODES` repository secret.
 
 The example Functions settings set `KOPI_COSMOS_EMULATOR` to `"true"` with an
 empty `COSMOS_ENDPOINT`. The emulator setting only works in local Functions
