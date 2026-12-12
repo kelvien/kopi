@@ -2,7 +2,7 @@ import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from './admin.js';
-import { isAllowedPhone } from './allowed-phones.js';
+import { checkPhone, findCustomer } from './allowed-phones.js';
 import { getCurrentBean, loadOrderBean } from './beans.js';
 import { createOrder } from './orders.js';
 
@@ -81,7 +81,7 @@ app.http('orders', {
       const response = await createOrder(
         body,
         repository('COSMOS_CONTAINER'),
-        (phone) => isAllowedPhone(phone, menu),
+        (phone) => findCustomer(phone, menu),
         () => loadOrderBean(menu),
       );
       return { ...response, headers };
@@ -89,6 +89,31 @@ app.http('orders', {
       // SDK errors can contain customer documents; log only the status code.
       context.error('Order request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Orders are temporarily unavailable. Please try again.' } };
+    }
+  },
+});
+
+app.http('checkPhone', {
+  route: 'check-phone',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
+      }
+      let body;
+      try {
+        body = await request.json();
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        return { status: 400, headers, jsonBody: { error: 'The request body must be valid JSON.' } };
+      }
+      return { ...(await checkPhone(body, repository('COSMOS_MENU_CONTAINER'))), headers };
+    } catch (error) {
+      context.error('Phone check failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'Phone verification is temporarily unavailable. Please try again.' } };
     }
   },
 });

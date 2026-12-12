@@ -4,6 +4,14 @@ A Next.js and Mantine coffee-ordering site with an Azure Functions API and Cosmo
 DB persistence. An order is only shown as received after the API confirms it was
 stored.
 
+Enter an approved WhatsApp phone number on the front page to continue to the
+order page. A cookie keeps the number for 30 days so returning visitors can
+enter without typing it again. The cookie contains the phone number and is sent
+to the website on requests; it uses `SameSite=Lax` and, on HTTPS, `Secure`.
+Clearing browser cookies signs the visitor out. The number is rechecked when
+opening the order page and when placing an order. The customer's name comes
+from the allow-list, not from the order form.
+
 A time-based greeting writes itself in cursive at the top: "Good morning",
 "Good afternoon", or "Good evening", depending on the local time when the page
 opens. It appears immediately when reduced motion is requested. Below it, the
@@ -20,9 +28,6 @@ Check "Make it sweet?" to choose a required flavor from the dropdown and a
 sweetness level of 25%, 50%, 75%, or 100%. The emoji next to the level changes
 with the selection. No flavor is initially selected, and the level defaults to
 50%.
-Enter a name and WhatsApp phone number as `+` followed by 11 digits, including
-country and area code (for example `+12345678900`), under "Who is this coffee
-for?". Only phone numbers on the allow-list can place orders.
 The Place order button stays at the bottom of the screen. While the order is
 being saved it disables itself and shows "Locking order in" with a half-filled
 chocolate wave; once the API confirms, it fills completely and shows "Ordered",
@@ -30,7 +35,7 @@ and a confirmation shows the order reference.
 
 There is no public order queue or order-listing endpoint. Customers see only
 the confirmation for the order they just submitted.
-**Names and phone numbers are stored privately and are never returned by the API.**
+Names and phone numbers are stored privately and are not returned by the public API.
 Orders start as `received`; admins change the status on the admin page.
 Stored orders, including contact details, expire 30 days after they were last
 changed.
@@ -38,8 +43,8 @@ changed.
 ## Static site generation
 
 Next.js App Router uses `output: 'export'` to generate HTML, CSS, and JavaScript
-in `out/` at build time. The order form is prerendered into the HTML and hydrates
-in the browser for interactive controls. There is no Next.js server to run in
+in `out/` at build time. The entry page is prerendered; the order form appears
+after a browser-side phone check. There is no Next.js server to run in
 production, and no Next.js API routes, Server Actions, or request-time rendering.
 
 Order submission and the current coffee bean use the separate Azure Functions
@@ -131,21 +136,31 @@ is kept only for the current browser tab session.
 
 ## Allowed phone numbers
 
-Only phone numbers on an allow-list can place orders; others get "This phone
-number is not approved to place orders." In **Data Explorer > kopi > menu >
-Items**, create or edit the item with `id` `allowed-phones`:
+Only named phone numbers on an allow-list can enter the order page or place
+orders; others get "This phone number is not approved to place orders." In
+**Data Explorer > kopi > menu > Items**, create or edit the item with `id`
+`allowed-phones`:
 
 ```json
 {
   "id": "allowed-phones",
-  "phones": ["+12345678900", "+19998887777"]
+  "phones": [
+    { "phone": "+12345678900", "name": "Customer" },
+    { "phone": "+19998887777", "name": "Another customer" }
+  ]
 }
 ```
 
-Each number is `+` followed by 11 digits; spaces, dashes, and parentheses are
-ignored. Changes apply to the next order. If the item is missing or `phones` is
-not a list, every order is rejected. The same data-plane role used for coffee
-beans lets you edit this item.
+Each number is `+` followed by 11 digits; spaces, dashes, and parentheses in
+the list are ignored. Names must be nonempty and at most 80 characters. Each
+number must occur only once. **Existing string-only entries must be replaced
+with named objects before those customers can order.** Changes apply to the
+next check and order; missing, malformed, unnamed, or duplicate entries are
+rejected. The same data-plane role used for coffee beans lets you edit this item.
+
+This is an allow-list, not identity verification: anyone who knows an approved
+number can use it or set the cookie. It does not prove phone ownership or
+prevent number guessing.
 
 ## Local development
 
@@ -198,7 +213,7 @@ npm test
 az bicep build --file infra/main.bicep --stdout > /dev/null
 ```
 
-`npm test` builds the static export and checks that the form is prerendered,
+`npm test` builds the static export and checks that the entry page is prerendered,
 the bean line is not baked into the HTML, and referenced assets exist.
 Use `npm run preview` to serve the generated `out/` directory locally. Do not
 use `next start` for this static export.
@@ -353,7 +368,6 @@ Custom-domain DNS and certificates are not provisioned by this template.
   "coffee": "latte",
   "caffeine": 2,
   "creamer": { "flavor": "gingerbread", "amount": 50 },
-  "name": "Customer",
   "phone": "+12345678900"
 }
 ```
@@ -363,8 +377,13 @@ an allowed flavor (`brown-sugar`, `cinnamon-coffee-cake`, `gingerbread`) and
 an amount of `25`, `50`, `75`, or `100`. `requestId` must be a UUID v4; reuse
 the same UUID and payload for retries. New orders return 201, identical retries
 return 200, and reusing a UUID for a different order returns 409. Both successful
-responses contain `{ "order": ... }` with only public fields. Phone numbers not
-on the allow-list return 403 and nothing is stored.
+responses contain `{ "order": ... }` with only public fields. The name is
+resolved from the allow-list, ignoring any name supplied by the caller. Phone
+numbers not on the allow-list return 403 and nothing is stored.
+
+`POST /api/check-phone` accepts `{ "phone": "+12345678900" }` and returns
+`{ "allowed": true }` for a named allow-list entry, 400 for invalid input, or
+403 for an unapproved number. It does not return the associated name.
 
 Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `GET /api/manage/orders` lists recent orders, and
@@ -372,7 +391,7 @@ Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 (Azure Functions reserves routes beginning with `admin`.)
 
 `GET /api/orders` is not supported. There is deliberately no public queue,
-customer lookup, or public status-write endpoint.
+customer-name lookup, or public status-write endpoint.
 
 `GET /api/beans` returns `{ "bean": { "name": "...", "url": "https://..." } }`,
 with `url` set to `null` when absent or not `https://`, or `{ "bean": null }`

@@ -5,14 +5,15 @@ import { readFileSync, statSync } from 'node:fs';
 const output = new URL('../out/', import.meta.url);
 const html = readFileSync(new URL('index.html', output), 'utf8');
 
-test('exports the order form without a public queue before browser JavaScript runs', () => {
-  assert.match(html, /<form\b[^>]*\bid="order-form"/);
-  assert.match(html, /<input\b[^>]*\bname="name"/);
+test('exports a phone entry page and a separate gated order page', () => {
   assert.match(html, /<input\b[^>]*\bname="phone"/);
   assert.match(html, /WhatsApp phone number/);
-  assert.match(html, /For order updates \(your phone number will not be shared with anyone\)/);
+  assert.match(html, />Continue</);
+  assert.doesNotMatch(html, /\bid="order-form"/);
   assert.doesNotMatch(html, /Public order queue|Recent orders/);
-  assert.match(html, />Place order</);
+  const order = readFileSync(new URL('order/index.html', output), 'utf8');
+  assert.match(order, /Checking phone number/);
+  assert.doesNotMatch(order, /name="name"|name="phone"/);
 });
 
 test('loads the current coffee bean at runtime instead of baking it into the HTML', () => {

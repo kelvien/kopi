@@ -3,6 +3,17 @@ html {
   scroll-padding-bottom: calc(var(--order-footer-height) + env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
 }
 
+.entry-page {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  padding: var(--mantine-spacing-md);
+}
+
+.entry-page__form {
+  width: 100%;
+}
+
 .app-shell {
   display: flex;
   flex-direction: column;

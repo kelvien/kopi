@@ -27,6 +27,15 @@ export function submitOrder(order) {
   });
 }
 
+export function checkPhone(phone, signal) {
+  return request('/check-phone', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+    signal,
+  });
+}
+
 export async function fetchCurrentBean(signal) {
   const { bean } = await request('/beans', { signal });
   return bean;
