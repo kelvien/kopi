@@ -22,7 +22,7 @@ const sampleDecafBean = {
   halfCaffGrindSize: 15,
 };
 const sampleMenu = [
-  { id: allowedPhonesId, phones: [{ phone: '+12025550123', name: 'Test Customer' }] },
+  { id: allowedPhonesId, phones: [{ phone: '+12345678901', name: 'Dev' }] },
   { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
   sampleBean,
   sampleDecafBean,

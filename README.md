@@ -279,7 +279,7 @@ containers, and a sample menu from the repository root:
 node api/scripts/seed-cosmos-emulator.js
 ```
 
-The seed script keeps existing items. The sample menu allows `+12025550123`
+The seed script keeps existing items. The sample menu allows `+12345678901` (named Dev)
 and sets a sample caffeinated bean and a sample decaf bean as current.
 
 In VS Code, **Terminal > Run Task > Kopi: dev** (or Shift+Cmd+B) starts the
