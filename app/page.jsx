@@ -3,20 +3,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, Button, Container, Stack } from '@mantine/core';
+import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, checkPhone } from './api-client';
-import { getStoredPhone, storePhone } from './phone-cookie';
+import CoffeeOverlay, { brewingMessage, useCoffeeCarryOver } from './coffee-overlay';
+import { getStoredCustomer, storeCustomer } from './phone-cookie';
 import { updatePhoneDigits } from './phone-digits';
+
+const fillDurationMs = 700;
+const carryOverDrainMs = 1100;
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+// Two frames ensure the empty state is painted before the fill transition starts.
+const nextPaint = () => new Promise((resolve) => {
+  requestAnimationFrame(() => requestAnimationFrame(resolve));
+});
 
 export default function Page() {
   const router = useRouter();
   const [digits, setDigits] = useState(() => Array(11).fill(''));
   const inputs = useRef([]);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  // idle (no overlay) → empty → checking (half) → success (full) or failure (drained).
+  const [checkStage, setCheckStage] = useState('idle');
+  const submitting = useRef(false);
+  const reduceMotion = useReducedMotion();
+  const duration = reduceMotion ? 0 : fillDurationMs;
+  const carryOverDuration = reduceMotion ? 0 : carryOverDrainMs;
+  const carryOverStage = useCoffeeCarryOver(carryOverDuration);
+  const loading = checkStage !== 'idle';
   const phone = `+${digits.join('')}`;
 
   useEffect(() => {
-    if (getStoredPhone()) router.replace('/order/');
+    if (getStoredCustomer()) router.replace('/order/');
   }, [router]);
 
   function updateDigits(index, text) {
@@ -46,30 +63,43 @@ export default function Page() {
 
   async function enter(event) {
     event.preventDefault();
-    if (loading) return;
+    if (submitting.current) return;
     if (digits.some((digit) => !digit)) {
       setError('Enter all 11 digits of your phone number.');
       return;
     }
-    setLoading(true);
+    submitting.current = true;
     setError('');
-    try {
-      await checkPhone(phone);
-      storePhone(phone);
+    setCheckStage('empty');
+    await nextPaint();
+    setCheckStage('checking');
+    const [result] = await Promise.allSettled([
+      checkPhone(phone).then(({ name }) => storeCustomer(phone, name)),
+      wait(duration),
+    ]);
+    if (result.status === 'fulfilled') {
+      setCheckStage('success');
+      await wait(duration);
       router.push('/order/');
-    } catch (err) {
-      setError(err.message);
-      setLoading(false);
+      return;
     }
+    setCheckStage('failure');
+    await wait(duration);
+    setError(result.reason.message);
+    setCheckStage('idle');
+    submitting.current = false;
   }
 
   return (
     <main className="entry-page">
-      <Container component="form" onSubmit={enter} size="xs" className="entry-page__form">
+      <Container component="form" onSubmit={enter} size="xs" className="entry-page__form" aria-busy={loading}>
         <Stack>
+          <header className="greeting">
+            <h1 className="greeting__text">Welcome</h1>
+          </header>
           <fieldset className="phone-input">
             <legend>WhatsApp phone number</legend>
-            <p id="phone-description">Enter 11 digits including country and area code, e.g. +12345678900.</p>
+            <p id="phone-description">Enter 11 digits including the country code, e.g. +12345678901.</p>
             <div className="phone-input__row">
               <span aria-hidden="true">+</span>
               <div className="phone-input__digits">
@@ -102,6 +132,21 @@ export default function Page() {
           <Button type="submit" color="#795332" loading={loading} disabled={!apiConfigured}>Continue</Button>
         </Stack>
       </Container>
+      {loading && (
+        <CoffeeOverlay
+          stage={checkStage}
+          duration={duration}
+          label={checkStage === 'success' ? 'Welcome! Getting your coffee ready...' : checkStage === 'failure' ? 'Unable to verify your number.' : 'Checking your phone number...'}
+        />
+      )}
+      {carryOverStage !== 'hidden' && (
+        <CoffeeOverlay
+          stage={carryOverStage}
+          duration={carryOverDuration}
+          label=""
+          message={carryOverStage === 'full' ? brewingMessage : null}
+        />
+      )}
     </main>
   );
 }

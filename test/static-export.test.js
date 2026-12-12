@@ -16,6 +16,11 @@ test('exports a phone entry page and a separate gated order page', () => {
   const order = readFileSync(new URL('order/index.html', output), 'utf8');
   assert.match(order, /Checking phone number/);
   assert.doesNotMatch(order, /name="name"|name="phone"/);
+  assert.doesNotMatch(order, /Clear phone cookie/);
+});
+
+test('shows a Welcome heading above the WhatsApp phone input', () => {
+  assert.match(html, /<h1\b[^>]*>Welcome<\/h1>[\s\S]*<legend>WhatsApp phone number<\/legend>/);
 });
 
 test('loads the current coffee bean at runtime instead of baking it into the HTML', () => {

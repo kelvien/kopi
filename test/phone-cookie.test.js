@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clearStoredPhone, getStoredPhone, storePhone } from '../app/phone-cookie.js';
+import { clearStoredPhone, getStoredCustomer, storeCustomer } from '../app/phone-cookie.js';
 
-test('stores a persistent secure cookie and reads the saved phone', () => {
+test('stores the phone and greeting name in one persistent secure cookie', () => {
   let written = '';
   globalThis.window = { location: { protocol: 'https:' } };
   globalThis.document = {
@@ -10,27 +10,41 @@ test('stores a persistent secure cookie and reads the saved phone', () => {
     set cookie(value) { written = value; },
   };
   try {
-    storePhone('+12345678900');
-    assert.match(written, /^kopi-phone=\+12345678900; Path=\/; Max-Age=2592000; SameSite=Lax; Secure$/);
-    assert.equal(getStoredPhone(), '+12345678900');
+    const customer = { phone: '+12345678900', name: 'Zo\u00eb; & "A"' };
+    assert.deepEqual(storeCustomer(customer.phone, customer.name), customer);
+    assert.match(written, /^kopi-phone=[^;]+; Path=\/; Max-Age=2592000; SameSite=Lax; Secure$/);
+    assert.deepEqual(getStoredCustomer(), customer);
     clearStoredPhone();
     assert.match(written, /Max-Age=0/);
-    assert.equal(getStoredPhone(), null);
+    assert.equal(getStoredCustomer(), null);
   } finally {
     delete globalThis.window;
     delete globalThis.document;
   }
 });
 
-test('reports blocked cookies and ignores malformed saved numbers', () => {
+test('accepts a legacy phone-only cookie and ignores malformed cookie data', () => {
+  let value = '+12345678900';
+  globalThis.document = { get cookie() { return `kopi-phone=${value}`; } };
+  try {
+    assert.deepEqual(getStoredCustomer(), { phone: value, name: null });
+    for (const invalid of ['%FF', '%7B', '%7B%22phone%22%3A123%7D']) {
+      value = invalid;
+      assert.equal(getStoredCustomer(), null);
+    }
+  } finally {
+    delete globalThis.document;
+  }
+});
+
+test('reports blocked cookies', () => {
   globalThis.window = { location: { protocol: 'http:' } };
   globalThis.document = {
-    get cookie() { return 'kopi-phone=invalid'; },
+    get cookie() { return ''; },
     set cookie(_value) {},
   };
   try {
-    assert.equal(getStoredPhone(), null);
-    assert.throws(() => storePhone('+12345678900'), /Enable cookies/);
+    assert.throws(() => storeCustomer('+12345678900', 'Test'), /Enable cookies/);
   } finally {
     delete globalThis.window;
     delete globalThis.document;

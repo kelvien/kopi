@@ -1,3 +1,4 @@
 local.settings.json
+scripts/
 test/
 node_modules/

@@ -66,7 +66,7 @@ export async function createOrder(body, repository, findCustomer, loadBean = asy
   if (error) return { status: 400, jsonBody: { error } };
   const customer = await findCustomer(value.phone);
   if (!customer) {
-    return { status: 403, jsonBody: { error: 'This phone number is not approved to place orders.' } };
+    return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
   }
 
   const createdAt = new Date().toISOString();

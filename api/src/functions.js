@@ -4,15 +4,20 @@ import { DefaultAzureCredential } from '@azure/identity';
 import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
 import { getCurrentBean, loadOrderBean } from './beans.js';
+import { getEmulatorOptions } from './cosmos-emulator.js';
+import { getLocalRepositories } from './local-repositories.js';
 import { createOrder } from './orders.js';
 
+const emulatorOptions = getEmulatorOptions(process.env);
+const localRepositories = getLocalRepositories(process.env);
 let database;
 function getContainer(setting) {
   if (!database) {
-    for (const key of ['COSMOS_ENDPOINT', 'COSMOS_DATABASE']) {
+    const requiredSettings = emulatorOptions ? ['COSMOS_DATABASE'] : ['COSMOS_ENDPOINT', 'COSMOS_DATABASE'];
+    for (const key of requiredSettings) {
       if (!process.env[key]) throw new Error(`Missing ${key}`);
     }
-    const client = new CosmosClient({
+    const client = new CosmosClient(emulatorOptions ?? {
       endpoint: process.env.COSMOS_ENDPOINT,
       aadCredentials: new DefaultAzureCredential(),
     });
@@ -23,6 +28,7 @@ function getContainer(setting) {
 }
 
 function repository(setting) {
+  if (localRepositories) return localRepositories[setting];
   const container = getContainer(setting);
   return {
     create: (document) => container.items.create(document),

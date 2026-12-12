@@ -34,9 +34,9 @@ const creamerMarks = creamerAmounts.map(({ value }) => ({ value }));
 
 function getGreeting() {
   const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (hour < 12) return 'Good Morning';
+  if (hour < 18) return 'Good Afternoon';
+  return 'Good Evening';
 }
 
 function CoffeeIcon({ type, selected }) {
@@ -75,14 +75,14 @@ function CoffeeIcon({ type, selected }) {
   );
 }
 
-export default function OrderApp({ phone }) {
+export default function OrderApp({ phone, name }) {
   const [coffee, setCoffee] = useState('latte');
   const [caffeine, setCaffeine] = useState(2);
   const [withCreamer, setWithCreamer] = useState(false);
   const [creamerFlavor, setCreamerFlavor] = useState('');
   const [creamerAmount, setCreamerAmount] = useState(50);
   const [orderStage, setOrderStage] = useState('idle');
-  const [greeting, setGreeting] = useState('Good morning');
+  const [greeting, setGreeting] = useState('Good Morning');
   const [bean, setBean] = useState(null);
   const [orderError, setOrderError] = useState('');
   const [submittedOrder, setSubmittedOrder] = useState(null);
@@ -142,7 +142,7 @@ export default function OrderApp({ phone }) {
         <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" py="xl">
           <Stack gap="lg">
             <header className="greeting">
-              <h1 className="greeting__text">{greeting}</h1>
+              <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting}</h1>
             </header>
             {bean && (
               <Text className="bean-origin">

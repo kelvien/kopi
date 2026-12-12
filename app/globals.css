@@ -14,6 +14,80 @@ html {
   width: 100%;
 }
 
+.dev-phone-reset {
+  position: fixed;
+  top: calc(var(--mantine-spacing-sm) + env(safe-area-inset-top, 0px));
+  right: calc(var(--mantine-spacing-sm) + env(safe-area-inset-right, 0px));
+  z-index: 101;
+}
+
+.phone-check-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: rgb(255 255 255 / 90%);
+}
+
+.phone-check-overlay__fill {
+  position: absolute;
+  inset: 0;
+  transform: translateY(100%);
+  transition: transform var(--phone-check-duration, 700ms) ease-in-out;
+}
+
+.phone-check-overlay__fill svg {
+  display: block;
+  width: 200%;
+  height: 100%;
+  fill: #795332;
+  animation: submit-wave 1.8s linear infinite;
+}
+
+.phone-check-overlay[data-stage='checking'] .phone-check-overlay__fill {
+  transform: translateY(50%);
+}
+
+.phone-check-overlay[data-stage='success'] .phone-check-overlay__fill,
+.phone-check-overlay[data-stage='full'] .phone-check-overlay__fill {
+  transform: translateY(0);
+}
+
+/* Reveal the page underneath as the coffee drains. */
+.phone-check-overlay[data-stage='drain'] {
+  background: transparent;
+  pointer-events: none;
+  transition: background-color var(--phone-check-duration, 700ms) ease-in-out;
+}
+
+.phone-check-overlay__message {
+  position: relative;
+  margin: var(--mantine-spacing-md);
+  color: #f6e7d4;
+  font-family: Sacramento, 'Snell Roundhand', 'Apple Chancery', cursive;
+  font-size: clamp(2rem, 10vw, 3.5rem);
+  line-height: 1.2;
+  text-align: center;
+  animation: brewing-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes brewing-pulse {
+  50% { opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-check-overlay__fill {
+    transition: none;
+  }
+
+  .phone-check-overlay__fill svg,
+  .phone-check-overlay__message {
+    animation: none;
+  }
+}
+
 .phone-input {
   min-width: 0;
   margin: 0;
@@ -110,13 +184,14 @@ html {
 
 .greeting__text {
   display: inline-block;
+  max-width: 100%;
   margin: 0;
   padding: 0.1em 0.35em 0.2em;
   font-family: Sacramento, 'Snell Roundhand', 'Apple Chancery', cursive;
   font-size: clamp(1.75rem, 10vw, 3.5rem);
   font-weight: 400;
   line-height: 1.2;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   background: linear-gradient(90deg, #a8673d, #513827 45%, #c98b5a);
   -webkit-background-clip: text;
   background-clip: text;
