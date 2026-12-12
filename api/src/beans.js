@@ -35,20 +35,26 @@ function grindSize(value) {
 }
 
 // Snapshot of the bean saved on each order, including private grind settings.
-export function orderBean(document) {
+// decafBean is the decaf bean that half-caff drinks are mixed with, if any.
+export function orderBean(document, decafDocument) {
   const bean = publicBean(document);
   if (!bean) return null;
+  const decaf = decafDocument?.type === beanType && decafDocument.id !== document.id ? publicBean(decafDocument) : null;
   return {
     id: document.id,
     ...bean,
     fullCaffGrindSize: grindSize(document.fullCaffGrindSize),
     halfCaffGrindSize: grindSize(document.halfCaffGrindSize),
     decafGrindSize: grindSize(document.decafGrindSize),
+    ...(decaf && { decafBean: { id: decafDocument.id, name: decaf.name } }),
   };
 }
 
 export async function loadOrderBean(repository) {
-  return orderBean(await readCurrentBean(repository));
+  const bean = await readCurrentBean(repository);
+  const decafId = typeof bean?.decafBeanTypeId === 'string' ? bean.decafBeanTypeId.trim() : '';
+  const decaf = decafId && decafId !== currentBeanId ? await repository.read(decafId) : undefined;
+  return orderBean(bean, decaf);
 }
 
 export async function getCurrentBean(repository) {

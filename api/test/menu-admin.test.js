@@ -23,6 +23,10 @@ test('adds, edits, and switches the current bean', async () => {
   assert.equal(updated.jsonBody.bean.name, 'Peru Dark');
   assert.equal(updated.jsonBody.bean.url, null);
   assert.equal((await updateBean('current-beans', { name: 'X' }, menu)).status, 404);
+  assert.equal((await updateBean('peru-medium', { name: 'Peru Dark', decafBeanTypeId: 'peru-medium' }, menu)).status, 400);
+  assert.equal((await createBean({ name: 'Blend', decafBeanTypeId: 'missing' }, menu)).status, 400);
+  const mixed = await updateBean('local-test-bean', { name: 'Local Test Roast', decafBeanTypeId: 'peru-medium' }, menu);
+  assert.equal(mixed.jsonBody.bean.decafBeanTypeId, 'peru-medium');
 
   assert.equal((await setCurrentBean({ beanId: 'missing' }, menu)).status, 404);
   assert.equal((await setCurrentBean({ beanId: 'peru-medium' }, menu)).status, 200);

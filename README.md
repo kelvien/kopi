@@ -94,6 +94,12 @@ a minute; no deployment is needed. If `current-beans` is missing, points to a
 missing item, or points to an item without `"type": "bean"`, or the API is
 unavailable, the bean line is hidden.
 
+`decafBeanTypeId` is optional: set it to the `id` of another bean item (the
+decaf bean) to record what half-caff drinks are mixed with. On the admin page,
+pick it from the **Half caff is mixed with** list. New orders save the decaf
+bean's `id` and name in `bean.decafBean`, and half-caff orders on the admin
+page show "Mixed with …".
+
 The three grind sizes are optional numbers or short text (up to 40 characters).
 They are never shown on the public page. Each new order saves the bean's `id`
 and a copy of its details, including grind sizes, in its `bean` field, so later

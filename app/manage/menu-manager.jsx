@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Group, Loader, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Loader, Select, Stack, Text, TextInput, Title } from '@mantine/core';
 import {
   addAdminPhone,
   createAdminBean,
@@ -12,7 +12,7 @@ import {
 } from '../api-client';
 
 const coffeeBrown = '#795332';
-const emptyBean = { name: '', url: '', fullCaffGrindSize: '', halfCaffGrindSize: '', decafGrindSize: '' };
+const emptyBean = { name: '', url: '', decafBeanTypeId: '', fullCaffGrindSize: '', halfCaffGrindSize: '', decafGrindSize: '' };
 const grindFields = [
   ['fullCaffGrindSize', '100% grind'],
   ['halfCaffGrindSize', '50% grind'],
@@ -21,7 +21,7 @@ const grindFields = [
 
 const toDraft = (bean) => Object.fromEntries(Object.keys(emptyBean).map((key) => [key, bean[key] == null ? '' : String(bean[key])]));
 
-function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
+function BeanForm({ initial, submitLabel, onSubmit, onCancel, decafOptions }) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const field = (key) => ({
@@ -44,6 +44,14 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
       <Stack gap="xs">
         <TextInput label="Name" required maxLength={120} {...field('name')} />
         <TextInput label="Link (https://, optional)" type="url" {...field('url')} />
+        <Select
+          label="Half caff is mixed with (decaf bean)"
+          placeholder="None"
+          clearable
+          data={decafOptions}
+          value={draft.decafBeanTypeId || null}
+          onChange={(value) => setDraft((current) => ({ ...current, decafBeanTypeId: value ?? '' }))}
+        />
         <Group grow gap="xs">
           {grindFields.map(([key, label]) => <TextInput key={key} label={label} maxLength={40} {...field(key)} />)}
         </Group>
@@ -126,6 +134,11 @@ export default function MenuManager({ passcode, onUnauthorized }) {
     setRemoving(null);
   }
 
+  const nameOf = (id) => menu?.beans.find((bean) => bean.id === id)?.name ?? id;
+  const decafOptions = (excludeId) => (menu?.beans ?? [])
+    .filter((bean) => bean.id !== excludeId)
+    .map((bean) => ({ value: bean.id, label: bean.name }));
+
   if (!menu) return error ? <Alert color="red" role="alert">{error}</Alert> : <Loader color={coffeeBrown} />;
 
   return (
@@ -143,6 +156,7 @@ export default function MenuManager({ passcode, onUnauthorized }) {
                 <BeanForm
                   initial={toDraft(bean)}
                   submitLabel="Save"
+                  decafOptions={decafOptions(bean.id)}
                   onSubmit={(draft) => saveBean(bean.id, draft)}
                   onCancel={() => setEditing(null)}
                 />
@@ -153,6 +167,7 @@ export default function MenuManager({ passcode, onUnauthorized }) {
                       {bean.url ? <Anchor href={bean.url} target="_blank" rel="noreferrer" fw={600}>{bean.name}</Anchor> : <Text fw={600}>{bean.name}</Text>}
                       {current && <Badge color="green" variant="light">Current</Badge>}
                     </Group>
+                    {bean.decafBeanTypeId && <Text size="sm">Half caff mixed with {nameOf(bean.decafBeanTypeId)}</Text>}
                     <Text size="sm" c="dimmed">
                       {grindFields.map(([key, label]) => `${label} ${bean[key] ?? '—'}`).join(' · ')}
                     </Text>
@@ -173,7 +188,7 @@ export default function MenuManager({ passcode, onUnauthorized }) {
         <Card withBorder padding="md">
           <Stack gap="xs">
             <Text fw={600}>Add a bean</Text>
-            <BeanForm initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} />
+            <BeanForm initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} decafOptions={decafOptions(null)} />
           </Stack>
         </Card>
       </Stack>

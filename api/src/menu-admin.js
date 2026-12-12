@@ -10,6 +10,7 @@ function adminBean(document) {
     id: document.id,
     name: document.name ?? '',
     url: document.url ?? null,
+    decafBeanTypeId: document.decafBeanTypeId ?? null,
     ...Object.fromEntries(grindKeys.map((key) => [key, document[key] ?? null])),
   };
 }
@@ -41,7 +42,12 @@ export function validateBean(body) {
       return { error: 'Link must be an https:// URL.' };
     }
   }
-  const bean = { name, url };
+  let decafBeanTypeId = null;
+  if (body.decafBeanTypeId != null && body.decafBeanTypeId !== '') {
+    if (typeof body.decafBeanTypeId !== 'string') return { error: 'Choose a decaf bean from the menu.' };
+    decafBeanTypeId = body.decafBeanTypeId.trim();
+  }
+  const bean = { name, url, decafBeanTypeId };
   for (const key of grindKeys) {
     const value = body[key];
     if (value == null || value === '') bean[key] = null;
@@ -52,6 +58,15 @@ export function validateBean(body) {
     } else return { error: 'Grind sizes must be numbers or text of at most 40 characters.' };
   }
   return { bean };
+}
+
+// The decaf bean must be a different bean on the menu.
+async function checkDecafBean(id, decafBeanTypeId, repository) {
+  if (!decafBeanTypeId) return null;
+  const decaf = decafBeanTypeId !== id && !reservedIds.has(decafBeanTypeId)
+    ? await repository.read(decafBeanTypeId)
+    : undefined;
+  return decaf?.type === beanType ? null : { status: 400, jsonBody: { error: 'Choose a different decaf bean from the menu.' } };
 }
 
 export async function getMenu(repository) {
@@ -75,6 +90,8 @@ export async function createBean(body, repository) {
   if (error) return { status: 400, jsonBody: { error } };
   const id = slugify(bean.name);
   if (!id || reservedIds.has(id)) return { status: 400, jsonBody: { error: 'Choose a different bean name.' } };
+  const invalidDecaf = await checkDecafBean(id, bean.decafBeanTypeId, repository);
+  if (invalidDecaf) return invalidDecaf;
   try {
     await repository.create({ id, type: beanType, ...bean });
   } catch (createError) {
@@ -89,6 +106,8 @@ export async function updateBean(id, body, repository) {
   if (existing?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
   const { bean, error } = validateBean(body);
   if (error) return { status: 400, jsonBody: { error } };
+  const invalidDecaf = await checkDecafBean(id, bean.decafBeanTypeId, repository);
+  if (invalidDecaf) return invalidDecaf;
   const { _rid, _self, _etag, _attachments, _ts, ...rest } = existing;
   const updated = { ...rest, ...bean };
   await repository.upsert(updated);

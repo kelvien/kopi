@@ -194,6 +194,9 @@ export default function AdminApp() {
                                 {order.bean.grindSize != null && <> · Grind <b>{order.bean.grindSize}</b></>}
                               </Text>
                             )}
+                            {order.caffeine === 1 && order.bean?.decafBeanName && (
+                              <Text size="sm">Mixed with {order.bean.decafBeanName}</Text>
+                            )}
                             {order.prepMs != null && (
                               <Text size="sm" c="dimmed">Prepared in {formatDuration(order.prepMs)}</Text>
                             )}
