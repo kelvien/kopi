@@ -82,7 +82,7 @@ export async function setHalfCaffBlend(body, repository) {
     reservedIds.has(body.decafBeanId) ? undefined : repository.read(body.decafBeanId),
   ]);
   if (caffeinated?.type !== beanType || decaf?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
-  if (beanCaffeine(caffeinated) !== 'caffeinated' || beanCaffeine(decaf) !== 'decaf') {
+  if (caffeinated.caffeine !== 'caffeinated' || decaf.caffeine !== 'decaf') {
     return { status: 400, jsonBody: { error: 'A blend needs one caffeinated and one decaf bean.' } };
   }
   const blend = {

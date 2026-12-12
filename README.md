@@ -175,7 +175,11 @@ either bean. (Beans saved with grind sizes named by level, such as
 `fullCaffGrindSize`, still work; editing one renames it to `grindSize`.) A pair's
 grind is a **half-caff blend**. Blends aren't created automatically: use **Add a
 blend** on the Menu tab to choose a caffeinated bean, a decaf bean, and the grind
-size. Saved blends are listed with the current pair first and can be edited. If
+size. If there's only one bean of either type, the form selects it for you.
+Blend creation requires at least one explicitly caffeinated bean and one
+explicitly decaf bean; beans marked **Choose a type** aren't eligible until
+their type is assigned.
+Saved blends are listed with the current pair first and can be edited. If
 today's pair has no blend, the tab warns, and half-caff orders save a `null`
 grind size. Blends are saved in the menu container as:
 
