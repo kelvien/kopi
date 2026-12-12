@@ -196,8 +196,8 @@ app.http('beans', {
   handler: async (_request, context) => {
     try {
       const response = await getCurrentBeans(repository('COSMOS_MENU_CONTAINER'));
-      // Bean changes reach visitors within a minute.
-      return { ...response, headers: { ...securityHeaders, 'Cache-Control': 'public, max-age=60' } };
+      // The current beans decide which caffeine levels can be ordered, so never serve a cached copy.
+      return { ...response, headers: { ...securityHeaders, 'Cache-Control': 'no-store' } };
     } catch (error) {
       context.error('Bean request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return {

@@ -558,8 +558,8 @@ public status-write endpoint.
 `GET /api/beans` returns
 `{ "beans": { "caffeinated": { "name": "...", "url": "https://..." }, "decaf": null } }`,
 with `url` set to `null` when absent or not `https://`, and a type set to
-`null` when it has no valid current bean. Responses may be cached for 60
-seconds. Admins change the beans through the admin endpoints above.
+`null` when it has no valid current bean. Responses are never cached, because
+the current beans decide which caffeine levels can be ordered. Admins change the beans through the admin endpoints above.
 
 **Before exposing this anonymous ordering API to untrusted traffic**, add
 server-verified bot protection and gateway rate limits (for example Azure API
