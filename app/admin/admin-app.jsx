@@ -151,19 +151,27 @@ export default function AdminApp() {
                 return (
                   <Card key={order.id} withBorder padding="md">
                     <Stack gap="sm">
-                      <Stack gap={2}>
-                        <Group gap="xs">
-                          <Text fw={600}>{order.name}</Text>
-                          <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
-                        </Group>
-                        <Text size="sm">{describe(order)}</Text>
-                        {order.prepMs != null && (
-                          <Text size="sm" c="dimmed">Prepared in {formatDuration(order.prepMs)}</Text>
-                        )}
-                        <Text size="xs" c="dimmed">
-                          {order.phone} · {new Date(order.createdAt).toLocaleString()} · #{order.id.slice(0, 8)}
-                        </Text>
-                      </Stack>
+                      <Group justify="space-between" align="flex-start" wrap="nowrap">
+                        <Stack gap={2}>
+                          <Group gap="xs">
+                            <Text fw={600}>{order.name}</Text>
+                            <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
+                          </Group>
+                          <Text size="sm">{describe(order)}</Text>
+                          {order.prepMs != null && (
+                            <Text size="sm" c="dimmed">Prepared in {formatDuration(order.prepMs)}</Text>
+                          )}
+                          <Text size="xs" c="dimmed">{order.phone} · #{order.id.slice(0, 8)}</Text>
+                        </Stack>
+                        <Stack component="time" dateTime={order.createdAt} gap={0} align="flex-end">
+                          <Text fz="xl" fw={700} lh={1.2} c={coffeeBrown}>
+                            {new Date(order.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                          </Text>
+                          <Text size="sm" fw={500}>
+                            {new Date(order.createdAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}
+                          </Text>
+                        </Stack>
+                      </Group>
                       <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
                         {actionsFor(order.status).map((action) => (
                           <Button
