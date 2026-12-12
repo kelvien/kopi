@@ -11,7 +11,6 @@ const sampleBean = {
   name: 'Local Test Roast',
   caffeine: 'caffeinated',
   fullCaffGrindSize: 12,
-  halfCaffGrindSize: 14,
 };
 const sampleDecafBean = {
   id: 'local-test-decaf',
@@ -19,7 +18,6 @@ const sampleDecafBean = {
   name: 'Local Test Decaf',
   caffeine: 'decaf',
   decafGrindSize: 16,
-  halfCaffGrindSize: 15,
 };
 const sampleMenu = [
   { id: allowedPhonesId, phones: [{ phone: '+12345678901', name: 'Dev' }] },
@@ -41,12 +39,13 @@ const sampleOrders = [
     creamer: { flavor: 'gingerbread', amount: 50 },
     history: [['received', 12], ['preparing', 9], ['ready', 6]],
     note: 'Extra hot',
+    halfCaffGrindSize: 13,
   },
   { n: 4, coffee: 'cortado', caffeine: 2, creamer: { flavor: 'brown-sugar', amount: 25 }, history: [['received', 5], ['preparing', 3]] },
   { n: 5, coffee: 'latte', caffeine: 0, creamer: { flavor: 'cinnamon-coffee-cake', amount: 75 }, history: [['received', 1]] },
 ];
 
-function sampleOrder({ n, coffee, caffeine, creamer, history, note }, now) {
+function sampleOrder({ n, coffee, caffeine, creamer, history, note, halfCaffGrindSize }, now) {
   const statusHistory = history.map(([status, minutesAgo]) => ({
     status,
     at: new Date(now - minutesAgo * 60_000).toISOString(),
@@ -58,7 +57,10 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note }, now) {
     caffeine,
     creamer,
     customer: devCustomer,
-    beans: orderBeans({ caffeinated: sampleBean, decaf: sampleDecafBean }, caffeine),
+    beans: {
+      ...orderBeans({ caffeinated: sampleBean, decaf: sampleDecafBean }, caffeine),
+      ...(halfCaffGrindSize !== undefined && { halfCaffGrindSize }),
+    },
     status: last.status,
     createdAt: statusHistory[0].at,
     ...(statusHistory.length > 1 && { updatedAt: last.at }),

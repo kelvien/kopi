@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Tabs, Text, Textarea, Title,
+  Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
-import { apiConfigured, fetchAdminOrders, updateAdminOrderNote, updateAdminOrderStatus } from '../api-client';
+import {
+  apiConfigured, fetchAdminOrders, updateAdminHalfCaffGrind, updateAdminOrderNote, updateAdminOrderStatus,
+} from '../api-client';
 import MenuManager from './menu-manager';
 
 const coffeeBrown = '#795332';
@@ -19,7 +21,7 @@ const statuses = [
 const flow = ['received', 'preparing', 'ready', 'picked-up'];
 const maxNoteLength = 500;
 // Indexed by caffeine level: the grind size each order saved is for its level.
-const grindLabels = ['Decaf grind', 'Half-caff grind', 'Full-caff grind'];
+const grindLabels = ['Decaf grind', null, 'Full-caff grind'];
 const orderTabs = {
   current: { label: 'Current order', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
   past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders in the last 30 days.', newestFirst: true },
@@ -58,6 +60,43 @@ function describe(order) {
   const parts = [coffees[order.coffee] ?? order.coffee, caffeineLevels[order.caffeine]];
   if (order.creamer) parts.push(`${flavors[order.creamer.flavor] ?? order.creamer.flavor} ${order.creamer.amount}%`);
   return parts.join(' · ');
+}
+
+// Half-caff orders mix both beans, so the admin enters one grind size for the mix.
+function HalfCaffGrind({ order, saving, onSave }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState('');
+
+  function edit() {
+    setText(order.halfCaffGrindSize == null ? '' : String(order.halfCaffGrindSize));
+    setEditing(true);
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    if (await onSave(text.trim())) setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <form onSubmit={save}>
+        <Group gap="xs" align="flex-end">
+          <TextInput label="Half-caff grind" size="xs" maxLength={40} value={text} onChange={(event) => setText(event.currentTarget.value)} data-autofocus />
+          <Button type="submit" size="xs" color={coffeeBrown} loading={saving}>Save</Button>
+          <Button size="xs" variant="subtle" color="gray" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
+        </Group>
+      </form>
+    );
+  }
+
+  return (
+    <Group gap="xs">
+      <Text size="sm">Half-caff grind {order.halfCaffGrindSize == null ? <Text span c="dimmed">not set</Text> : <b>{order.halfCaffGrindSize}</b>}</Text>
+      <Button size="compact-xs" variant="subtle" color={coffeeBrown} disabled={saving} onClick={edit}>
+        {order.halfCaffGrindSize == null ? 'Set' : 'Edit'}
+      </Button>
+    </Group>
+  );
 }
 
 // Notes are only visible to admins.
@@ -181,12 +220,12 @@ export default function AdminApp() {
     }
   }
 
-  // Returns whether the note was saved.
-  async function changeNote(id, note) {
+  // Saves a note or half-caff grind size; returns whether it was saved.
+  async function saveOrder(id, update) {
     setSaving((current) => ({ ...current, [id]: true }));
     setError('');
     try {
-      const updated = await updateAdminOrderNote(passcode, id, note);
+      const updated = await update();
       setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
       return true;
     } catch (saveError) {
@@ -279,7 +318,18 @@ export default function AdminApp() {
                             </Text>
                           </Stack>
                         </Group>
-                        <OrderNote order={order} saving={!!saving[order.id]} onSave={(note) => changeNote(order.id, note)} />
+                        {order.caffeine === 1 && (
+                          <HalfCaffGrind
+                            order={order}
+                            saving={!!saving[order.id]}
+                            onSave={(size) => saveOrder(order.id, () => updateAdminHalfCaffGrind(passcode, order.id, size || null))}
+                          />
+                        )}
+                        <OrderNote
+                          order={order}
+                          saving={!!saving[order.id]}
+                          onSave={(note) => saveOrder(order.id, () => updateAdminOrderNote(passcode, order.id, note))}
+                        />
                         <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
                           {actionsFor(order.status).map((action) => (
                             <Button

@@ -1,7 +1,9 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
 import { beanCaffeine, beanCaffeineTypes, beanType, currentBeanId, currentBeanIds, grindKeysByType } from './beans.js';
 
-const grindKeys = ['fullCaffGrindSize', 'halfCaffGrindSize', 'decafGrindSize'];
+const grindKeys = ['fullCaffGrindSize', 'decafGrindSize'];
+// Beans no longer keep a half-caff grind (it's entered per order); editing a bean removes an older one.
+const retiredGrindKeys = ['halfCaffGrindSize'];
 const reservedIds = new Set([currentBeanId, allowedPhonesId]);
 const conflict = { status: 409, jsonBody: { error: 'The menu changed while saving. Refresh and try again.' } };
 
@@ -100,7 +102,7 @@ export async function updateBean(id, body, repository) {
   }
   // Drop the retired half-caff decaf link and grind sizes the new type doesn't use.
   const { _rid, _self, _etag, _attachments, _ts, decafBeanTypeId, ...rest } = existing;
-  for (const key of grindKeys) delete rest[key];
+  for (const key of [...grindKeys, ...retiredGrindKeys]) delete rest[key];
   const updated = { ...rest, ...bean };
   await repository.upsert(updated);
   return { status: 200, jsonBody: { bean: adminBean(updated) } };

@@ -1,7 +1,9 @@
 import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
-import { isAdmin, listOrders, parsePasscodes, setOrderNote, updateOrderStatus } from './admin.js';
+import {
+  isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderNote, updateOrderStatus,
+} from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
 import { beanType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
@@ -65,6 +67,15 @@ function repository(setting) {
           // Every order is created with statusHistory, so appending is safe.
           { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt } },
         ]);
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
+    setHalfCaffGrindSize: async (id, size) => {
+      try {
+        const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/beans/halfCaffGrindSize', value: size }]);
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
@@ -270,6 +281,15 @@ app.http('manageOrderNote', {
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
     setOrderNote(request.params.id, body, repository('COSMOS_CONTAINER'))
+  ))),
+});
+
+app.http('manageOrderHalfCaffGrind', {
+  route: 'manage/orders/{id}/half-caff-grind',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => (
+    setHalfCaffGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'))
   ))),
 });
 

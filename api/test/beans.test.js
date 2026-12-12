@@ -61,8 +61,10 @@ test('orders save the beans and grind size for their caffeine level', async () =
     caffeinated: { id: peru.id, name: 'Peru', url: null, fullCaffGrindSize: 12 },
   });
   assert.deepEqual(await loadOrderBeans(both(), 1), {
-    caffeinated: { id: peru.id, name: 'Peru', url: null, halfCaffGrindSize: '14' },
-    decaf: { id: swiss.id, name: 'Swiss Decaf', url: null, halfCaffGrindSize: 15 },
+    // The half-caff grind is for the mix, so it's entered on the order rather than taken from either bean.
+    caffeinated: { id: peru.id, name: 'Peru', url: null },
+    decaf: { id: swiss.id, name: 'Swiss Decaf', url: null },
+    halfCaffGrindSize: null,
   });
   assert.deepEqual(await loadOrderBeans(both(), 0), {
     decaf: { id: swiss.id, name: 'Swiss Decaf', url: null, decafGrindSize: 16 },
@@ -78,8 +80,9 @@ test('levels needing a bean that is not current are unavailable', async () => {
   assert.ok(await loadOrderBeans(decafOnly, 0));
   assert.equal(await loadOrderBeans(decafOnly, 1), null);
   assert.equal(await loadOrderBeans(decafOnly, 2), null);
-  // With no current beans, ordering still works without bean details.
-  assert.deepEqual(await loadOrderBeans(repositoryWith({}), 1), {});
+  // With no current beans, ordering still works without bean details; half-caff orders can still get a grind size.
+  assert.deepEqual(await loadOrderBeans(repositoryWith({}), 2), {});
+  assert.deepEqual(await loadOrderBeans(repositoryWith({}), 1), { halfCaffGrindSize: null });
 });
 
 test('database failures propagate instead of hiding an outage', async () => {

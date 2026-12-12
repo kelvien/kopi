@@ -87,8 +87,7 @@ choice:
   "caffeine": "caffeinated",
   "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
   "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
-  "fullCaffGrindSize": 12,
-  "halfCaffGrindSize": 14
+  "fullCaffGrindSize": 12
 }
 ```
 
@@ -98,8 +97,7 @@ choice:
   "type": "bean",
   "caffeine": "decaf",
   "name": "Swiss Water Decaf",
-  "decafGrindSize": 16,
-  "halfCaffGrindSize": 15
+  "decafGrindSize": 16
 }
 ```
 
@@ -126,18 +124,31 @@ link. An older `current-beans` item with only `beanId` counts as the current
 caffeinated bean. A bean that is on the menu can't change type; take it off the
 menu first.
 
-Grind sizes are optional numbers or short text (up to 40 characters), and each
-type keeps only the ones it uses: caffeinated beans have `fullCaffGrindSize`
-(100%) and `halfCaffGrindSize` (50%), and decaf beans have `decafGrindSize` and
-`halfCaffGrindSize` (50%). They are never shown on the public page. Each new
-order saves the beans its caffeine level uses in its `beans` field: 100% saves
-the current caffeinated bean, decaf the current decaf bean, and 50% both. Each
-saved bean has its `id`, name, link, and the grind size for that level under
-that level's name: a 50% order saves each bean's own `halfCaffGrindSize`, a 100%
-order `fullCaffGrindSize`, and a decaf order `decafGrindSize`. Later edits don't
-change past orders, and you can still group orders by bean. The admin page lists
-each order's beans with their grind sizes, labeled by level (for example
-"Half-caff grind 14").
+Grind sizes are optional numbers or short text (up to 40 characters).
+Caffeinated beans have `fullCaffGrindSize` (100%) and decaf beans have
+`decafGrindSize`; they are never shown on the public page. A 50% drink mixes the
+caffeinated and decaf beans, so its grind depends on the pair rather than either
+bean: admins enter it on each half-caff order instead (editing a bean removes an
+older per-bean `halfCaffGrindSize`).
+
+Each new order saves the beans its caffeine level uses in its `beans` field:
+100% saves the current caffeinated bean with its `fullCaffGrindSize`, decaf the
+current decaf bean with its `decafGrindSize`, and 50% both beans (each with its
+`id`, name, and link) plus one `halfCaffGrindSize` for the mix, starting as
+`null`:
+
+```json
+"beans": {
+  "caffeinated": { "id": "peru-medium", "name": "Peru", "url": null },
+  "decaf": { "id": "swiss-water-decaf", "name": "Swiss Water Decaf", "url": null },
+  "halfCaffGrindSize": 13
+}
+```
+
+Later bean edits don't change past orders, and you can still group orders by
+bean. The admin page lists each order's beans with their grind sizes ("Full-caff
+grind 12", "Decaf grind 16"), and half-caff orders show **Half-caff grind** with
+**Set**/**Edit** to enter it.
 
 ## Admin page
 
@@ -556,6 +567,9 @@ Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
 `PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
 admin-only note (an empty string or `null` clears it).
+`PUT /api/manage/orders/{id}/half-caff-grind` with `{ "halfCaffGrindSize": 13 }`
+sets a half-caff order's grind size for the mix (`null` clears it; other orders
+return 400).
 `GET /api/manage/menu` returns `{ beans, currentBeanIds, phones }`, where
 `currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces

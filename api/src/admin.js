@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { grindKeyForLevel } from './beans.js';
+import { grindKeyForLevel, grindSize } from './beans.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
 export const minPasscodeLength = 8;
@@ -39,15 +39,19 @@ export function prepDurationMs(order) {
 }
 
 
+// Orders saved before bean types stored one "bean" with all three grind sizes.
+const legacyGrindKeys = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
+
 // Orders store { caffeinated, decaf } beans; orders placed before bean types stored one "bean".
 function adminBeans(order) {
   if (order.beans && typeof order.beans === 'object') {
+    const key = grindKeyForLevel[order.caffeine];
     return ['caffeinated', 'decaf'].filter((type) => order.beans[type]).map((type) => ({
       type,
       id: order.beans[type].id ?? null,
       name: order.beans[type].name,
-      // Earlier orders saved the same value as "grindSize".
-      grindSize: order.beans[type][grindKeyForLevel[order.caffeine]] ?? order.beans[type].grindSize ?? null,
+      // Half-caff orders have one grind size for the mix (halfCaffGrindSize) instead of one per bean.
+      grindSize: key ? order.beans[type][key] ?? order.beans[type].grindSize ?? null : null,
     }));
   }
   if (!order.bean) return [];
@@ -55,7 +59,7 @@ function adminBeans(order) {
     type: 'caffeinated',
     id: order.bean.id ?? null,
     name: order.bean.name,
-    grindSize: order.bean[grindKeyForLevel[order.caffeine]] ?? null,
+    grindSize: order.bean[legacyGrindKeys[order.caffeine]] ?? null,
   }];
   if (order.caffeine === 1 && order.bean.decafBean) {
     beans.push({ type: 'decaf', id: order.bean.decafBean.id ?? null, name: order.bean.decafBean.name, grindSize: null });
@@ -79,6 +83,7 @@ export function adminOrder(order) {
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
     beans: adminBeans(order),
+    halfCaffGrindSize: order.caffeine === 1 ? order.beans?.halfCaffGrindSize ?? null : null,
     note: typeof order.note === 'string' && order.note ? order.note : null,
   };
 }
@@ -121,6 +126,27 @@ export async function setOrderNote(id, body, repository) {
     return { status: 400, jsonBody: { error: `The note can be at most ${maxNoteLength} characters.` } };
   }
   const order = await repository.setNote(id.toLowerCase(), note);
+  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  return { status: 200, jsonBody: { order: adminOrder(order) } };
+}
+
+// Half-caff orders mix the caffeinated and decaf beans, so an admin enters one grind size for the mix.
+export async function setHalfCaffGrindSize(id, body, repository) {
+  if (typeof id !== 'string' || !uuid.test(id)) {
+    return { status: 404, jsonBody: { error: 'Order not found.' } };
+  }
+  const value = body?.halfCaffGrindSize;
+  let size = value === null || value === '' ? null : grindSize(value);
+  if (typeof size === 'string' && /^-?\d+(\.\d+)?$/.test(size)) size = Number(size);
+  if (!body || typeof body !== 'object' || value === undefined || (size === null && value !== null && value !== '')) {
+    return { status: 400, jsonBody: { error: 'The grind size must be a number or text of at most 40 characters.' } };
+  }
+  const existing = await repository.read(id.toLowerCase());
+  if (!existing) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  if (existing.caffeine !== 1 || !existing.beans || typeof existing.beans !== 'object') {
+    return { status: 400, jsonBody: { error: 'Only half-caff orders have a half-caff grind size.' } };
+  }
+  const order = await repository.setHalfCaffGrindSize(existing.id, size);
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }

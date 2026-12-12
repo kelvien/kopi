@@ -12,15 +12,15 @@ import {
 } from '../api-client';
 
 const coffeeBrown = '#795332';
-const emptyBean = { name: '', url: '', caffeine: '', fullCaffGrindSize: '', halfCaffGrindSize: '', decafGrindSize: '' };
+const emptyBean = { name: '', url: '', caffeine: '', fullCaffGrindSize: '', decafGrindSize: '' };
 const caffeineTypes = [
   { value: 'caffeinated', label: 'Caffeinated' },
   { value: 'decaf', label: 'Decaf' },
 ];
-// Each bean type only keeps the grind sizes for drinks it goes into.
+// Each bean type keeps the grind size for its own drinks; the half-caff grind is entered on each half-caff order.
 const grindFields = {
-  caffeinated: [['fullCaffGrindSize', '100% grind'], ['halfCaffGrindSize', '50% grind']],
-  decaf: [['decafGrindSize', 'Decaf grind'], ['halfCaffGrindSize', '50% grind']],
+  caffeinated: [['fullCaffGrindSize', '100% grind']],
+  decaf: [['decafGrindSize', 'Decaf grind']],
 };
 // Beans saved before types existed count as caffeinated until an admin picks a type.
 const typeOf = (bean) => bean.caffeine ?? 'caffeinated';

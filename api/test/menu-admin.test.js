@@ -29,14 +29,18 @@ test('adds and edits typed beans, keeping only the grind sizes for the type', as
   assert.equal((await updateBean('current-beans', { name: 'X', caffeine: 'decaf' }, menu)).status, 404);
 });
 
-test('beans saved before types show no type and drop the old half-caff decaf link when edited', async () => {
+test('beans saved before types show no type and drop the old half-caff decaf link and grind when edited', async () => {
   const menu = menuRepository();
-  await menu.upsert({ id: 'house', type: 'bean', name: 'House', decafBeanTypeId: 'local-test-decaf', decafGrindSize: 9 });
+  await menu.upsert({
+    id: 'house', type: 'bean', name: 'House', decafBeanTypeId: 'local-test-decaf', decafGrindSize: 9, halfCaffGrindSize: 7,
+  });
   assert.equal((await getMenu(menu)).jsonBody.beans.find((bean) => bean.id === 'house').caffeine, null);
   await updateBean('house', { name: 'House', caffeine: 'caffeinated' }, menu);
   const saved = await menu.read('house');
   assert.equal(saved.decafBeanTypeId, undefined);
   assert.equal(saved.decafGrindSize, undefined);
+  // The half-caff grind is entered per order now, so beans drop it when edited.
+  assert.equal(saved.halfCaffGrindSize, undefined);
 });
 
 test('sets and clears the current caffeinated and decaf beans separately', async () => {

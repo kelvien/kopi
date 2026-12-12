@@ -77,6 +77,15 @@ export async function updateAdminOrderNote(passcode, id, note) {
   return order;
 }
 
+export async function updateAdminHalfCaffGrind(passcode, id, halfCaffGrindSize) {
+  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/half-caff-grind`, {
+    method: 'PUT',
+    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ halfCaffGrindSize }),
+  });
+  return order;
+}
+
 export function fetchAdminMenu(passcode, signal) {
   return request('/manage/menu', { headers: adminHeaders(passcode), signal });
 }
