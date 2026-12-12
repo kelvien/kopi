@@ -177,11 +177,16 @@ html {
   }
 
   .phone-input__row > span {
-    line-height: 2.75rem;
+    line-height: 2.25rem;
   }
 
   .phone-input__digits {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 2.25rem));
+  }
+
+  .phone-input__digits input {
+    height: 2.25rem;
+    font-size: 1rem;
   }
 }
 

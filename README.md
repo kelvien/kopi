@@ -15,7 +15,8 @@ While the API checks the number, a full-screen coffee wave fills halfway with
 It drains on failure or fills completely before opening the order page on
 success. Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the individual digit boxes to continue
-to the order page. A cookie keeps the phone number and name for 30 days so
+to the order page. On narrow screens, the boxes use two compact rows.
+A cookie keeps the phone number and name for 30 days so
 returning visitors can enter without typing the number
 again. It is sent to the website on requests and uses `SameSite=Lax` and, on
 HTTPS, `Secure`.
@@ -154,9 +155,9 @@ Then point the `current-beans` item at the beans you are using; set either to
 To switch beans without the admin page, open the Cosmos DB account in the Azure
 portal, go to **Data Explorer > kopi > menu > Items**, and edit
 `current-beans`; keep old bean items so you can switch back. `url` is optional;
-only `https://` links are shown, and other values display the name without a
-link. Names are limited to 120 characters. Visitors see the change within about
-a minute; no deployment is needed. A current bean that is missing, isn't
+only `https://` links are shown, and they open in a new tab. Other values
+display the name without a link. Names are limited to 120 characters. Visitors
+see the change within about a minute; no deployment is needed. A current bean that is missing, isn't
 `"type": "bean"`, or has the other caffeine type is ignored, and the bean line
 is hidden when neither type has a valid bean or the API is unavailable.
 
