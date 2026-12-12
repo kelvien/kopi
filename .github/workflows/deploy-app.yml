@@ -1,0 +1,124 @@
+name: Deploy Azure application
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'public/**'
+      - 'api/**'
+      - 'test/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'next.config.*'
+      - '.env.example'
+      - '.github/workflows/deploy-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azure-production
+  cancel-in-progress: false
+
+env:
+  AZURE_CORE_OUTPUT: none
+  AZURE_RESOURCE_GROUP: kopi
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            api/package-lock.json
+
+      - name: Install dependencies and test API
+        run: |
+          npm ci
+          npm --prefix api ci
+          npm --prefix api test
+
+      - name: Authenticate to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Read infrastructure outputs
+        id: infra
+        shell: bash
+        run: |
+          if ! outputs=$(az deployment group show \
+            --name kopi \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query properties.outputs --output json); then
+            echo "::error::Run Deploy Azure infrastructure successfully before deploying application code."
+            exit 1
+          fi
+          function_app=$(jq -er '.functionAppName.value | strings | select(length > 0)' <<< "$outputs")
+          static_web_app=$(jq -er '.staticWebAppName.value | strings | select(length > 0)' <<< "$outputs")
+          api_base_url=$(jq -er '.apiBaseUrl.value | strings | select(startswith("https://"))' <<< "$outputs")
+          {
+            echo "function_app=$function_app"
+            echo "static_web_app=$static_web_app"
+            echo "api_base_url=$api_base_url"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and verify static site
+        env:
+          NEXT_PUBLIC_API_BASE_URL: ${{ steps.infra.outputs.api_base_url }}
+        run: npm test
+
+      - name: Deploy Functions API
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ steps.infra.outputs.function_app }}
+          package: api
+          respect-funcignore: true
+          scm-do-build-during-deployment: true
+          enable-oryx-build: true
+
+      - name: Retrieve Static Web Apps deployment token
+        id: swa
+        env:
+          STATIC_WEB_APP: ${{ steps.infra.outputs.static_web_app }}
+        run: |
+          token=$(az staticwebapp secrets list \
+            --name "$STATIC_WEB_APP" \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query properties.apiKey --output tsv)
+          if [ -z "$token" ] || [ "$token" = "null" ]; then
+            echo "::error::Azure did not return a Static Web Apps deployment token."
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy static site
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          action: upload
+          azure_static_web_apps_api_token: ${{ steps.swa.outputs.token }}
+          app_location: out
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+          is_static_export: true
+          production_branch: main

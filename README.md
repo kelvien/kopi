@@ -1,25 +1,18 @@
 # Kopi
 
-A static Next.js and Mantine prototype for choosing a latte or cortado. The
-selection does not place an order yet.
+A Next.js and Mantine coffee-ordering site with an Azure Functions API and Cosmos
+DB persistence. An order is only shown as received after the API confirms it was
+stored.
 
-## Preview
-
-With Node.js 20.9+ installed, run:
-
-```sh
-npm install
-npm run dev
-```
-
-Open the URL shown in the terminal. A time-based greeting writes itself in
-cursive at the top: "Good morning", "Good afternoon", or "Good evening",
-depending on the local time when the page opens. It appears immediately when
-reduced motion is requested. Latte is selected initially; use a mouse,
-touch, or keyboard to select a coffee. The selected cup fills with a gentle
-wave that stops once the cup is full. Animation is disabled when reduced motion
-is requested. The cup icons are bottom-aligned, with the latte slightly larger
-than the cortado.
+A time-based greeting writes itself in cursive at the top: "Good morning",
+"Good afternoon", or "Good evening", depending on the local time when the page
+opens. It appears immediately when reduced motion is requested. Below it, the
+page shows today's coffee beans, loaded from Cosmos DB (see
+[Today's coffee beans](#todays-coffee-beans)).
+Latte is selected initially; use a mouse, touch, or keyboard to select a
+coffee. The selected cup fills with a gentle wave that stops once the cup is
+full. Animation is disabled when reduced motion is requested. The cup icons are
+bottom-aligned, with the latte slightly larger than the cortado.
 An alert shows the espresso and milk composition of the selected coffee.
 Use the slider to choose decaf, 50% caffeine, or 100% caffeine; the emoji next
 to the label changes with the selection.
@@ -27,18 +20,377 @@ Check "Make it sweet?" to choose a required flavor from the dropdown and a
 sweetness level of 25%, 50%, 75%, or 100%. The emoji next to the level changes
 with the selection. No flavor is initially selected, and the level defaults to
 50%.
-Enter a name and phone number under "Who is this coffee for?"; this preview does not
-save them or send order-ready texts.
-The Place order button stays at the bottom of the screen and previews an order: it disables itself, shows "Locking order in"
-with a half-filled chocolate wave for two seconds, then fills completely and
-shows "Ordered". This animation does not send an order.
+Enter a name and WhatsApp phone number as `+` followed by 11 digits, including
+country and area code (for example `+12345678900`), under "Who is this coffee
+for?". Only phone numbers on the allow-list can place orders.
+The Place order button stays at the bottom of the screen. While the order is
+being saved it disables itself and shows "Locking order in" with a half-filled
+chocolate wave; once the API confirms, it fills completely and shows "Ordered",
+and a confirmation shows the order reference.
 
-Run `npm run build` to export static files to `out/` (`output: 'export'` in
-`next.config.mjs`); the page is pre-rendered and React hydrates it in the
-browser.
+There is no public order queue or order-listing endpoint. Customers see only
+the confirmation for the order they just submitted.
+**Names and phone numbers are stored privately and are never returned by the API.**
+Orders start as `received`; admins change the status on the admin page.
+Stored orders, including contact details, expire 30 days after they were last
+changed.
 
-## GitHub Pages
+## Static site generation
 
-In the repository's **Settings > Pages**, set **Build and deployment > Source**
-to **GitHub Actions**. Once the workflow is on `main`, pushes to `main` build
-and deploy the site. It can also be run manually from the Actions tab.
+Next.js App Router uses `output: 'export'` to generate HTML, CSS, and JavaScript
+in `out/` at build time. The order form is prerendered into the HTML and hydrates
+in the browser for interactive controls. There is no Next.js server to run in
+production, and no Next.js API routes, Server Actions, or request-time rendering.
+
+Order submission and the current coffee bean use the separate Azure Functions
+API from the browser. Neither is fetched at build time or embedded in the
+static HTML, so submitting orders and changing the bean do not require
+rebuilding the site.
+
+## Today's coffee beans
+
+Beans live in the Cosmos DB `menu` container. Add one item per bean, with
+`"type": "bean"` and an `id` of your choice:
+
+```json
+{
+  "id": "peru-medium",
+  "type": "bean",
+  "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
+  "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
+  "fullCaffGrindSize": 12,
+  "halfCaffGrindSize": 14,
+  "decafGrindSize": 16
+}
+```
+
+Then point the `current-beans` item at the bean you are using:
+
+```json
+{ "id": "current-beans", "beanId": "peru-medium" }
+```
+
+To switch beans, open the Cosmos DB account in the Azure portal, go to
+**Data Explorer > kopi > menu > Items**, and change `beanId` in
+`current-beans`; keep old bean items so you can switch back. `url` is optional;
+only `https://` links are shown, and other values display the name without a
+link. Names are limited to 120 characters. Visitors see the change within about
+a minute; no deployment is needed. If `current-beans` is missing, points to a
+missing item, or points to an item without `"type": "bean"`, or the API is
+unavailable, the bean line is hidden.
+
+The three grind sizes are optional numbers or short text (up to 40 characters).
+They are never shown on the public page. Each new order saves the bean's `id`
+and a copy of its details, including grind sizes, in its `bean` field, so later
+edits don't change past orders and you can still group orders by bean. The
+admin page shows each order's bean and the grind size for its caffeine level
+(100% → `fullCaffGrindSize`, 50% → `halfCaffGrindSize`, decaf →
+`decafGrindSize`).
+
+Editing in Data Explorer requires a Cosmos DB **data-plane** role, because key
+authentication is disabled. Grant your own account Data Contributor on the
+`menu` container once:
+
+```sh
+az cosmosdb sql role assignment create \
+  --resource-group kopi --account-name "$COSMOS_ACCOUNT" \
+  --principal-id "$(az ad signed-in-user show --query id -o tsv)" \
+  --role-definition-id 00000000-0000-0000-0000-000000000002 \
+  --scope /dbs/kopi/colls/menu
+```
+
+`COSMOS_ACCOUNT` is the `cosmosAccountName` output of the infrastructure
+deployment. If Data Explorer asks how to authenticate, choose Microsoft Entra ID.
+
+## Admin page
+
+`/admin/` lists the 200 most recent orders oldest first (first in, first out),
+with customer name and phone number, and moves each order through `received` → `preparing` → `ready` → `picked-up`.
+Each order shows buttons for the next and previous step, plus Cancel; a
+cancelled order can be reopened as `received`. A status filter shows only `received` orders by
+default; add other statuses, or clear it to show every order. Every status change is recorded with
+its time in the order's `statusHistory`, and orders that are ready or picked up
+show how long they took from Preparing to Ready (using the latest Preparing
+before the latest Ready). It is not linked from the order page and asks
+search engines not to index it.
+
+Admins sign in with a passcode. Each admin gets their own random passcode of at
+least 32 characters; shorter passcodes are ignored. Generate one per admin:
+
+```sh
+openssl rand -base64 33
+```
+
+Save them, comma-separated, as the `ADMIN_PASSCODES` secret in the GitHub
+`production` environment, then run **Deploy Azure infrastructure** (the
+infrastructure workflow fails if the secret is missing). To revoke an admin,
+remove their passcode from the secret and run the workflow again. The passcode
+is kept only for the current browser tab session.
+
+## Allowed phone numbers
+
+Only phone numbers on an allow-list can place orders; others get "This phone
+number is not approved to place orders." In **Data Explorer > kopi > menu >
+Items**, create or edit the item with `id` `allowed-phones`:
+
+```json
+{
+  "id": "allowed-phones",
+  "phones": ["+12345678900", "+19998887777"]
+}
+```
+
+Each number is `+` followed by 11 digits; spaces, dashes, and parentheses are
+ignored. Changes apply to the next order. If the item is missing or `phones` is
+not a list, every order is rejected. The same data-plane role used for coffee
+beans lets you edit this item.
+
+## Local development
+
+Use Node.js 22.12+ (22.x), Azure CLI 2.53+ with Bicep installed,
+Azure Functions Core Tools v4, and Azurite.
+
+```sh
+npm ci
+cp .env.example .env
+npm --prefix api ci
+cp api/local.settings.example.json api/local.settings.json
+```
+
+Set `COSMOS_ENDPOINT` in `api/local.settings.json` to your deployed Cosmos
+account. Sign in with `az login`; your development identity needs the Cosmos DB
+Built-in Data Contributor **data-plane** role on the `kopi` database, which
+covers the `orders` and `menu` containers. Azure subscription Contributor alone
+does not grant access to data. For example, an administrator can run:
+
+```sh
+az cosmosdb sql role assignment create \
+  --resource-group "$RESOURCE_GROUP" --account-name "$COSMOS_ACCOUNT" \
+  --principal-id "$(az ad signed-in-user show --query id -o tsv)" \
+  --role-definition-id 00000000-0000-0000-0000-000000000002 \
+  --scope /dbs/kopi
+```
+
+Start Azurite separately, then start the API and frontend in separate terminals:
+
+```sh
+cd api
+npm start
+```
+
+```sh
+npm run dev
+```
+
+Next.js development runs at `http://localhost:5173`, matching local Functions
+CORS. The example frontend configuration calls `http://localhost:7071/api`.
+If you change the development port, update local CORS.
+Without `NEXT_PUBLIC_API_BASE_URL`, the site explains that ordering
+is unavailable and disables submission. No customer data or credentials belong
+in a `NEXT_PUBLIC_` variable: these are embedded in the public JavaScript bundle
+at build time. Rebuild the site after changing the API URL.
+
+```sh
+npm --prefix api test
+npm test
+az bicep build --file infra/main.bicep --stdout > /dev/null
+```
+
+`npm test` builds the static export and checks that the form is prerendered,
+the bean line is not baked into the HTML, and referenced assets exist.
+Use `npm run preview` to serve the generated `out/` directory locally. Do not
+use `next start` for this static export.
+
+## Deploy to Azure
+
+`infra/main.bicep` creates:
+
+- Azure Static Web Apps (Free) for the Next.js static export.
+- A Linux Consumption Function App (Node.js 22) and its private host storage.
+- Serverless Cosmos DB for NoSQL with a `kopi` database containing an `orders`
+  container (30-day TTL) and a `menu` container (no expiry), both partitioned
+  by `/id`.
+- A system-assigned Function identity with Cosmos data access scoped per
+  container: read/write on `orders`, read-only on `menu`.
+  Cosmos key authentication is disabled; no Cosmos key reaches the site.
+
+These are public-network services secured with TLS and Cosmos identity-based
+authorization, not private-endpoint resources. Host storage uses an account key
+in Function App settings; deployment outputs contain no secrets.
+Azure charges may apply, particularly for storage and Cosmos.
+
+The template provisions infrastructure, **not application code**. Use an Azure
+subscription and credentials authorized to create the resources and Cosmos SQL
+role assignments. Choose a region supporting Linux Consumption and serverless
+Cosmos. Static Web Apps has its own region parameter, defaulting to `eastus2`.
+Use only lowercase letters and digits for `namePrefix`.
+
+### GitHub Actions
+
+There are exactly two deployment workflows, both deploying only from `main`:
+
+| Workflow | Automatic push trigger | Deploys |
+| --- | --- | --- |
+| `deploy-infra.yml` | `infra/**` or its own workflow file | Bicep resources and configuration only |
+| `deploy-app.yml` | `app/**`, `public/**`, `api/**`, `test/**`, root package manifests, `next.config.*`, `.env.example`, or its own workflow file | Function code and the Next.js static export only |
+
+Documentation-only changes do not deploy anything. Both workflows also support
+manual runs from the Actions tab. Editing an infrastructure file does not
+automatically redeploy application code, and app deployments never run Bicep.
+Changes that touch both sets of paths trigger both workflows.
+
+One-time setup:
+
+1. Create the Azure resource group `kopi` in a region supporting the services
+   above. The workflows do not create it. Both workflows hardcode this name in
+   their `AZURE_RESOURCE_GROUP` environment value; edit both to use another.
+2. Create the GitHub environment **production**, restrict deployment branches to
+   `main`, and configure any required approvals.
+3. Configure an Entra app registration or user-assigned managed identity for
+   GitHub OIDC. Trust issuer `https://token.actions.githubusercontent.com`,
+   audience `api://AzureADTokenExchange`, and the repository's exact
+   **production environment** subject. The legacy subject is
+   `repo:kelvien/kopi:environment:production`; repositories using immutable
+   subjects include owner/repository IDs. Match GitHub's actual subject format.
+4. Grant the deployment identity Contributor on the resource group, or an
+   equivalent custom role allowing these resources, Cosmos SQL role assignments,
+   Function code deployment, and retrieving the SWA deployment token.
+5. Add environment secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and
+   `AZURE_SUBSCRIPTION_ID` to **production**, plus `ADMIN_PASSCODES` (see
+   [Admin page](#admin-page)). No Azure client secret or Function publish
+   profile is required.
+6. Edit `infra/main.bicepparam` for your resource prefix, SWA region, and any
+   additional allowed browser origins.
+7. Run **Deploy Azure infrastructure** successfully first, then run
+   **Deploy Azure application**. On the first merge, both may trigger: if the
+   app runs before infrastructure exists, it fails with a setup error; rerun it
+   after infrastructure succeeds.
+
+The workflows share the `azure-production` concurrency group so they do not
+deploy at the same time. This does not enforce infrastructure-first ordering.
+GitHub retains only one pending run in a concurrency group; a newer pending
+run can replace an older one. Check both workflow results after combined
+infra/app pushes and rerun a skipped or canceled deployment if needed.
+
+The app workflow installs dependencies, tests the API, builds and checks the
+static export, deploys the Function, and uploads `out/` to SWA. It retrieves the
+SWA deployment token using the OIDC-authenticated Azure session and masks it
+before passing it to the deployment action. No long-lived Azure login secret
+or manually maintained SWA token is stored in GitHub. An API deployment and a
+site deployment are sequential, not an atomic release.
+
+GitHub Pages is no longer deployed by this repository. Existing Pages content
+and custom-domain DNS are not automatically removed or moved; configure the
+custom domain in SWA and update DNS when ready.
+
+### Manual deployment
+
+The equivalent infrastructure and app deployment steps can also be run locally:
+
+```sh
+az login
+az account set --subscription YOUR_SUBSCRIPTION_ID
+RESOURCE_GROUP=kopi
+az group create --name "$RESOURCE_GROUP" --location eastus2
+az deployment group create \
+  --name kopi --resource-group "$RESOURCE_GROUP" \
+  --template-file infra/main.bicep \
+  --parameters infra/main.bicepparam
+
+FUNCTION_APP=$(az deployment group show -g "$RESOURCE_GROUP" -n kopi \
+  --query properties.outputs.functionAppName.value -o tsv)
+STATIC_WEB_APP=$(az deployment group show -g "$RESOURCE_GROUP" -n kopi \
+  --query properties.outputs.staticWebAppName.value -o tsv)
+API_BASE_URL=$(az deployment group show -g "$RESOURCE_GROUP" -n kopi \
+  --query properties.outputs.apiBaseUrl.value -o tsv)
+```
+
+Deploy the Function code with Core Tools v4 (remote build installs the API
+dependencies), then build and deploy the frontend:
+
+```sh
+(cd api && func azure functionapp publish "$FUNCTION_APP" --javascript)
+npm ci
+NEXT_PUBLIC_API_BASE_URL="$API_BASE_URL" npm run build
+SWA_CLI_DEPLOYMENT_TOKEN="$(az staticwebapp secrets list \
+  --name "$STATIC_WEB_APP" --resource-group "$RESOURCE_GROUP" \
+  --query properties.apiKey -o tsv)" \
+  npx @azure/static-web-apps-cli deploy ./out --env production
+
+az deployment group show -g "$RESOURCE_GROUP" -n kopi \
+  --query properties.outputs.websiteUrl.value -o tsv
+```
+
+Treat the Static Web Apps deployment token as a secret. Do not echo it or commit
+it. Cosmos role propagation can take a few minutes after the first deployment.
+Open the website output, place an order, and check that its reference appears in
+the confirmation. If the API fails, the UI shows an error rather than a false
+success.
+Retry an unchanged order after a timeout: its request UUID is reused to prevent
+duplicates. This protection lasts for the current page; reloading after an
+uncertain result can create a second order. Confirm with the shop before
+resubmitting after a reload if the previous result was uncertain.
+
+The Function allows browser requests from the deployed Static Web Apps origin.
+For a custom domain, set `additionalAllowedOrigins` in `infra/main.bicepparam`
+to include its origin, for example `['https://kopi.example.com']`, then deploy
+infrastructure. List **all** additional origins; use no trailing slash.
+Custom-domain DNS and certificates are not provisioned by this template.
+
+### Public API
+
+`POST /api/orders` accepts JSON:
+
+```json
+{
+  "requestId": "01234567-89ab-4cde-8f01-23456789abcd",
+  "coffee": "latte",
+  "caffeine": 2,
+  "creamer": { "flavor": "gingerbread", "amount": 50 },
+  "name": "Customer",
+  "phone": "+12345678900"
+}
+```
+
+`caffeine` is `0` (decaf), `1` (50%), or `2` (100%). `creamer` is `null` or
+an allowed flavor (`brown-sugar`, `cinnamon-coffee-cake`, `gingerbread`) and
+an amount of `25`, `50`, `75`, or `100`. `requestId` must be a UUID v4; reuse
+the same UUID and payload for retries. New orders return 201, identical retries
+return 200, and reusing a UUID for a different order returns 409. Both successful
+responses contain `{ "order": ... }` with only public fields. Phone numbers not
+on the allow-list return 403 and nothing is stored.
+
+Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
+`GET /api/manage/orders` lists recent orders, and
+`PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
+(Azure Functions reserves routes beginning with `admin`.)
+
+`GET /api/orders` is not supported. There is deliberately no public queue,
+customer lookup, or public status-write endpoint.
+
+`GET /api/beans` returns `{ "bean": { "name": "...", "url": "https://..." } }`,
+with `url` set to `null` when absent or not `https://`, or `{ "bean": null }`
+when no valid bean is configured. Responses may be cached for 60 seconds. The
+API cannot change the bean; edit it in Data Explorer.
+
+**Before exposing this anonymous ordering API to untrusted traffic**, add
+server-verified bot protection and gateway rate limits (for example Azure API
+Management), usage budgets/alerts, and a privacy notice/consent policy appropriate
+to your deployment. CORS is not authentication or abuse prevention; non-browser
+clients can submit orders. Function concurrency limits bound execution, not
+per-client requests. The template does not
+include a WAF, private networking, or abuse prevention.
+
+## WhatsApp (deferred)
+
+As selected during setup, **no WhatsApp messages are sent in this version**.
+No provider, token, phone number, or notification-success state is configured.
+Storing an order does not imply a message was delivered.
+
+To enable notifications later, choose Meta WhatsApp Cloud API or Twilio, register
+a sender, and configure the shop recipient and provider-approved message
+template/consent requirements. Keep provider tokens in Key Vault or secure
+Function App settings, never the frontend or Bicep parameter files. A separate
+Cosmos change-feed notification worker with durable retry/dead-letter handling
+and duplicate-delivery protection should send the shop's received-order message
+without making successful order storage depend on WhatsApp availability.

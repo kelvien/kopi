@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isAdmin, listOrders, parsePasscodes, prepDurationMs, updateOrderStatus } from '../src/admin.js';
+
+const passcodeA = 'a'.repeat(32);
+const passcodeB = 'b'.repeat(40);
+const id = '01234567-89ab-4cde-8f01-23456789abcd';
+const order = {
+  id,
+  coffee: 'latte',
+  caffeine: 2,
+  creamer: null,
+  customer: { name: 'Customer', phone: '+12345678900' },
+  status: 'received',
+  createdAt: '2026-12-11T00:00:00.000Z',
+  _etag: 'internal',
+};
+
+function memoryRepository() {
+  const documents = new Map([[id, { ...order }]]);
+  return {
+    documents,
+    async listRecent() { return [...documents.values()]; },
+    async updateStatus(orderId, status, updatedAt) {
+      const existing = documents.get(orderId);
+      if (!existing) return undefined;
+      Object.assign(existing, { status, updatedAt });
+      existing.statusHistory = [...(existing.statusHistory ?? []), { status, at: updatedAt }];
+      return existing;
+    },
+  };
+}
+
+test('accepts only configured passcodes of at least 32 characters', () => {
+  const passcodes = parsePasscodes(` ${passcodeA} , short, ${passcodeB}`);
+  assert.deepEqual(passcodes, [passcodeA, passcodeB]);
+  assert.equal(isAdmin(passcodeA, passcodes), true);
+  assert.equal(isAdmin(passcodeB, passcodes), true);
+  assert.equal(isAdmin('short', passcodes), false);
+  assert.equal(isAdmin(undefined, passcodes), false);
+  assert.equal(isAdmin(passcodeA, parsePasscodes(undefined)), false);
+});
+
+test('lists orders with customer details but without database metadata', async () => {
+  const result = await listOrders(memoryRepository());
+  assert.equal(result.jsonBody.orders[0].name, 'Customer');
+  assert.equal(result.jsonBody.orders[0].phone, '+12345678900');
+  assert.equal(result.jsonBody.orders[0]._etag, undefined);
+});
+
+test('updates to an allowed status and rejects invalid requests', async () => {
+  const repository = memoryRepository();
+  const updated = await updateOrderStatus(id.toUpperCase(), { status: 'ready' }, repository);
+  assert.equal(updated.status, 200);
+  assert.equal(updated.jsonBody.order.status, 'ready');
+  assert.ok(updated.jsonBody.order.updatedAt);
+  assert.equal((await updateOrderStatus(id, { status: 'done' }, repository)).status, 400);
+  assert.equal((await updateOrderStatus('bad', { status: 'ready' }, repository)).status, 404);
+  assert.equal((await updateOrderStatus(id.replace('0123', '9999'), { status: 'ready' }, repository)).status, 404);
+  assert.equal(repository.documents.get(id).status, 'ready');
+});
+
+test('prep time uses the latest preparing before the latest ready', () => {
+  const at = (minute) => `2026-12-11T10:${String(minute).padStart(2, '0')}:00.000Z`;
+  const statusHistory = [
+    { status: 'received', at: at(0) },
+    { status: 'preparing', at: at(1) },
+    { status: 'received', at: at(2) },
+    { status: 'preparing', at: at(3) },
+    { status: 'ready', at: at(7) },
+    { status: 'picked-up', at: at(9) },
+  ];
+  assert.equal(prepDurationMs({ status: 'picked-up', statusHistory }), 4 * 60000);
+  assert.equal(prepDurationMs({ status: 'preparing', statusHistory }), null);
+  assert.equal(prepDurationMs({ status: 'ready', statusHistory: statusHistory.slice(0, 2).concat([{ status: 'ready', at: at(5) }]) }), 4 * 60000);
+  assert.equal(prepDurationMs({ status: 'ready', statusHistory: [{ status: 'ready', at: at(1) }] }), null);
+  assert.equal(prepDurationMs({ status: 'ready' }), null);
+});
+
+test('status updates are recorded with their time', async () => {
+  const repository = memoryRepository();
+  await updateOrderStatus(id, { status: 'preparing' }, repository);
+  await updateOrderStatus(id, { status: 'ready' }, repository);
+  const history = repository.documents.get(id).statusHistory;
+  assert.deepEqual(history.map((entry) => entry.status), ['preparing', 'ready']);
+  assert.ok(history.every((entry) => !Number.isNaN(Date.parse(entry.at))));
+});
+
+test('lists orders first in, first out', async () => {
+  const newer = { ...order, id: '11111111-1111-4111-8111-111111111111', createdAt: '2026-12-11T00:05:00.000Z' };
+  const result = await listOrders({ listRecent: async () => [newer, order] });
+  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.id), [order.id, newer.id]);
+});
+
+test('shows the grind size that matches the order caffeine level', async () => {
+  const bean = { name: 'Peru', fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
+  const result = await listOrders({ listRecent: async () => [
+    { ...order, caffeine: 1, bean },
+    { ...order, id: '11111111-1111-4111-8111-111111111111', caffeine: 0, bean: { name: 'Peru' } },
+  ] });
+  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.bean), [
+    { id: null, name: 'Peru', grindSize: 14 }, { id: null, name: 'Peru', grindSize: null },
+  ]);
+  assert.equal((await listOrders({ listRecent: async () => [order] })).jsonBody.orders[0].bean, null);
+});

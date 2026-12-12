@@ -1,0 +1,81 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+
+export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
+export const minPasscodeLength = 32;
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// ADMIN_PASSCODES holds one passcode per admin, separated by commas.
+export function parsePasscodes(setting) {
+  if (typeof setting !== 'string') return [];
+  return setting.split(',').map((value) => value.trim()).filter((value) => value.length >= minPasscodeLength);
+}
+
+const digest = (value) => createHash('sha256').update(value).digest();
+
+export function isAdmin(provided, passcodes) {
+  if (typeof provided !== 'string' || !provided) return false;
+  const candidate = digest(provided);
+  // Compare against every passcode so timing doesn't reveal which one matched.
+  return passcodes.reduce((match, passcode) => timingSafeEqual(candidate, digest(passcode)) || match, false);
+}
+
+// Time from the most recent move into "preparing" to the "ready" that followed it.
+export function prepDurationMs(order) {
+  if (!['ready', 'picked-up'].includes(order.status) || !Array.isArray(order.statusHistory)) return null;
+  const history = order.statusHistory;
+  let readyIndex = -1;
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i]?.status === 'ready') { readyIndex = i; break; }
+  }
+  for (let i = readyIndex - 1; i >= 0; i -= 1) {
+    if (history[i]?.status === 'preparing') {
+      const ms = Date.parse(history[readyIndex].at) - Date.parse(history[i].at);
+      return Number.isFinite(ms) && ms >= 0 ? ms : null;
+    }
+  }
+  return null;
+}
+
+const grindKeys = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
+
+export function adminOrder(order) {
+  return {
+    id: order.id,
+    coffee: order.coffee,
+    caffeine: order.caffeine,
+    creamer: order.creamer === null ? null : {
+      flavor: order.creamer.flavor,
+      amount: order.creamer.amount,
+    },
+    name: order.customer?.name ?? '',
+    phone: order.customer?.phone ?? '',
+    status: order.status,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt ?? null,
+    prepMs: prepDurationMs(order),
+    bean: order.bean ? {
+      id: order.bean.id ?? null,
+      name: order.bean.name,
+      grindSize: order.bean[grindKeys[order.caffeine]] ?? null,
+    } : null,
+  };
+}
+
+export async function listOrders(repository) {
+  const orders = await repository.listRecent();
+  // First in, first out: the oldest order is served first.
+  const fifo = [...orders].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  return { status: 200, jsonBody: { orders: fifo.map(adminOrder) } };
+}
+
+export async function updateOrderStatus(id, body, repository) {
+  if (typeof id !== 'string' || !uuid.test(id)) {
+    return { status: 404, jsonBody: { error: 'Order not found.' } };
+  }
+  if (!body || typeof body !== 'object' || !orderStatuses.includes(body.status)) {
+    return { status: 400, jsonBody: { error: `Status must be one of: ${orderStatuses.join(', ')}.` } };
+  }
+  const order = await repository.updateStatus(id.toLowerCase(), body.status, new Date().toISOString());
+  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  return { status: 200, jsonBody: { order: adminOrder(order) } };
+}
