@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, fetchActiveOrders, fetchCurrentBeans, submitOrder } from './api-client';
-import CoffeeOverlay, { brewingMessage, carryCoffeeOver, nextPaint, wait } from './coffee-overlay';
+import CoffeeOverlay, { brewingMessage, carryCoffeeOver, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
 
 const coffeeBrown = '#795332';
@@ -157,19 +157,17 @@ export default function OrderApp({ phone, name }) {
     pendingRequest.current ??= { signature, requestId: crypto.randomUUID() };
     submitting.current = true;
     setOrderError('');
-    setOrderStage('empty');
-    await nextPaint();
-    setOrderStage('checking');
-    const [result] = await Promise.allSettled([
-      submitOrder({ ...details, requestId: pendingRequest.current.requestId }),
-      wait(duration + messageHoldMs),
-    ]);
+    const { requestId } = pendingRequest.current;
+    const result = await runCoffeeWave({
+      setStage: setOrderStage,
+      duration,
+      minHoldMs: messageHoldMs,
+      task: () => submitOrder({ ...details, requestId }),
+    });
     if (result.status === 'rejected') {
       const error = result.reason;
       const rejected = [400, 403, 409, 415].includes(error.status);
       if (rejected) pendingRequest.current = null;
-      setOrderStage('failure');
-      await wait(duration);
       setOrderError(rejected ? error.message : `${error.message} If the result is uncertain, retry without changing the order to avoid duplicates.`);
       if (error.status === 409) checkActiveOrder();
       setOrderStage('idle');
@@ -178,8 +176,6 @@ export default function OrderApp({ phone, name }) {
     }
     rememberOrder(result.value.order, phone);
     pendingRequest.current = null;
-    setOrderStage('success');
-    await wait(duration);
     carryCoffeeOver();
     router.push('/orders/');
   }

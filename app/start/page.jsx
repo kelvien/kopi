@@ -6,7 +6,7 @@ import { Alert, Button, Container, Stack } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, checkPhone } from '../api-client';
 import CoffeeOverlay, {
-  brewingHoldMs, brewingMessage, carriedCoffeeOver, carryCoffeeOver, clearCoffeeCarryOver, nextPaint, wait,
+  brewingHoldMs, brewingMessage, runCoffeeWave, useCoffeeCover,
 } from '../coffee-overlay';
 import { getStoredCustomer, storeCustomer } from '../phone-cookie';
 import { updatePhoneDigits } from '../phone-digits';
@@ -24,32 +24,16 @@ export default function Page() {
   const reduceMotion = useReducedMotion();
   const duration = reduceMotion ? 0 : fillDurationMs;
   const carryOverDuration = reduceMotion ? 0 : carryOverDrainMs;
-  // Starts covered (including in the prerendered HTML) so a returning customer never sees the form
-  // before going to the order page: full → drain → hidden.
-  const [coverStage, setCoverStage] = useState('full');
+  // Covered on arrival so a returning customer never sees the form before going to the order page.
+  const { stage: coverStage, uncover, leave, carried } = useCoffeeCover(carryOverDuration);
   const loading = checkStage !== 'idle';
   const phone = `+${digits.join('')}`;
 
   useEffect(() => {
-    if (getStoredCustomer()) {
-      carryCoffeeOver();
-      router.replace('/');
-      return undefined;
-    }
+    if (getStoredCustomer()) leave('/');
     // Hold the brewing message when another page sent the visitor here; otherwise uncover right away.
-    const hold = carriedCoffeeOver() ? brewingHoldMs : 0;
-    clearCoffeeCarryOver();
-    let drainTimer;
-    const holdTimer = setTimeout(() => {
-      setCoverStage('drain');
-      drainTimer = setTimeout(() => setCoverStage('hidden'), carryOverDuration);
-    }, hold);
-    return () => {
-      clearTimeout(holdTimer);
-      clearTimeout(drainTimer);
-    };
-    // Runs once on arrival; later stages must not restart the drain.
-  }, []);
+    else uncover(carried() ? brewingHoldMs : 0);
+  }, [leave, uncover, carried]);
 
   function updateDigits(index, text) {
     const result = updatePhoneDigits(digits, index, text);
@@ -85,21 +69,15 @@ export default function Page() {
     }
     submitting.current = true;
     setError('');
-    setCheckStage('empty');
-    await nextPaint();
-    setCheckStage('checking');
-    const [result] = await Promise.allSettled([
-      checkPhone(phone).then(({ name }) => storeCustomer(phone, name)),
-      wait(duration),
-    ]);
+    const result = await runCoffeeWave({
+      setStage: setCheckStage,
+      duration,
+      task: () => checkPhone(phone).then(({ name }) => storeCustomer(phone, name)),
+    });
     if (result.status === 'fulfilled') {
-      setCheckStage('success');
-      await wait(duration);
       router.push('/');
       return;
     }
-    setCheckStage('failure');
-    await wait(duration);
     setError(result.reason.message);
     setCheckStage('idle');
     submitting.current = false;

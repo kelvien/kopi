@@ -1,13 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Container, Group, Loader, Stack, Table, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { fetchActiveOrders } from '../api-client';
-import CoffeeOverlay, {
-  brewingHoldMs, brewingMessage, carryCoffeeOver, clearCoffeeCarryOver, wait,
-} from '../coffee-overlay';
+import CoffeeOverlay, { brewingMessage, useCoffeeCover } from '../coffee-overlay';
 import DevPhoneReset from '../dev-phone-reset';
 import OrderConfirmation from '../order-confirmation';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
@@ -18,7 +15,6 @@ const statusLabels = { received: 'Received', preparing: 'Preparing', ready: 'Rea
 const statusColors = { received: 'gray', preparing: 'orange', ready: 'green' };
 
 export default function OrdersPage() {
-  const router = useRouter();
   const [phone, setPhone] = useState(null);
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState('');
@@ -26,48 +22,19 @@ export default function OrdersPage() {
   const [attempt, setAttempt] = useState(0);
   const reduceMotion = useReducedMotion();
   const duration = reduceMotion ? 0 : 700;
-  // The page starts covered (including in the prerendered HTML) so nothing shows until the customer's
-  // order is confirmed: full → drain → hidden. Leaving refills it first so the next page starts covered.
-  const [overlayStage, setOverlayStage] = useState('full');
-  const stageRef = useRef('full');
-  const mountedAt = useRef(0);
-  const leaving = useRef(false);
-  const setStage = (stage) => { stageRef.current = stage; setOverlayStage(stage); };
-
-  const leave = useCallback(async (path) => {
-    if (leaving.current) return;
-    leaving.current = true;
-    if (stageRef.current !== 'full') {
-      setStage('full');
-      await wait(duration);
-    }
-    carryCoffeeOver();
-    router.replace(path);
-  }, [duration, router]);
+  // Covered until the customer's order is confirmed, so the queue never shows before a redirect.
+  const { stage: overlayStage, uncover, leave } = useCoffeeCover(duration);
 
   useEffect(() => {
-    mountedAt.current = Date.now();
-    clearCoffeeCarryOver();
     const customer = getStoredCustomer();
     if (!customer) leave('/start/');
     else setPhone(customer.phone);
   }, [leave]);
 
-  // Uncover once the first load shows the customer's order (or an error), keeping the brewing message up
-  // for brewingHoldMs from arrival so it can be read.
   const ready = orders !== null || Boolean(error);
   useEffect(() => {
-    if (!ready || stageRef.current !== 'full' || leaving.current) return undefined;
-    let drainTimer;
-    const holdTimer = setTimeout(() => {
-      setStage('drain');
-      drainTimer = setTimeout(() => setStage('hidden'), duration);
-    }, Math.max(0, brewingHoldMs - (Date.now() - mountedAt.current)));
-    return () => {
-      clearTimeout(holdTimer);
-      clearTimeout(drainTimer);
-    };
-  }, [ready, duration]);
+    if (ready) uncover();
+  }, [ready, uncover]);
 
   // Loads once on arrival and again only when the customer taps Refresh order queue.
   useEffect(() => {

@@ -1,13 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Alert, Button, Container, Stack } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { checkPhone, fetchActiveOrders } from './api-client';
-import CoffeeOverlay, {
-  brewingHoldMs, brewingMessage, carryCoffeeOver, clearCoffeeCarryOver,
-} from './coffee-overlay';
+import CoffeeOverlay, { brewingMessage, useCoffeeCover } from './coffee-overlay';
 import DevPhoneReset from './dev-phone-reset';
 import OrderApp from './order-app';
 import { clearStoredPhone, getStoredCustomer, storeCustomer } from './phone-cookie';
@@ -15,36 +12,23 @@ import { clearStoredPhone, getStoredCustomer, storeCustomer } from './phone-cook
 const drainDurationMs = 700;
 
 export default function OrderPage() {
-  const router = useRouter();
   const [customer, setCustomer] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
-  // full while loading, then held for brewingHoldMs so the message can be read → drain → hidden.
-  const [overlayStage, setOverlayStage] = useState('full');
   const reduceMotion = useReducedMotion();
   const duration = reduceMotion ? 0 : drainDurationMs;
+  // Covered while loading, then the brewing message stays up briefly before draining.
+  const { stage: overlayStage, uncover, leave } = useCoffeeCover(duration);
   const ready = Boolean(customer || error);
 
   useEffect(() => {
-    if (!ready) return undefined;
-    let drainTimer;
-    const holdTimer = setTimeout(() => {
-      setOverlayStage('drain');
-      drainTimer = setTimeout(() => setOverlayStage('hidden'), duration);
-    }, brewingHoldMs);
-    return () => {
-      clearTimeout(holdTimer);
-      clearTimeout(drainTimer);
-    };
-  }, [ready, duration]);
+    if (ready) uncover();
+  }, [ready, uncover]);
 
   useEffect(() => {
-    // This page always starts covered, so a carried-over flag isn't needed here.
-    clearCoffeeCarryOver();
     const stored = getStoredCustomer();
     if (!stored) {
-      carryCoffeeOver();
-      router.replace('/start/');
+      leave('/start/');
       return;
     }
     const controller = new AbortController();
@@ -57,8 +41,7 @@ export default function OrderPage() {
       const orders = await fetchActiveOrders(current.phone, controller.signal).catch(() => []);
       if (controller.signal.aborted) return;
       if (orders.some((order) => order.mine)) {
-        carryCoffeeOver();
-        router.replace('/orders/');
+        leave('/orders/');
         return;
       }
       setCustomer(current);
@@ -66,14 +49,13 @@ export default function OrderPage() {
       if (controller.signal.aborted) return;
       if (err.status === 400 || err.status === 403) {
         clearStoredPhone();
-        carryCoffeeOver();
-        router.replace('/start/');
+        leave('/start/');
       } else {
         setError(err.message);
       }
     });
     return () => controller.abort();
-  }, [router, attempt]);
+  }, [leave, attempt]);
 
   return (
     <>
