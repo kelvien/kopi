@@ -78,8 +78,9 @@ test('notifies preparing and ready orders with a subscription', async () => {
     ['Kopi is ready!', 'Alex, your cortado is ready for pickup.'],
   ]);
   assert.equal(sent[0].target, subscription);
-  // Both share a tag so the ready notification replaces the preparing one.
-  assert.equal(sent[0].payload.tag, sent[1].payload.tag);
+  // Each status has its own tag, so "being prepared" and "ready" both stay visible.
+  assert.equal(sent[0].payload.tag, `order-${id}-preparing`);
+  assert.equal(sent[1].payload.tag, `order-${id}-ready`);
   assert.doesNotMatch(JSON.stringify(sent), /\+12345678900/);
 });
 

@@ -176,8 +176,8 @@ asks for permission, and the order saves a web push subscription. When an admin
 marks the order `preparing` (**Preparing your Kopi**: "Alex, your decaf latte is
 being prepared.") or `ready` (**Kopi is ready!**: "Alex, your half-caff cortado is
 ready for pickup."), the API sends a notification, even if
-Kopi is closed. The ready notification replaces the preparing one rather than
-stacking, and still alerts with a new banner. Tapping either opens Kopi. Other status changes don't notify, and a
+Kopi is closed. Each is a separate notification, so both stay in the
+notification center. Tapping either opens Kopi. Other status changes don't notify, and a
 notification failure never blocks the status change. Subscriptions that the
 push service reports as expired are removed from the order.
 

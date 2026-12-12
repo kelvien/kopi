@@ -71,8 +71,9 @@ export function statusNotification(order) {
   return {
     title: message.title,
     body: message.body(order.customer?.name, coffee),
-    // One tag per order, so "ready" replaces "being prepared" instead of stacking; public/sw.js still alerts for it.
-    tag: `order-${order.id}`,
+    // One tag per order and status: "being prepared" and "ready" both stay in Notification Center,
+    // and a repeated status replaces its own earlier notification.
+    tag: `order-${order.id}-${order.status}`,
     url: '/order/',
   };
 }

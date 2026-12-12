@@ -6,20 +6,14 @@ self.addEventListener('push', (event) => {
   } catch {
     // Show a generic notification for an unexpected payload.
   }
-  event.waitUntil((async () => {
-    const tag = typeof data.tag === 'string' && data.tag ? data.tag : undefined;
-    // A notification with the same tag would otherwise be replaced silently, so "ready" wouldn't alert
-    // while "being prepared" is still showing. Close the earlier one and alert again.
-    if (tag) {
-      for (const earlier of await self.registration.getNotifications({ tag })) earlier.close();
-    }
-    await self.registration.showNotification(data.title || 'Kopi', {
-      body: data.body || 'Your order has an update.',
-      icon: '/favicon.png',
-      ...(tag && { tag, renotify: true }),
-      data: { url: data.url || '/order/' },
-    });
-  })());
+  const tag = typeof data.tag === 'string' && data.tag ? data.tag : undefined;
+  event.waitUntil(self.registration.showNotification(data.title || 'Kopi', {
+    body: data.body || 'Your order has an update.',
+    icon: '/favicon.png',
+    // renotify alerts again if the same status is sent twice, instead of replacing it silently.
+    ...(tag && { tag, renotify: true }),
+    data: { url: data.url || '/order/' },
+  }));
 });
 
 self.addEventListener('notificationclick', (event) => {
