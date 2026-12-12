@@ -33,7 +33,7 @@ function availableLevels(beans) {
 }
 
 function BeanName({ bean }) {
-  return bean.url ? <a href={bean.url}>{bean.name}</a> : bean.name;
+  return bean.url ? <a href={bean.url} target="_blank" rel="noreferrer">{bean.name}</a> : bean.name;
 }
 
 const creamerFlavors = [
