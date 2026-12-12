@@ -289,16 +289,15 @@ five sample orders from Dev, one in each status (received, preparing, ready,
 picked up, cancelled), placed in the hour before seeding; they expire with the
 orders container's 30-day TTL, and re-running the seed after that adds them again.
 
-In VS Code, **Terminal > Run Task > Kopi: dev** (or Shift+Cmd+B) starts the
-Cosmos emulator container, Azurite (data in `.azurite/`), the Functions API,
-and the site, each in its own terminal. **Kopi: dev (one terminal)**, or
-`npm run dev:all` in any terminal, starts the same services with labeled output
-in a single terminal; press Ctrl+C to stop them all. The tasks switch to the
-Node.js version in `.nvmrc` when nvm is installed, and `npm start` in `api/`
-runs Core Tools v4 through `npx`, so no global install is needed.
+`npm run dev:all` in any terminal, or **Terminal > Run Task > Kopi: dev** (or
+Shift+Cmd+B) in VS Code, starts the Cosmos emulator container, Azurite (data in
+`.azurite/`), the Functions API, and the site with labeled output in one
+terminal; press Ctrl+C to stop them all. It switches to the Node.js version in
+`.nvmrc` when nvm is installed, even if your default is older, and `npm start`
+in `api/` runs Core Tools v4 through `npx`, so no global install is needed.
 
-Starting again restarts: both first stop the site (port 5173) and Functions API
-(port 7071) if they were started from this checkout, and report anything else
+Starting again restarts: it first stops the site (port 5173) and Functions API
+(port 7071) if they were started from this checkout, and reports anything else
 holding those ports instead of stopping it. If Azurite is already listening on
 port 10000, it is reused. `npm run dev:stop` (or the **Kopi: stop** task) stops
 the site and API without starting them again; Azurite and the Cosmos emulator
