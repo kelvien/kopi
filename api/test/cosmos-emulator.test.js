@@ -18,11 +18,8 @@ test('uses the loopback emulator only when explicitly enabled in local developme
   }), /only available in local Functions development/);
 });
 
-test('rejects selecting the emulator and another backend together', () => {
-  assert.throws(() => getEmulatorOptions({
-    ...localEnv, KOPI_LOCAL_TEST_DATA: 'true',
-  }), /Disable KOPI_LOCAL_TEST_DATA and clear COSMOS_ENDPOINT/);
+test('rejects selecting the emulator and an Azure endpoint together', () => {
   assert.throws(() => getEmulatorOptions({
     ...localEnv, COSMOS_ENDPOINT: 'https://example.documents.azure.com/',
-  }), /Disable KOPI_LOCAL_TEST_DATA and clear COSMOS_ENDPOINT/);
+  }), /Clear COSMOS_ENDPOINT/);
 });

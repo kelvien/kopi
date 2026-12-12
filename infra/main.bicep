@@ -217,13 +217,13 @@ resource cosmosAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@
   dependsOn: [orders]
 }
 
-// The Function only reads the menu; edit it as an administrator in Data Explorer.
+// The admin page edits beans and allowed phones through the Function.
 resource menuAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
   parent: cosmos
-  name: guid(cosmos.id, functionApp.id, 'menu-reader')
+  name: guid(cosmos.id, functionApp.id, 'menu-contributor')
   properties: {
     principalId: functionApp.identity.principalId
-    roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000001'
+    roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002'
     scope: '${cosmos.id}/dbs/${databaseName}/colls/${menuContainerName}'
   }
   dependsOn: [menu]

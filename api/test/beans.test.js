@@ -58,6 +58,14 @@ test('order snapshot keeps grind sizes, which the public endpoint hides', async 
   assert.equal(await loadOrderBean(repositoryWith(undefined)), null);
 });
 
+test('order snapshot names the decaf bean that half caff is mixed with', async () => {
+  const repository = repositoryWith({ name: 'Peru', decafBeanTypeId: 'swiss-decaf' });
+  const { read } = repository;
+  repository.read = async (id) => (id === 'swiss-decaf' ? { id, type: 'bean', name: 'Swiss Water Decaf' } : read(id));
+  assert.deepEqual((await loadOrderBean(repository)).decafBean, { id: 'swiss-decaf', name: 'Swiss Water Decaf' });
+  assert.equal((await loadOrderBean(repositoryWith({ name: 'Peru', decafBeanTypeId: 'missing' }))).decafBean, undefined);
+});
+
 test('switching beans only changes the current-beans pointer', async () => {
   const documents = new Map([
     [currentBeanId, { id: currentBeanId, beanId: 'colombia' }],
