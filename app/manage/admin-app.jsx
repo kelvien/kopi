@@ -59,8 +59,8 @@ export default function AdminApp() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState({});
   const [tab, setTab] = useState('orders');
-  // Show newly placed orders by default; an empty filter shows every status.
-  const [statusFilter, setStatusFilter] = useState(['received']);
+  // An empty filter shows every status.
+  const [statusFilter, setStatusFilter] = useState([]);
   const visibleOrders = orders && (statusFilter.length
     ? orders.filter((order) => statusFilter.includes(order.status))
     : orders);
