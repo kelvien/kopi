@@ -294,8 +294,9 @@ node api/scripts/seed-cosmos-emulator.js
 The seed script keeps existing items. The sample menu allows `+12345678901` (named Dev)
 and sets a sample caffeinated bean and a sample decaf bean as current. It also adds
 five sample orders from Dev, one in each status (received, preparing, ready,
-picked up, cancelled), placed in the hour before seeding; they expire with the
-orders container's 30-day TTL, and re-running the seed after that adds them again.
+picked up, cancelled), placed in the hour before seeding. Re-running the seed
+resets those five orders (status, times, and saved beans) without touching other
+orders or the menu.
 
 `npm run dev:all` in any terminal, or **Terminal > Run Task > Kopi: dev** (or
 Shift+Cmd+B) in VS Code, starts the Cosmos emulator container, Azurite (data in

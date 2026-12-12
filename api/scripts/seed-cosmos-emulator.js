@@ -28,7 +28,8 @@ const sampleMenu = [
   sampleDecafBean,
 ];
 
-// Sample orders in each status, placed minutes before the seed runs. Fixed IDs keep re-runs from adding more.
+// Sample orders in each status, placed minutes before the seed runs. Fixed IDs keep re-runs from adding more;
+// each run resets them to this sample data.
 const devCustomer = { phone: '+12345678901', name: 'Dev' };
 const sampleOrders = [
   { n: 1, coffee: 'latte', caffeine: 2, creamer: null, history: [['received', 50], ['preparing', 45], ['ready', 41], ['picked-up', 38]] },
@@ -96,5 +97,5 @@ const { container: menu } = await database.containers.createIfNotExists({
 });
 await createMissing(menu, sampleMenu);
 const now = Date.now();
-await createMissing(orders, sampleOrders.map((order) => sampleOrder(order, now)));
+for (const order of sampleOrders) await orders.items.upsert(sampleOrder(order, now));
 console.log(`Seeded Cosmos emulator database "${database.id}" at ${options.endpoint}.`);
