@@ -6,6 +6,10 @@ param staticWebAppLocation = 'eastus2'
 param cosmosLocation = 'eastus2'
 param additionalAllowedOrigins = ['https://kopi.kelvien.com']
 // Can read and write all Cosmos DB data, for editing the menu in Data Explorer.
-param cosmosDataEditorPrincipalIds = ['c74150f9-c665-4347-9b94-5800e8b1b57c']
+// Comma-separated Entra object IDs from the COSMOS_DATA_EDITOR_PRINCIPAL_IDS environment variable.
+param cosmosDataEditorPrincipalIds = filter(
+  map(split(readEnvironmentVariable('COSMOS_DATA_EDITOR_PRINCIPAL_IDS', ''), ','), id => trim(id)),
+  id => !empty(id)
+)
 // Read from the ADMIN_PASSCODES environment variable so passcodes never live in the repo.
 param adminPasscodes = readEnvironmentVariable('ADMIN_PASSCODES', '')
