@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
-export const minPasscodeLength = 32;
+export const minPasscodeLength = 8;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 // ADMIN_PASSCODES holds one passcode per admin, separated by commas.

@@ -16,7 +16,7 @@ param cosmosLocation string = location
 @description('Additional browser origins, for example https://coffee.example.com. No trailing slash.')
 param additionalAllowedOrigins array = []
 
-@description('Comma-separated admin passcodes, one per admin, each at least 32 characters.')
+@description('Comma-separated admin passcodes, one per admin, each at least 8 characters.')
 @secure()
 param adminPasscodes string = ''
 

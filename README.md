@@ -114,11 +114,13 @@ show how long they took from Preparing to Ready (using the latest Preparing
 before the latest Ready). It is not linked from the order page and asks
 search engines not to index it.
 
-Admins sign in with a passcode. Each admin gets their own random passcode of at
-least 32 characters; shorter passcodes are ignored. Generate one per admin:
+Admins sign in with a passcode. Each admin gets their own passcode of at least
+8 characters; shorter passcodes are ignored. Longer random passcodes are much
+harder to guess, because the admin API has no lockout or rate limit. To generate
+one:
 
 ```sh
-openssl rand -base64 33
+openssl rand -base64 12
 ```
 
 Save them, comma-separated, as the `ADMIN_PASSCODES` repository secret, then
