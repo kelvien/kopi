@@ -1,6 +1,7 @@
+import { normalizePhone } from './allowed-phones.js';
+
 const coffees = new Set(['latte', 'cortado']);
 const flavors = new Set(['brown-sugar', 'cinnamon-coffee-cake', 'gingerbread']);
-const phonePattern = /^\+\d{11}$/;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function validateOrder(body) {
@@ -13,10 +14,8 @@ export function validateOrder(body) {
   if (!coffees.has(body.coffee) || ![0, 1, 2].includes(body.caffeine)) {
     return { error: 'Choose a valid coffee and caffeine level.' };
   }
-  if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 80) {
-    return { error: 'Enter a name of at most 80 characters.' };
-  }
-  if (typeof body.phone !== 'string' || !phonePattern.test(body.phone.trim())) {
+  const phone = normalizePhone(body.phone);
+  if (!phone) {
     return { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' };
   }
   if (body.creamer !== null && (
@@ -34,7 +33,7 @@ export function validateOrder(body) {
         flavor: body.creamer.flavor,
         amount: body.creamer.amount,
       },
-      customer: { name: body.name.trim(), phone: body.phone.trim() },
+      phone,
     },
   };
 }
@@ -59,20 +58,22 @@ function sameRequest(existing, incoming) {
     && existing.caffeine === incoming.caffeine
     && (existing.creamer?.flavor ?? null) === (incoming.creamer?.flavor ?? null)
     && (existing.creamer?.amount ?? null) === (incoming.creamer?.amount ?? null)
-    && existing.customer.name === incoming.customer.name
     && existing.customer.phone === incoming.customer.phone;
 }
 
-export async function createOrder(body, repository, isAllowedPhone, loadBean = async () => null) {
+export async function createOrder(body, repository, findCustomer, loadBean = async () => null) {
   const { value, error } = validateOrder(body);
   if (error) return { status: 400, jsonBody: { error } };
-  if (!(await isAllowedPhone(value.customer.phone))) {
+  const customer = await findCustomer(value.phone);
+  if (!customer) {
     return { status: 403, jsonBody: { error: 'This phone number is not approved to place orders.' } };
   }
 
   const createdAt = new Date().toISOString();
+  const { phone, ...details } = value;
   const order = {
-    ...value,
+    ...details,
+    customer,
     bean: await loadBean(),
     status: 'received',
     createdAt,

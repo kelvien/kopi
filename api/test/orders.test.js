@@ -7,7 +7,6 @@ const request = {
   coffee: 'latte',
   caffeine: 2,
   creamer: null,
-  name: ' Customer ',
   phone: '+12345678900',
 };
 
@@ -23,11 +22,11 @@ function memoryRepository() {
   };
 }
 
-const allowAll = async () => true;
+const allowAll = async (phone) => ({ name: 'Customer', phone });
 
 test('stores customer details but never returns them in the order confirmation', async () => {
   const repository = memoryRepository();
-  const result = await createOrder({ ...request, status: 'ready', secret: 'ignored' }, repository, allowAll);
+  const result = await createOrder({ ...request, name: 'Imposter', status: 'ready', secret: 'ignored' }, repository, allowAll);
   assert.equal(result.status, 201);
   assert.equal(repository.documents.get(request.requestId).customer.name, 'Customer');
   assert.equal(repository.documents.get(request.requestId).status, 'received');
@@ -50,7 +49,7 @@ test('rejects invalid input without writing', async () => {
   const repository = memoryRepository();
   for (const invalid of [
     null, [], {}, { ...request, requestId: 'bad' }, { ...request, coffee: 'mocha' },
-    { ...request, caffeine: 50 }, { ...request, name: ' ' }, { ...request, name: 'a'.repeat(81) },
+    { ...request, caffeine: 50 },
     { ...request, phone: '5551234' }, { ...request, phone: '+1234567890' },
     { ...request, phone: '+123456789001' }, { ...request, creamer: undefined },
     { ...request, creamer: { flavor: 'invalid', amount: 50 } },
@@ -73,6 +72,15 @@ test('retries are idempotent and mismatched retries do not expose the original o
   assert.equal(repository.documents.size, 1);
 });
 
+test('retries remain idempotent when the associated name changes', async () => {
+  const repository = memoryRepository();
+  const first = await createOrder(request, repository, allowAll);
+  const retry = await createOrder(request, repository, async (phone) => ({ phone, name: 'New name' }));
+  assert.equal(retry.status, 200);
+  assert.deepEqual(retry.jsonBody, first.jsonBody);
+  assert.equal(repository.documents.get(request.requestId).customer.name, 'Customer');
+});
+
 test('database failures propagate instead of reporting an accepted order', async () => {
   await assert.rejects(createOrder(request, {
     async create() { throw new Error('Database unavailable'); },
@@ -81,7 +89,7 @@ test('database failures propagate instead of reporting an accepted order', async
 
 test('rejects phone numbers outside the allow-list without writing', async () => {
   const repository = memoryRepository();
-  const result = await createOrder(request, repository, async (phone) => phone === '+19998887777');
+  const result = await createOrder(request, repository, async () => null);
   assert.equal(result.status, 403);
   assert.equal(repository.documents.size, 0);
 });

@@ -3,6 +3,83 @@ html {
   scroll-padding-bottom: calc(var(--order-footer-height) + env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
 }
 
+.entry-page {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  padding: var(--mantine-spacing-md);
+}
+
+.entry-page__form {
+  width: 100%;
+}
+
+.phone-input {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.phone-input legend {
+  padding: 0;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}
+
+.phone-input p {
+  margin: 0 0 var(--mantine-spacing-xs);
+  color: var(--mantine-color-dimmed);
+  font-size: var(--mantine-font-size-xs);
+}
+
+.phone-input__row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.phone-input__digits {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 0.25rem;
+  width: 100%;
+}
+
+.phone-input__digits input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-default);
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font: inherit;
+  font-size: 1.125rem;
+  text-align: center;
+}
+
+.phone-input__digits input:focus {
+  outline: 2px solid #795332;
+  outline-offset: 1px;
+}
+
+@media (max-width: 30em) {
+  .phone-input__row {
+    align-items: flex-start;
+  }
+
+  .phone-input__row > span {
+    line-height: 2.75rem;
+  }
+
+  .phone-input__digits {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
 .app-shell {
   display: flex;
   flex-direction: column;

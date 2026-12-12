@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { Alert, AppShell, Button, Checkbox, Container, Fieldset, NativeSelect, SegmentedControl, Slider, Stack, Text, TextInput } from '@mantine/core';
+import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, fetchCurrentBean, submitOrder } from './api-client';
 
@@ -75,7 +75,7 @@ function CoffeeIcon({ type, selected }) {
   );
 }
 
-export default function OrderApp() {
+export default function OrderApp({ phone }) {
   const [coffee, setCoffee] = useState('latte');
   const [caffeine, setCaffeine] = useState(2);
   const [withCreamer, setWithCreamer] = useState(false);
@@ -84,8 +84,6 @@ export default function OrderApp() {
   const [orderStage, setOrderStage] = useState('idle');
   const [greeting, setGreeting] = useState('Good morning');
   const [bean, setBean] = useState(null);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
   const [orderError, setOrderError] = useState('');
   const [submittedOrder, setSubmittedOrder] = useState(null);
   const pendingRequest = useRef(null);
@@ -111,7 +109,7 @@ export default function OrderApp() {
     event.preventDefault();
     if (submitting.current || locked || flavorError) return;
     const details = {
-      coffee, caffeine, name, phone,
+      coffee, caffeine, phone,
       creamer: withCreamer ? { flavor: creamerFlavor, amount: creamerAmount } : null,
     };
     const signature = JSON.stringify(details);
@@ -281,37 +279,6 @@ export default function OrderApp() {
                 </Stack>
               )}
             </Stack>
-            <Fieldset
-              legend="Who is this coffee for?"
-              styles={{ legend: { fontWeight: 500 } }}
-              disabled={locked}
-            >
-              <Stack gap="sm">
-                <TextInput
-                  label="Name"
-                  name="name"
-                  autoComplete="name"
-                  required
-                  maxLength={80}
-                  value={name}
-                  onChange={(event) => setName(event.currentTarget.value)}
-                />
-                <TextInput
-                  label="WhatsApp phone number"
-                  name="phone"
-                  type="tel"
-                  autoComplete="tel"
-                  description="For order updates (your phone number will not be shared with anyone)"
-                  placeholder="+12345678900"
-                  required
-                  pattern="\+[0-9]{11}"
-                  title="11 digits with country and area code, e.g. +12345678900"
-                  maxLength={16}
-                  value={phone}
-                  onChange={(event) => setPhone(event.currentTarget.value)}
-                />
-              </Stack>
-            </Fieldset>
           </Stack>
         </Container>
       </AppShell.Main>
