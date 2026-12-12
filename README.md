@@ -226,6 +226,8 @@ The template provisions infrastructure, **not application code**. Use an Azure
 subscription and credentials authorized to create the resources and Cosmos SQL
 role assignments. Choose a region supporting Flex Consumption and serverless
 Cosmos. Static Web Apps has its own region parameter, defaulting to `eastus2`.
+Cosmos DB also has its own region parameter, `cosmosLocation`, set to `eastus2`
+in `infra/main.bicepparam` because East US had no capacity for new accounts.
 Use only lowercase letters and digits for `namePrefix`.
 
 ### GitHub Actions
