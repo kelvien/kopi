@@ -1,0 +1,61 @@
+{
+  // Terminal > Run Task > "Kopi: dev" (or Shift+Cmd+B) starts the Cosmos emulator, Azurite, the Functions API, and the site.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Kopi: dev",
+      "dependsOn": ["Cosmos emulator", "Azurite", "Functions API", "Next.js site"],
+      "dependsOrder": "parallel",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Cosmos emulator",
+      "detail": "Starts the kopi-cosmos-emulator Docker container created in the README.",
+      "type": "shell",
+      "command": "docker start kopi-cosmos-emulator",
+      "presentation": { "group": "kopi", "reveal": "silent" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Azurite",
+      "detail": "Functions host storage on ports 10000-10002.",
+      "type": "shell",
+      "command": "npx --yes azurite --silent --location .azurite",
+      "isBackground": true,
+      "presentation": { "group": "kopi" },
+      "problemMatcher": {
+        "owner": "kopi-azurite",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": { "activeBegins": true, "beginsPattern": "Azurite", "endsPattern": "successfully listening" }
+      }
+    },
+    {
+      "label": "Functions API",
+      "detail": "Azure Functions on http://localhost:7071 (needs Core Tools v4).",
+      "type": "shell",
+      "command": "npm start",
+      "options": { "cwd": "${workspaceFolder}/api" },
+      "isBackground": true,
+      "presentation": { "group": "kopi" },
+      "problemMatcher": {
+        "owner": "kopi-functions",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": { "activeBegins": true, "beginsPattern": "Azure Functions Core Tools", "endsPattern": "Worker process started and initialized" }
+      }
+    },
+    {
+      "label": "Next.js site",
+      "detail": "Site on http://localhost:5173.",
+      "type": "shell",
+      "command": "npm run dev",
+      "isBackground": true,
+      "presentation": { "group": "kopi" },
+      "problemMatcher": {
+        "owner": "kopi-next",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": { "activeBegins": true, "beginsPattern": "next dev", "endsPattern": "Ready in" }
+      }
+    }
+  ]
+}

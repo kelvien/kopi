@@ -276,7 +276,12 @@ node api/scripts/seed-cosmos-emulator.js
 The seed script keeps existing items. The sample menu allows `+12025550123`
 and sets a sample caffeinated bean and a sample decaf bean as current.
 
-Start Azurite separately, then start the API and frontend in separate terminals:
+In VS Code, **Terminal > Run Task > Kopi: dev** (or Shift+Cmd+B) starts the
+Cosmos emulator container, Azurite (data in `.azurite/`), the Functions API,
+and the site, each in its own terminal. VS Code's terminals must use Node.js 22
+and have Core Tools on the `PATH`.
+
+Or start Azurite separately, then start the API and frontend in separate terminals:
 
 ```sh
 cd api
