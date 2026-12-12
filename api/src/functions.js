@@ -11,7 +11,9 @@ import {
   addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean,
 } from './menu-admin.js';
 import { createOrder } from './orders.js';
+import { getPhoto, maxPhotoBytes, photoContainer, saveOrderPhoto } from './photos.js';
 import { notifyOrderStatus, pushConfig, pushSender, saveOrderSubscription } from './push.js';
+import { BlobServiceClient } from '@azure/storage-blob';
 
 const emulatorOptions = getEmulatorOptions(process.env);
 const webPush = pushConfig(process.env);
@@ -96,6 +98,15 @@ function repository(setting) {
         throw error;
       }
     },
+    setPhoto: async (id, photo) => {
+      try {
+        const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/photo', value: photo }]);
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
     setPushSubscription: async (id, subscription) => {
       try {
         const { resource } = await container.item(id, id).patch([
@@ -118,6 +129,39 @@ function repository(setting) {
 }
 
 const securityHeaders = { 'X-Content-Type-Options': 'nosniff' };
+
+// Coffee photos live in the Functions storage account (Azurite locally).
+let photoBlobs;
+async function photoStore() {
+  if (!photoBlobs) {
+    if (!process.env.AzureWebJobsStorage) throw new Error('Missing AzureWebJobsStorage');
+    const container = BlobServiceClient.fromConnectionString(process.env.AzureWebJobsStorage)
+      .getContainerClient(photoContainer);
+    photoBlobs = container.createIfNotExists().then(() => container, (error) => {
+      photoBlobs = undefined;
+      throw error;
+    });
+  }
+  const container = await photoBlobs;
+  return {
+    put: (name, bytes, metadata) => container.getBlockBlobClient(name).uploadData(bytes, {
+      blobHTTPHeaders: { blobContentType: 'image/jpeg' },
+      metadata,
+    }),
+    get: async (name) => {
+      try {
+        return await container.getBlockBlobClient(name).downloadToBuffer();
+      } catch (error) {
+        if (error.statusCode === 404) return undefined;
+        throw error;
+      }
+    },
+    delete: (name) => container.getBlockBlobClient(name).deleteIfExists(),
+  };
+}
+
+// The public URL of a coffee photo, served by the photo function on this host.
+const photoUrlFor = (request) => (id) => `${new URL(request.url).origin}/api/photos/${id}.jpg`;
 
 app.http('orders', {
   route: 'orders',
@@ -271,7 +315,7 @@ app.http('manageOrderStatus', {
     return updateOrderStatus(request.params.id, body, orders, async (order) => {
       if (!sendPush) return;
       try {
-        await notifyOrderStatus(order, orders, sendPush);
+        await notifyOrderStatus(order, orders, sendPush, photoUrlFor(request));
       } catch (error) {
         // Push errors can echo the subscription endpoint; log only the status code.
         context.warn('Order notification failed', { statusCode: error?.statusCode ?? 'internal' });
@@ -296,6 +340,41 @@ app.http('manageOrderHalfCaffGrind', {
   handler: adminHandler(withJsonBody((request, body) => (
     setHalfCaffGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'))
   ))),
+});
+
+// The body is the JPEG itself, not JSON.
+app.http('manageOrderPhoto', {
+  route: 'manage/orders/{id}/photo',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(async (request) => {
+    if (Number(request.headers.get('content-length')) > maxPhotoBytes) {
+      return { status: 413, jsonBody: { error: 'The photo is too large.' } };
+    }
+    const bytes = Buffer.from(await request.arrayBuffer());
+    return saveOrderPhoto(
+      request.params.id,
+      request.headers.get('content-type'),
+      bytes,
+      repository('COSMOS_CONTAINER'),
+      await photoStore(),
+    );
+  }),
+});
+
+app.http('photo', {
+  route: 'photos/{name}',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    try {
+      const response = await getPhoto(request.params.name, await photoStore());
+      return { ...response, headers: { ...securityHeaders, 'Cache-Control': 'no-store', ...response.headers } };
+    } catch (error) {
+      context.error('Photo request failed', { code: error.statusCode ?? 'internal' });
+      return { status: 503, headers: { ...securityHeaders, 'Cache-Control': 'no-store' }, jsonBody: { error: 'Photos are temporarily unavailable.' } };
+    }
+  },
 });
 
 app.http('manageMenu', {

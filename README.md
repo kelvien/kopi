@@ -189,6 +189,24 @@ beans and sets the current caffeinated and decaf beans, and the **Customers**
 tab adds or removes allowed phone numbers with their names. It is not linked from the order page and asks
 search engines not to index it.
 
+### Coffee photos
+
+Clicking **Ready →** on a preparing order opens **Snap the coffee**. **Take
+photo** opens the camera on a phone, or a file picker on a computer. Choose
+**Save photo & mark ready**, or **Mark ready without photo** to skip the photo.
+The browser converts photos (including iPhone HEIC) to JPEG at up to 1600 pixels.
+The order card shows the photo; select it to open the full size. **Retake photo**
+replaces the order's photo.
+
+Photos are stored as `{photoId}.jpg` in the `coffee-photos` Blob container in
+the Functions storage account (Azurite locally). Unlike orders, they never
+expire. Each blob's metadata records the coffee, caffeine level, and time taken,
+but not customer details. The order saves `photo: { id, takenAt }`. The API
+serves photos at `/api/photos/{photoId}.jpg` without a passcode, so anyone with
+a photo's random URL can view it. The container itself stays private.
+Run **Deploy Azure infrastructure** once to create the container and raise the
+API request limit to 1 MiB for uploads.
+
 Admins sign in with a passcode. Each admin gets their own passcode of at least
 8 characters; shorter passcodes are ignored. Longer random passcodes are much
 harder to guess, because the admin API has no lockout or rate limit. To generate
@@ -215,7 +233,9 @@ marks the order `preparing` (**Preparing your Kopi**: "Alex, your decaf latte is
 being prepared.") or `ready` (**Kopi is ready!**: "Alex, your half-caff cortado is
 ready for pickup."), the API sends a notification, even if
 Kopi is closed. Each is a separate notification, so both stay in the
-notification center. Tapping either opens Kopi. Other status changes don't notify, and a
+notification center. If the order has a [coffee photo](#coffee-photos), the
+ready notification shows it; Android and desktop Chrome and Edge display it,
+while Safari and iPhone ignore it. Tapping either opens Kopi. Other status changes don't notify, and a
 notification failure never blocks the status change. Subscriptions that the
 push service reports as expired are removed from the order.
 

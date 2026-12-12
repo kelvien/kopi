@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Tabs, Text, Textarea, TextInput, Title,
+  Alert, Badge, Button, Card, Container, Group, Image, PasswordInput, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, fetchAdminOrders, updateAdminHalfCaffGrind, updateAdminOrderNote, updateAdminOrderStatus,
+  apiConfigured, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderNote, updateAdminOrderStatus,
+  uploadAdminOrderPhoto,
 } from '../api-client';
 import MenuManager from './menu-manager';
+import ReadyPhotoDialog from './ready-photo';
 
 const coffeeBrown = '#795332';
 const passcodeKey = 'kopi-admin-passcode';
@@ -154,6 +156,9 @@ export default function AdminApp() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState({});
   const [tab, setTab] = useState('current');
+  // The order whose "Ready" photo dialog is open.
+  const [photoOrderId, setPhotoOrderId] = useState(null);
+  const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
   const orderTab = orderTabs[tab];
   // Current orders are served oldest first (the API's order); past orders show the most recent first.
   const visibleOrders = orders && orderTab && (() => {
@@ -216,6 +221,27 @@ export default function AdminApp() {
     } finally {
       setSaving((current) => ({ ...current, [id]: false }));
     }
+  }
+
+  // Errors are shown in the photo dialog; returns false if the admin was signed out.
+  async function uploadPhoto(photo) {
+    const id = photoOrderId;
+    try {
+      const updated = await uploadAdminOrderPhoto(passcode, id, photo);
+      setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
+      return true;
+    } catch (uploadError) {
+      if (uploadError.status !== 401) throw uploadError;
+      setPhotoOrderId(null);
+      signOut(uploadError.message);
+      return false;
+    }
+  }
+
+  async function markPhotoOrderReady() {
+    const id = photoOrderId;
+    setPhotoOrderId(null);
+    await changeStatus(id, 'ready');
   }
 
   // Saves a note or half-caff grind size; returns whether it was saved.
@@ -316,6 +342,11 @@ export default function AdminApp() {
                             </Text>
                           </Stack>
                         </Group>
+                        {order.photoId && (
+                          <a href={photoUrl(order.photoId)} target="_blank" rel="noreferrer" style={{ alignSelf: 'flex-start' }}>
+                            <Image src={photoUrl(order.photoId)} alt={`Photo of ${order.name}'s coffee`} radius="md" w={200} h={150} fit="cover" />
+                          </a>
+                        )}
                         {order.caffeine === 1 && (
                           <HalfCaffGrind
                             order={order}
@@ -336,7 +367,9 @@ export default function AdminApp() {
                               variant={action.variant}
                               color={action.color}
                               disabled={saving[order.id]}
-                              onClick={() => changeStatus(order.id, action.status)}
+                              onClick={() => (action.status === 'ready' && order.status === 'preparing'
+                                ? setPhotoOrderId(order.id)
+                                : changeStatus(order.id, action.status))}
                             >
                               {action.label}
                             </Button>
@@ -351,6 +384,12 @@ export default function AdminApp() {
           )
         )}
       </Stack>
+      <ReadyPhotoDialog
+        order={photoOrder}
+        onClose={() => setPhotoOrderId(null)}
+        onUpload={uploadPhoto}
+        onReady={markPhotoOrderReady}
+      />
     </Container>
   );
 }

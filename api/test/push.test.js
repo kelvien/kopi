@@ -95,6 +95,19 @@ test('removes expired subscriptions and rethrows other push errors', async () =>
   await assert.rejects(notifyOrderStatus(ready, memoryRepository(ready), failing), /Unavailable/);
 });
 
+test('shows the coffee photo only in the ready notification', async () => {
+  const photo = { id: 'fedcba98-7654-4321-8fed-cba987654321', takenAt: '2026-01-01T00:00:00.000Z' };
+  const photoUrl = (photoId) => `https://api.example/api/photos/${photoId}.jpg`;
+  const order = { id, status: 'ready', coffee: 'latte', customer: { name: 'Alex' }, photo, pushSubscription: subscription };
+  const sent = [];
+  const send = async (_target, payload) => { sent.push(JSON.parse(payload)); };
+  const repository = memoryRepository(order);
+  await notifyOrderStatus(order, repository, send, photoUrl);
+  await notifyOrderStatus({ ...order, status: 'preparing' }, repository, send, photoUrl);
+  await notifyOrderStatus({ ...order, photo: undefined }, repository, send, photoUrl);
+  assert.deepEqual(sent.map((payload) => payload.image), [photoUrl(photo.id), undefined, undefined]);
+});
+
 test('requires a public key, private key, and subject to enable push', () => {
   const env = { WEB_PUSH_PUBLIC_KEY: 'public', WEB_PUSH_PRIVATE_KEY: 'private', WEB_PUSH_SUBJECT: 'https://kopi.example' };
   assert.deepEqual(pushConfig(env), { publicKey: 'public', privateKey: 'private', subject: 'https://kopi.example' });
