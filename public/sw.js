@@ -14,13 +14,13 @@ self.addEventListener('push', (event) => {
     ...(typeof data.image === 'string' && /^https?:\/\//.test(data.image) && { image: data.image }),
     // renotify alerts again if the same status is sent twice, instead of replacing it silently.
     ...(tag && { tag, renotify: true }),
-    data: { url: data.url || '/order/' },
+    data: { url: data.url || '/orders/' },
   }));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || '/order/', self.location.origin);
+  const url = new URL(event.notification.data?.url || '/orders/', self.location.origin);
   if (url.origin !== self.location.origin) return;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

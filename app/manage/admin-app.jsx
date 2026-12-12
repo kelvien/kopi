@@ -320,6 +320,7 @@ export default function AdminApp() {
                         <Group justify="space-between" align="flex-start" wrap="nowrap">
                           <Stack gap={2}>
                             <Group gap="xs">
+                              {order.number && <Text fw={700} c={coffeeBrown}>{order.number}</Text>}
                               <Text fw={600}>{order.name}</Text>
                               <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
                             </Group>

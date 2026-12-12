@@ -10,7 +10,7 @@ const pushServiceHosts = [
   'notify.windows.com',
 ];
 const coffees = new Set(['latte', 'cortado']);
-const caffeineLabels = { 0: 'decaf', 1: 'half-caff' };
+const caffeineLabels = { 0: 'decaf', 1: 'half-caffeinated' };
 
 function isPushServiceHost(hostname) {
   return pushServiceHosts.some((host) => hostname === host || hostname.endsWith(`.${host}`));
@@ -70,12 +70,12 @@ export function statusNotification(order, photoUrl) {
     .filter(Boolean)
     .join(' ');
   return {
-    title: message.title,
+    title: order.number ? `${message.title} (${order.number})` : message.title,
     body: message.body(order.customer?.name, coffee),
     // One tag per order and status: "being prepared" and "ready" both stay in Notification Center,
     // and a repeated status replaces its own earlier notification.
     tag: `order-${order.id}-${order.status}`,
-    url: '/order/',
+    url: '/orders/',
     ...(order.status === 'ready' && order.photo?.id && photoUrl && { image: photoUrl(order.photo.id) }),
   };
 }

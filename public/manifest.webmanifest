@@ -1,7 +1,7 @@
 {
   "name": "Kopi",
   "short_name": "Kopi",
-  "start_url": "/order/",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",

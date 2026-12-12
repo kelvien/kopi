@@ -1,36 +1,93 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { VisuallyHidden } from '@mantine/core';
 
-// Set before a client-side redirect so the next page starts covered in coffee and drains,
-// instead of cutting from a full overlay to a blank page. Lost on full page loads.
+// Pages start covered in coffee and drain once ready. Set before a client-side redirect so the next
+// page keeps the brewing message up briefly instead of uncovering right away. Lost on full page loads.
 let carryOver = false;
 
 export const brewingMessage = 'Something is brewing';
 // How long the full coffee stays up before draining, so the brewing message can be read.
 export const brewingHoldMs = 1000;
+export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+// Two frames ensure the empty state is painted before the fill transition starts.
+export const nextPaint = () => new Promise((resolve) => {
+  requestAnimationFrame(() => requestAnimationFrame(resolve));
+});
 
 export function carryCoffeeOver() {
   carryOver = true;
 }
 
-// Returns the overlay stage for a page that may receive carried-over coffee: full → drain → hidden.
-export function useCoffeeCarryOver(duration) {
-  const [stage, setStage] = useState(() => (carryOver ? 'full' : 'hidden'));
+// For pages that always start covered: drops a carried-over flag so a later page doesn't reuse it.
+export function clearCoffeeCarryOver() {
+  carryOver = false;
+}
+
+export function carriedCoffeeOver() {
+  return carryOver;
+}
+
+// Page cover that starts full (so it's in the prerendered HTML and nothing flashes before a redirect).
+// uncover(holdMs) drains it once holdMs has passed since arrival; leave(path) refills it, then redirects so
+// the next page keeps the brewing message up. carried() says whether another page sent the visitor here;
+// it's read on arrival, so call it from effects declared after this hook.
+export function useCoffeeCover(duration) {
+  const router = useRouter();
+  const [stage, setStageState] = useState('full');
+  const stageRef = useRef('full');
+  const mountedAt = useRef(0);
+  const carriedRef = useRef(false);
+  const timers = useRef([]);
+  const uncovering = useRef(false);
+  const leaving = useRef(false);
+  const setStage = useCallback((next) => { stageRef.current = next; setStageState(next); }, []);
+
   useEffect(() => {
-    if (stage !== 'full') return undefined;
-    carryOver = false;
-    let drainTimer;
-    const holdTimer = setTimeout(() => {
-      setStage('drain');
-      drainTimer = setTimeout(() => setStage('hidden'), duration);
-    }, brewingHoldMs);
-    return () => {
-      clearTimeout(holdTimer);
-      clearTimeout(drainTimer);
-    };
-    // Runs once on mount; later stages must not restart the drain.
+    mountedAt.current = Date.now();
+    carriedRef.current = carriedCoffeeOver();
+    clearCoffeeCarryOver();
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
   }, []);
-  return stage;
+
+  const uncover = useCallback((holdMs = brewingHoldMs) => {
+    if (uncovering.current || leaving.current) return;
+    uncovering.current = true;
+    const remaining = Math.max(0, holdMs - (Date.now() - mountedAt.current));
+    timers.current.push(setTimeout(() => {
+      if (leaving.current) return;
+      setStage('drain');
+      timers.current.push(setTimeout(() => { if (!leaving.current) setStage('hidden'); }, duration));
+    }, remaining));
+  }, [duration, setStage]);
+
+  const leave = useCallback(async (path) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    if (stageRef.current !== 'full') {
+      setStage('full');
+      await wait(duration);
+    }
+    carryCoffeeOver();
+    router.replace(path);
+  }, [duration, router, setStage]);
+
+  const carried = useCallback(() => carriedRef.current, []);
+
+  return { stage, uncover, leave, carried };
+}
+
+// Runs a wave around task(): half full while it runs (at least duration + minHoldMs), then fills on success or
+// drains on failure. setStage receives empty → checking → success or failure. Resolves to the settled result.
+export async function runCoffeeWave({ setStage, duration, task, minHoldMs = 0 }) {
+  setStage('empty');
+  await nextPaint();
+  setStage('checking');
+  const [result] = await Promise.allSettled([task(), wait(duration + minHoldMs)]);
+  setStage(result.status === 'fulfilled' ? 'success' : 'failure');
+  await wait(duration);
+  return result;
 }
 
 // Full-screen coffee wave. Stages: checking (half), success/full (full), failure/drain (empty).

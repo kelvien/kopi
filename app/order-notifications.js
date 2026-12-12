@@ -15,6 +15,26 @@ export function orderNotificationSupport() {
   return ios ? 'ios-home-screen' : 'unsupported';
 }
 
+// The phone that turned notifications on in this browser. Only that customer's later orders reuse the
+// subscription, so another customer signing in here doesn't get it attached to their orders.
+const ownerKey = 'kopi-notify-phone';
+
+function notificationOwner() {
+  try {
+    return localStorage.getItem(ownerKey);
+  } catch {
+    return null;
+  }
+}
+
+function setNotificationOwner(phone) {
+  try {
+    localStorage.setItem(ownerKey, phone);
+  } catch {
+    // Without storage, later orders show the button again instead of reusing the subscription.
+  }
+}
+
 function base64UrlToBytes(value) {
   const base64 = (value + '='.repeat((4 - (value.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
   return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -26,10 +46,12 @@ function sameKey(buffer, bytes) {
   return current.length === bytes.length && current.every((byte, index) => byte === bytes[index]);
 }
 
-// After a customer has turned notifications on in this browser, later orders reuse that subscription
-// without asking again. Returns false when there's nothing to reuse, so the button is shown instead.
-export async function resubscribeOrder(orderId) {
+// After a customer has turned notifications on in this browser, their later orders reuse that subscription
+// without asking again. Returns false when there's nothing to reuse (or it belongs to another customer),
+// so the button is shown instead.
+export async function resubscribeOrder(orderId, phone) {
   if (orderNotificationSupport() !== 'supported' || Notification.permission !== 'granted') return false;
+  if (!phone || notificationOwner() !== phone) return false;
   const registration = await navigator.serviceWorker.getRegistration('/');
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription || !sameKey(subscription.options.applicationServerKey, base64UrlToBytes(publicKey))) return false;
@@ -39,7 +61,7 @@ export async function resubscribeOrder(orderId) {
   return true;
 }
 
-export async function enableOrderNotifications(orderId) {
+export async function enableOrderNotifications(orderId, phone) {
   // Ask first, while still handling the tap; Safari ignores permission requests made later.
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
@@ -57,4 +79,5 @@ export async function enableOrderNotifications(orderId) {
   }
   subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
   await savePushSubscription(orderId, subscription.toJSON());
+  setNotificationOwner(phone);
 }

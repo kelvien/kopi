@@ -27,6 +27,16 @@ export function submitOrder(order) {
   });
 }
 
+export async function fetchActiveOrders(phone, signal) {
+  const { orders } = await request('/orders/queue', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+    signal,
+  });
+  return orders;
+}
+
 export function checkPhone(phone, signal) {
   return request('/check-phone', {
     method: 'POST',
@@ -129,6 +139,11 @@ export async function setAdminCurrentBean(passcode, caffeine, beanId) {
 
 export async function addAdminPhone(passcode, phone, name) {
   return (await sendAdminJson(passcode, '/manage/phones', 'POST', { phone, name })).phones;
+}
+
+export async function updateAdminPhone(passcode, phone, name) {
+  const digits = phone.replace(/\D/g, '');
+  return (await sendAdminJson(passcode, `/manage/phones/${digits}`, 'PUT', { name })).phones;
 }
 
 export async function removeAdminPhone(passcode, phone) {

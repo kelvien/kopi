@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 
 const output = new URL('../out/', import.meta.url);
-const html = readFileSync(new URL('index.html', output), 'utf8');
+const html = readFileSync(new URL('start/index.html', output), 'utf8');
 
-test('exports a phone entry page and a separate gated order page', () => {
+test('exports the phone entry page at /start/ and the gated order page at /', () => {
   assert.match(html, /<input\b[^>]*\bname="phone"/);
   assert.match(html, /WhatsApp phone number/);
   assert.equal((html.match(/aria-label="Phone number digit \d+ of 11"/g) ?? []).length, 11);
@@ -13,18 +13,34 @@ test('exports a phone entry page and a separate gated order page', () => {
   assert.match(html, />Continue</);
   assert.doesNotMatch(html, /\bid="order-form"/);
   assert.doesNotMatch(html, /Public order queue|Recent orders/);
-  const order = readFileSync(new URL('order/index.html', output), 'utf8');
+  const order = readFileSync(new URL('index.html', output), 'utf8');
   assert.match(order, /Checking phone number/);
   assert.doesNotMatch(order, /name="name"|name="phone"/);
   assert.doesNotMatch(order, /Clear phone cookie/);
+  // /order/ only redirects old links and installs to the order page.
+  const legacy = readFileSync(new URL('order/index.html', output), 'utf8');
+  assert.doesNotMatch(legacy, /WhatsApp phone number|Checking phone number/);
+  const manifest = JSON.parse(readFileSync(new URL('manifest.webmanifest', output), 'utf8'));
+  assert.equal(manifest.start_url, '/');
 });
 
 test('shows a Welcome heading above the WhatsApp phone input', () => {
   assert.match(html, /<h1\b[^>]*>Welcome<\/h1>[\s\S]*<legend>WhatsApp phone number<\/legend>/);
+  // Starts covered so returning customers don't see the form before going to the order page.
+  assert.match(html, /class="phone-check-overlay"[^>]*data-stage="full"/);
 });
 
 test('loads the current coffee bean at runtime instead of baking it into the HTML', () => {
   assert.doesNotMatch(html, /coffee beans are from|Mt\. Comfort/);
+});
+
+test('exports a gated order queue headed by the calligraphic greeting', () => {
+  const orders = readFileSync(new URL('orders/index.html', output), 'utf8');
+  assert.match(orders, /Checking your access and loading orders/);
+  assert.match(orders, /<h1 class="greeting__text">Patience is virtue<\/h1>/);
+  assert.doesNotMatch(orders, /Galatians/);
+  // The queue starts fully covered, so nothing shows before the customer's order is confirmed.
+  assert.match(orders, /class="phone-check-overlay"[^>]*data-stage="full"/);
 });
 
 test('exports a non-indexed admin page that asks for a passcode', () => {

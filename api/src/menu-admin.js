@@ -1,10 +1,11 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
+import { orderCounterId } from './orders.js';
 import {
   beanCaffeine, beanCaffeineTypes, beanGrindSize, beanType, blendId, blendType, currentBeanId, currentBeanIds, legacyGrindKeys,
 } from './beans.js';
 
 
-const reservedIds = new Set([currentBeanId, allowedPhonesId]);
+const reservedIds = new Set([currentBeanId, allowedPhonesId, orderCounterId]);
 const conflict = { status: 409, jsonBody: { error: 'The menu changed while saving. Refresh and try again.' } };
 
 function adminBean(document) {
@@ -173,13 +174,20 @@ async function savePhones(repository, existing, phones) {
   return true;
 }
 
+function parseCustomerName(value) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name.length >= 7 && name.length <= 80
+    ? { name }
+    : { error: 'Name must be between 7 and 80 characters.' };
+}
+
 export async function addPhone(body, repository) {
   const phone = normalizePhone(body?.phone);
   if (!phone) {
     return { status: 400, jsonBody: { error: 'Enter + followed by 11 digits, e.g. +12345678900.' } };
   }
-  const name = typeof body?.name === 'string' ? body.name.trim() : '';
-  if (name.length > 80) return { status: 400, jsonBody: { error: 'Name must be at most 80 characters.' } };
+  const { name, error } = parseCustomerName(body?.name);
+  if (error) return { status: 400, jsonBody: { error } };
   const existing = await repository.read(allowedPhonesId);
   const phones = Array.isArray(existing?.phones) ? existing.phones : [];
   if (phones.some((entry) => normalizePhone(typeof entry === 'string' ? entry : entry?.phone) === phone)) {
@@ -188,6 +196,20 @@ export async function addPhone(body, repository) {
   const next = [...phones, { phone, name }];
   if (!(await savePhones(repository, existing, next))) return conflict;
   return { status: 201, jsonBody: { phones: adminPhones({ phones: next }) } };
+}
+
+export async function updatePhone(digits, body, repository) {
+  const phone = normalizePhone(`+${digits}`);
+  const { name, error } = parseCustomerName(body?.name);
+  if (error) return { status: 400, jsonBody: { error } };
+  const existing = await repository.read(allowedPhonesId);
+  const phones = Array.isArray(existing?.phones) ? existing.phones : [];
+  if (!phone || !phones.some((entry) => normalizePhone(entry?.phone) === phone)) {
+    return { status: 404, jsonBody: { error: 'Phone number not found.' } };
+  }
+  const next = phones.map((entry) => (normalizePhone(entry?.phone) === phone ? { phone, name } : entry));
+  if (!(await savePhones(repository, existing, next))) return conflict;
+  return { status: 200, jsonBody: { phones: adminPhones({ phones: next }) } };
 }
 
 export async function removePhone(digits, repository) {

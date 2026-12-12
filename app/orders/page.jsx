@@ -1,0 +1,132 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Alert, Badge, Button, Container, Group, Loader, Stack, Table, Text } from '@mantine/core';
+import { useReducedMotion } from '@mantine/hooks';
+import { fetchActiveOrders } from '../api-client';
+import CoffeeOverlay, { brewingMessage, useCoffeeCover } from '../coffee-overlay';
+import DevPhoneReset from '../dev-phone-reset';
+import OrderConfirmation from '../order-confirmation';
+import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
+import { describeOrder } from './describe-order';
+
+const coffeeBrown = '#795332';
+const statusLabels = { received: 'Received', preparing: 'Preparing', ready: 'Ready' };
+const statusColors = { received: 'gray', preparing: 'orange', ready: 'green' };
+
+export default function OrdersPage() {
+  const [phone, setPhone] = useState(null);
+  const [orders, setOrders] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const reduceMotion = useReducedMotion();
+  const duration = reduceMotion ? 0 : 700;
+  // Covered until the customer's order is confirmed, so the queue never shows before a redirect.
+  const { stage: overlayStage, uncover, leave } = useCoffeeCover(duration);
+
+  useEffect(() => {
+    const customer = getStoredCustomer();
+    if (!customer) leave('/start/');
+    else setPhone(customer.phone);
+  }, [leave]);
+
+  const ready = orders !== null || Boolean(error);
+  useEffect(() => {
+    if (ready) uncover();
+  }, [ready, uncover]);
+
+  // Loads once on arrival and again only when the customer taps Refresh order queue.
+  useEffect(() => {
+    if (!phone) return undefined;
+    const controller = new AbortController();
+    setLoading(true);
+    fetchActiveOrders(phone, controller.signal).then((current) => {
+      if (controller.signal.aborted) return;
+      // The queue is only for customers with an order in progress.
+      if (!current.some((order) => order.mine)) {
+        leave('/');
+        return;
+      }
+      setOrders(current);
+      setError('');
+    }, (loadError) => {
+      if (controller.signal.aborted) return;
+      if (loadError.status === 400 || loadError.status === 403) {
+        clearStoredPhone();
+        leave('/start/');
+      } else {
+        setError(loadError.message || 'Could not load orders. Please try again.');
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [phone, attempt, leave]);
+
+  return (
+    <main>
+      <DevPhoneReset />
+      <Container size="sm" py="xl">
+        <Stack gap="lg">
+          <header className="greeting">
+            <h1 className="greeting__text">Patience is virtue</h1>
+          </header>
+          <OrderConfirmation
+            phone={phone}
+            refresh={(
+              <Button
+                variant="light"
+                color={coffeeBrown}
+                loading={loading}
+                disabled={!phone}
+                onClick={() => setAttempt((value) => value + 1)}
+              >
+                Refresh order queue
+              </Button>
+            )}
+          />
+          {error && <Alert color="red" role="alert">{error} {orders && 'The list may be out of date.'}</Alert>}
+          {orders === null ? (
+            !error && <Group gap="xs"><Loader size="sm" color={coffeeBrown} /><Text>Checking your access and loading orders...</Text></Group>
+          ) : (
+            <>
+              <Table.ScrollContainer minWidth={480}>
+                <Table className="orders-table" striped highlightOnHover verticalSpacing="sm" aria-label="Active orders, oldest first">
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th scope="col">Order #</Table.Th>
+                      <Table.Th scope="col">Name</Table.Th>
+                      <Table.Th scope="col">Order</Table.Th>
+                      <Table.Th scope="col">Status</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {orders.map((order, index) => (
+                      <Table.Tr key={`${order.createdAt}-${index}`} data-mine={order.mine || undefined}>
+                        <Table.Td className="orders-table__number">{order.number ?? '—'}</Table.Td>
+                        <Table.Td>{order.name}{order.mine && <Text span size="sm" c="dimmed"> (you)</Text>}</Table.Td>
+                        <Table.Td>{describeOrder(order)}</Table.Td>
+                        <Table.Td className="orders-table__status">
+                          <Badge color={statusColors[order.status]} variant="light">{statusLabels[order.status]}</Badge>
+                        </Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
+            </>
+          )}
+        </Stack>
+      </Container>
+      {overlayStage !== 'hidden' && (
+        <CoffeeOverlay
+          stage={overlayStage}
+          duration={duration}
+          label={overlayStage === 'full' ? 'Loading the order queue...' : ''}
+          message={overlayStage === 'full' ? brewingMessage : null}
+        />
+      )}
+    </main>
+  );
+}

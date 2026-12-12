@@ -8,9 +8,9 @@ import { checkPhone, findCustomer } from './allowed-phones.js';
 import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import {
-  addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean,
+  addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
 } from './menu-admin.js';
-import { createOrder } from './orders.js';
+import { createOrder, listActiveOrders, nextOrderNumber } from './orders.js';
 import { getPhoto, maxPhotoBytes, photoContainer, saveOrderPhoto } from './photos.js';
 import { notifyOrderStatus, pushConfig, pushSender, saveOrderSubscription } from './push.js';
 import { BlobServiceClient } from '@azure/storage-blob';
@@ -58,6 +58,7 @@ function repository(setting) {
     upsert: (document) => container.items.upsert(document),
     replace: (document, etag) => container.item(document.id, document.id)
       .replace(document, { accessCondition: { type: 'IfMatch', condition: etag } }),
+    delete: (id, etag) => container.item(id, id).delete({ accessCondition: { type: 'IfMatch', condition: etag } }),
     listBeans: () => listByType(container, beanType),
     listBlends: () => listByType(container, blendType),
     listRecent: async () => {
@@ -65,6 +66,21 @@ function repository(setting) {
         .query('SELECT TOP 200 * FROM c ORDER BY c.createdAt DESC')
         .fetchAll();
       return resources;
+    },
+    listActive: async () => {
+      const { resources } = await container.items
+        .query("SELECT c.number, c.customer, c.coffee, c.caffeine, c.creamer, c.status, c.createdAt FROM c WHERE c.status IN ('received', 'preparing', 'ready') ORDER BY c.createdAt ASC")
+        .fetchAll();
+      return resources;
+    },
+    hasActiveOrder: async (phone) => {
+      const { resources } = await container.items
+        .query({
+          query: "SELECT TOP 1 c.id FROM c WHERE c.customer.phone = @phone AND c.status IN ('received', 'preparing', 'ready')",
+          parameters: [{ name: '@phone', value: phone }],
+        })
+        .fetchAll();
+      return resources.length > 0;
     },
     updateStatus: async (id, status, updatedAt) => {
       try {
@@ -186,6 +202,8 @@ app.http('orders', {
         repository('COSMOS_CONTAINER'),
         (phone) => findCustomer(phone, menu),
         (caffeine) => loadOrderBeans(menu, caffeine),
+        () => nextOrderNumber(menu),
+        menu,
       );
       return { ...response, headers };
     } catch (error) {
@@ -217,6 +235,31 @@ app.http('checkPhone', {
     } catch (error) {
       context.error('Phone check failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Phone verification is temporarily unavailable. Please try again.' } };
+    }
+  },
+});
+
+app.http('activeOrders', {
+  route: 'orders/queue',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
+      }
+      return {
+        ...(await withJsonBody((_request, body) => listActiveOrders(
+          body,
+          repository('COSMOS_CONTAINER'),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER')),
+        ))(request, context)),
+        headers,
+      };
+    } catch (error) {
+      context.error('Order queue request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'The order queue is temporarily unavailable. Please try again.' } };
     }
   },
 });
@@ -424,7 +467,11 @@ app.http('managePhones', {
 // The phone number is passed as digits only, without the leading "+".
 app.http('managePhone', {
   route: 'manage/phones/{digits}',
-  methods: ['DELETE'],
+  methods: ['DELETE', 'PUT'],
   authLevel: 'anonymous',
-  handler: adminHandler((request) => removePhone(request.params.digits, repository('COSMOS_MENU_CONTAINER'))),
+  handler: adminHandler((request, context) => (
+    request.method === 'DELETE'
+      ? removePhone(request.params.digits, repository('COSMOS_MENU_CONTAINER'))
+      : withJsonBody((req, body) => updatePhone(req.params.digits, body, repository('COSMOS_MENU_CONTAINER')))(request, context)
+  )),
 });

@@ -18,6 +18,20 @@
       }
     },
     {
+      "label": "Kopi: reload",
+      "detail": "Stops this checkout's site, Functions API, and Azurite (ending any Kopi: dev terminal), then starts everything again.",
+      "type": "shell",
+      "command": "npm run dev:reload",
+      "isBackground": true,
+      // Running it again restarts it instead of asking.
+      "runOptions": { "instanceLimit": 1, "instancePolicy": "terminateOldest" },
+      "problemMatcher": {
+        "owner": "kopi-dev",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": { "activeBegins": true, "beginsPattern": "dev:reload", "endsPattern": "Ready in" }
+      }
+    },
+    {
       "label": "Kopi: stop",
       "detail": "Stops this checkout's site (5173) and Functions API (7071). Azurite and the Cosmos emulator keep running.",
       "type": "shell",

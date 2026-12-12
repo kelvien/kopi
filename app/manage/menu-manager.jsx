@@ -10,6 +10,7 @@ import {
   setAdminCurrentBean,
   setAdminHalfCaffBlend,
   updateAdminBean,
+  updateAdminPhone,
 } from '../api-client';
 
 const coffeeBrown = '#795332';
@@ -194,6 +195,8 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
   const [switching, setSwitching] = useState(null);
   const [phoneDraft, setPhoneDraft] = useState({ phone: '', name: '' });
   const [phoneBusy, setPhoneBusy] = useState(false);
+  const [editingPhone, setEditingPhone] = useState(null);
+  const [nameDraft, setNameDraft] = useState('');
   const [removing, setRemoving] = useState(null);
 
   // Runs an API call, reporting errors; returns whether it succeeded.
@@ -256,6 +259,17 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
       setMenu((current) => ({ ...current, phones }));
     });
     setRemoving(null);
+  }
+
+  async function savePhone(event) {
+    event.preventDefault();
+    setPhoneBusy(true);
+    const ok = await run(async () => {
+      const phones = await updateAdminPhone(passcode, editingPhone, nameDraft);
+      setMenu((current) => ({ ...current, phones }));
+    });
+    if (ok) setEditingPhone(null);
+    setPhoneBusy(false);
   }
 
   const saveBlend = (caffeinatedBeanId, decafBeanId, grindSize) => run(async () => {
@@ -402,10 +416,34 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
           {menu.phones.length === 0 && <Text c="dimmed">No phone numbers are allowed yet.</Text>}
           {menu.phones.map(({ phone, name }) => (
             <Group key={phone} justify="space-between" wrap="nowrap">
-              <Text>{name || <Text span c="dimmed">(no name)</Text>} · {phone}</Text>
-              <Button size="xs" variant="light" color="red" loading={removing === phone} onClick={() => removePhone(phone)}>
-                Remove
-              </Button>
+              {editingPhone === phone ? (
+                <form onSubmit={savePhone}>
+                  <Text size="sm">{phone}</Text>
+                  <Group align="flex-end" gap="xs">
+                    <TextInput
+                      label="Name"
+                      description="7 to 80 characters"
+                      required
+                      minLength={7}
+                      maxLength={80}
+                      value={nameDraft}
+                      onChange={(event) => setNameDraft(event.currentTarget.value)}
+                    />
+                    <Button type="submit" size="xs" color={coffeeBrown} loading={phoneBusy}>Save</Button>
+                    <Button size="xs" variant="subtle" disabled={phoneBusy} onClick={() => setEditingPhone(null)}>Cancel</Button>
+                  </Group>
+                </form>
+              ) : (
+                <>
+                  <Text>{name || <Text span c="dimmed">(no name)</Text>} · {phone}</Text>
+                  <Group gap="xs" wrap="nowrap">
+                    <Button size="xs" variant="default" disabled={phoneBusy} onClick={() => { setEditingPhone(phone); setNameDraft(name); }}>Edit</Button>
+                    <Button size="xs" variant="light" color="red" disabled={phoneBusy} loading={removing === phone} onClick={() => removePhone(phone)}>
+                      Remove
+                    </Button>
+                  </Group>
+                </>
+              )}
             </Group>
           ))}
           <form onSubmit={addPhone}>
@@ -423,6 +461,9 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
               />
               <TextInput
                 label="Name"
+                description="7 to 80 characters"
+                required
+                minLength={7}
                 maxLength={80}
                 value={phoneDraft.name}
                 onChange={(event) => {
@@ -430,7 +471,7 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
                   setPhoneDraft((current) => ({ ...current, name: value }));
                 }}
               />
-              <Button type="submit" color={coffeeBrown} loading={phoneBusy}>Add</Button>
+              <Button type="submit" color={coffeeBrown} loading={phoneBusy} disabled={editingPhone !== null}>Add</Button>
             </Group>
           </form>
         </Stack>
