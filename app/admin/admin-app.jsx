@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Card, Container, Group, NativeSelect, PasswordInput, Stack, Text, Title } from '@mantine/core';
+import { Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Text, Title } from '@mantine/core';
 import { apiConfigured, fetchAdminOrders, updateAdminOrderStatus } from '../api-client';
 
 const coffeeBrown = '#795332';
@@ -13,6 +13,22 @@ const statuses = [
   { value: 'picked-up', label: 'Picked up', color: 'blue' },
   { value: 'cancelled', label: 'Cancelled', color: 'red' },
 ];
+const flow = ['received', 'preparing', 'ready', 'picked-up'];
+const labelOf = (value) => statuses.find((option) => option.value === value)?.label ?? value;
+
+// Buttons for moving an order one step back or forward, or cancelling it.
+function actionsFor(status) {
+  if (status === 'cancelled') return [{ status: 'received', label: 'Reopen', variant: 'default' }];
+  const index = flow.indexOf(status);
+  const actions = [];
+  if (index > 0) actions.push({ status: flow[index - 1], label: `← ${labelOf(flow[index - 1])}`, variant: 'default' });
+  if (index >= 0 && index < flow.length - 1) {
+    actions.push({ status: flow[index + 1], label: `${labelOf(flow[index + 1])} →`, variant: 'filled', color: coffeeBrown });
+  }
+  actions.push({ status: 'cancelled', label: 'Cancel', variant: 'light', color: 'red' });
+  return actions;
+}
+
 const coffees = { latte: 'Latte', cortado: 'Cortado' };
 const caffeineLevels = ['Decaf', '50% caffeine', '100% caffeine'];
 const flavors = {
@@ -127,7 +143,7 @@ export default function AdminApp() {
                 const status = statuses.find((option) => option.value === order.status);
                 return (
                   <Card key={order.id} withBorder padding="md">
-                    <Group justify="space-between" align="flex-start" wrap="nowrap">
+                    <Stack gap="sm">
                       <Stack gap={2}>
                         <Group gap="xs">
                           <Text fw={600}>{order.name}</Text>
@@ -138,14 +154,21 @@ export default function AdminApp() {
                           {order.phone} · {new Date(order.createdAt).toLocaleString()} · #{order.id.slice(0, 8)}
                         </Text>
                       </Stack>
-                      <NativeSelect
-                        aria-label={`Status for ${order.name}'s order`}
-                        data={statuses.map(({ value, label }) => ({ value, label }))}
-                        value={order.status}
-                        disabled={saving[order.id]}
-                        onChange={(event) => changeStatus(order.id, event.currentTarget.value)}
-                      />
-                    </Group>
+                      <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
+                        {actionsFor(order.status).map((action) => (
+                          <Button
+                            key={action.status}
+                            size="xs"
+                            variant={action.variant}
+                            color={action.color}
+                            disabled={saving[order.id]}
+                            onClick={() => changeStatus(order.id, action.status)}
+                          >
+                            {action.label}
+                          </Button>
+                        ))}
+                      </Group>
+                    </Stack>
                   </Card>
                 );
               })}

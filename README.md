@@ -85,8 +85,9 @@ deployment. If Data Explorer asks how to authenticate, choose Microsoft Entra ID
 ## Admin page
 
 `/admin/` lists the 200 most recent orders with customer name and phone number,
-and lets admins set each order's status to `received`, `preparing`, `ready`,
-`picked-up`, or `cancelled`. It is not linked from the order page and asks
+and moves each order through `received` → `preparing` → `ready` → `picked-up`.
+Each order shows buttons for the next and previous step, plus Cancel; a
+cancelled order can be reopened as `received`. It is not linked from the order page and asks
 search engines not to index it.
 
 Admins sign in with a passcode. Each admin gets their own random passcode of at
