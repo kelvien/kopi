@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Badge, Button, Card, Container, Group, MultiSelect, PasswordInput, Stack, Tabs, Text, Textarea, Title,
+  Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Tabs, Text, Textarea, Title,
 } from '@mantine/core';
 import { apiConfigured, fetchAdminOrders, updateAdminOrderNote, updateAdminOrderStatus } from '../api-client';
 import MenuManager from './menu-manager';
@@ -18,6 +18,10 @@ const statuses = [
 ];
 const flow = ['received', 'preparing', 'ready', 'picked-up'];
 const maxNoteLength = 500;
+const orderTabs = {
+  current: { label: 'Current orders', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
+  past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders in the last 30 days.', newestFirst: true },
+};
 const labelOf = (value) => statuses.find((option) => option.value === value)?.label ?? value;
 
 // Buttons for moving an order one step back or forward, or cancelling it.
@@ -110,12 +114,13 @@ export default function AdminApp() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState({});
-  const [tab, setTab] = useState('orders');
-  // An empty filter shows every status.
-  const [statusFilter, setStatusFilter] = useState([]);
-  const visibleOrders = orders && (statusFilter.length
-    ? orders.filter((order) => statusFilter.includes(order.status))
-    : orders);
+  const [tab, setTab] = useState('current');
+  const orderTab = orderTabs[tab];
+  // Current orders are served oldest first (the API's order); past orders show the most recent first.
+  const visibleOrders = orders && orderTab && (() => {
+    const matching = orders.filter((order) => orderTab.statuses.includes(order.status));
+    return orderTab.newestFirst ? matching.reverse() : matching;
+  })();
 
   // Keep the passcode only for this browser tab session.
   useEffect(() => {
@@ -198,7 +203,7 @@ export default function AdminApp() {
           <Title order={1}>Manage</Title>
           {passcode && (
             <Group gap="xs">
-              {tab === 'orders' && (
+              {orderTab && (
                 <Button variant="light" color={coffeeBrown} loading={loading} onClick={() => load(passcode)}>Refresh</Button>
               )}
               <Button variant="subtle" color="gray" onClick={() => signOut()}>Sign out</Button>
@@ -210,13 +215,17 @@ export default function AdminApp() {
         {passcode && (
           <Tabs value={tab} onChange={setTab} color={coffeeBrown}>
             <Tabs.List>
-              <Tabs.Tab value="orders">Orders</Tabs.Tab>
+              {Object.entries(orderTabs).map(([value, { label, statuses: tabStatuses }]) => (
+                <Tabs.Tab key={value} value={value}>
+                  {label}{orders && ` (${orders.filter((order) => tabStatuses.includes(order.status)).length})`}
+                </Tabs.Tab>
+              ))}
               <Tabs.Tab value="menu">Menu</Tabs.Tab>
               <Tabs.Tab value="customers">Customers</Tabs.Tab>
             </Tabs.List>
           </Tabs>
         )}
-        {passcode && tab !== 'orders' ? (
+        {passcode && !orderTab ? (
           <MenuManager key={tab} section={tab} passcode={passcode} onUnauthorized={signOut} />
         ) : !passcode ? (
           <form onSubmit={signIn}>
@@ -233,20 +242,8 @@ export default function AdminApp() {
             </Stack>
           </form>
         ) : orders && (
-          orders.length === 0 ? <Text c="dimmed">No orders in the last 30 days.</Text> : (
+          visibleOrders.length === 0 ? <Text c="dimmed">{orderTab.empty}</Text> : (
             <>
-              <MultiSelect
-                label="Filter by status"
-                placeholder={statusFilter.length ? undefined : 'All statuses'}
-                data={statuses.map(({ value, label }) => ({
-                  value,
-                  label: `${label} (${orders.filter((order) => order.status === value).length})`,
-                }))}
-                value={statusFilter}
-                onChange={setStatusFilter}
-                clearable
-              />
-              {visibleOrders.length === 0 && <Text c="dimmed">No orders match this filter.</Text>}
               <Stack gap="sm">
                 {visibleOrders.map((order) => {
                   const status = statuses.find((option) => option.value === order.status);

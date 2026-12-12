@@ -138,11 +138,13 @@ page lists each order's beans with their grind sizes.
 
 ## Admin page
 
-`/manage/` lists the 200 most recent orders oldest first (first in, first out),
-with customer name and phone number, and moves each order through `received` → `preparing` → `ready` → `picked-up`.
-Each order shows buttons for the next and previous step, plus Cancel; a
-cancelled order can be reopened as `received`. A status filter shows every order by
-default; choose one or more statuses to narrow the list. Every status change is recorded with
+`/manage/` shows the 200 most recent orders, with customer name and phone
+number, and moves each order through `received` → `preparing` → `ready` → `picked-up`.
+The **Current orders** tab lists received, preparing, and ready orders oldest
+first (first in, first out); the **Past orders** tab lists picked-up and
+cancelled orders, most recent first. Each tab shows its order count. Each order
+shows buttons for the next and previous step, plus Cancel; a cancelled order can
+be reopened as `received`. Every status change is recorded with
 its time in the order's `statusHistory`, and orders that are ready or picked up
 show how long they took from Preparing to Ready (using the latest Preparing
 before the latest Ready). Admins can add, edit, or clear a note of up to 500
