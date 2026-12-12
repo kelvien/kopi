@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, fetchCurrentBeans, submitOrder } from './api-client';
-import { enableOrderNotifications, orderNotificationSupport } from './order-notifications';
+import { enableOrderNotifications, orderNotificationSupport, resubscribeOrder } from './order-notifications';
 
 const coffeeBrown = '#795332';
 
@@ -147,6 +147,7 @@ export default function OrderApp({ phone, name }) {
       setNotifyState(orderNotificationSupport());
       setOrderStage('ordered');
       pendingRequest.current = null;
+      autoNotify(order.id);
     } catch (error) {
       const rejected = [400, 403, 409, 415].includes(error.status);
       if (rejected) pendingRequest.current = null;
@@ -154,6 +155,15 @@ export default function OrderApp({ phone, name }) {
       setOrderStage('idle');
     } finally {
       submitting.current = false;
+    }
+  }
+
+  // Customers who turned notifications on before don't need to tap the button again.
+  async function autoNotify(orderId) {
+    try {
+      if (await resubscribeOrder(orderId)) setNotifyState('enabled');
+    } catch {
+      // Leave the button so the customer can try again.
     }
   }
 

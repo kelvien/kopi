@@ -26,6 +26,19 @@ function sameKey(buffer, bytes) {
   return current.length === bytes.length && current.every((byte, index) => byte === bytes[index]);
 }
 
+// After a customer has turned notifications on in this browser, later orders reuse that subscription
+// without asking again. Returns false when there's nothing to reuse, so the button is shown instead.
+export async function resubscribeOrder(orderId) {
+  if (orderNotificationSupport() !== 'supported' || Notification.permission !== 'granted') return false;
+  const registration = await navigator.serviceWorker.getRegistration('/');
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription || !sameKey(subscription.options.applicationServerKey, base64UrlToBytes(publicKey))) return false;
+  // Picks up a newer sw.js without waiting for the next page load.
+  registration.update().catch(() => {});
+  await savePushSubscription(orderId, subscription.toJSON());
+  return true;
+}
+
 export async function enableOrderNotifications(orderId) {
   // Ask first, while still handling the tap; Safari ignores permission requests made later.
   const permission = await Notification.requestPermission();

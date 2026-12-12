@@ -172,7 +172,10 @@ is kept only for the current browser tab session.
 ## Order notifications
 
 After ordering, customers can tap **Notify me about my order**. The browser
-asks for permission, and the order saves a web push subscription. When an admin
+asks for permission, and the order saves a web push subscription. Later orders
+from the same browser reuse that subscription automatically, so the customer
+only taps the button once (again only if they block notifications or the
+browser drops the subscription). When an admin
 marks the order `preparing` (**Preparing your Kopi**: "Alex, your decaf latte is
 being prepared.") or `ready` (**Kopi is ready!**: "Alex, your half-caff cortado is
 ready for pickup."), the API sends a notification, even if
