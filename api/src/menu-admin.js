@@ -176,9 +176,9 @@ async function savePhones(repository, existing, phones) {
 
 function parseCustomerName(value) {
   const name = typeof value === 'string' ? value.trim() : '';
-  return name.length >= 7 && name.length <= 80
+  return name.length <= 80 && Array.from(name).length >= 3
     ? { name }
-    : { error: 'Name must be between 7 and 80 characters.' };
+    : { error: 'Name must be between 3 and 80 characters.' };
 }
 
 export async function addPhone(body, repository) {
