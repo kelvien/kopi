@@ -9,6 +9,7 @@
     "dev:all": "./scripts/with-node.sh npm run dev:services",
     "dev:services": "node scripts/stop-dev.js && docker start kopi-cosmos-emulator && concurrently --names azurite,api,web --prefix-colors gray,blue,magenta \"node scripts/start-azurite.js\" \"npm --prefix api start\" \"npm run dev\"",
     "dev:stop": "node scripts/stop-dev.js",
+    "dev:reload": "node scripts/stop-dev.js --all && npm run dev:all",
     "build": "next build",
     "test": "npm run build && node --test test/*.test.js",
     "preview": "serve out"

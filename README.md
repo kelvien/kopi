@@ -423,7 +423,11 @@ in `api/` runs Core Tools v4 through `npx`, so no global install is needed.
 Starting again restarts: it first stops the site (port 5173) and Functions API
 (port 7071) if they were started from this checkout, and reports anything else
 holding those ports instead of stopping it. If Azurite is already listening on
-port 10000, it is reused. `npm run dev:stop` (or the **Kopi: stop** task) stops
+port 10000, it is reused. `npm run dev:reload` (or the **Kopi: reload** task)
+also stops this checkout's Azurite, so an earlier `dev:all` terminal exits, then
+starts everything again; running the task again restarts it without a prompt.
+Use it after changing API code, which the Functions host doesn't reload on its
+own. `npm run dev:stop` (or the **Kopi: stop** task) stops
 the site and API without starting them again; Azurite and the Cosmos emulator
 keep running.
 
