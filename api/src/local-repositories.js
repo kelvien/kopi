@@ -53,6 +53,17 @@ export function getLocalRepositories(env) {
         orders.set(id, updated);
         return updated;
       },
+      async setPushSubscription(id, pushSubscription) {
+        const order = orders.get(id);
+        if (!order) return undefined;
+        const updated = { ...order, pushSubscription };
+        orders.set(id, updated);
+        return updated;
+      },
+      async clearPushSubscription(id) {
+        const order = orders.get(id);
+        if (order) orders.set(id, { ...order, pushSubscription: null });
+      },
     },
   };
 }

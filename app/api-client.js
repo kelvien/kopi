@@ -16,7 +16,7 @@ async function request(path, options = {}) {
     error.status = response.status;
     throw error;
   }
-  return response.json();
+  return response.status === 204 ? null : response.json();
 }
 
 export function submitOrder(order) {
@@ -39,6 +39,19 @@ export function checkPhone(phone, signal) {
 export async function fetchCurrentBean(signal) {
   const { bean } = await request('/beans', { signal });
   return bean;
+}
+
+export async function fetchPushKey() {
+  const { publicKey } = await request('/push-key');
+  return publicKey;
+}
+
+export async function savePushSubscription(orderId, subscription) {
+  await request(`/orders/${encodeURIComponent(orderId)}/push-subscription`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(subscription),
+  });
 }
 
 function adminHeaders(passcode, extra = {}) {

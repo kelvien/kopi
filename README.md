@@ -37,7 +37,9 @@ with the selection. No flavor is initially selected, and the level defaults to
 The Place order button stays at the bottom of the screen. While the order is
 being saved it disables itself and shows "Locking order in" with a half-filled
 chocolate wave; once the API confirms, it fills completely and shows "Ordered",
-and a confirmation shows the order reference.
+and a confirmation shows the order reference. The confirmation can also turn
+on a browser notification for when the order is ready (see
+[Order-ready notifications](#order-ready-notifications)).
 
 There is no public order queue or order-listing endpoint. Customers see only
 the confirmation for the order they just submitted.
@@ -135,6 +137,45 @@ run **Deploy Azure infrastructure** (the
 infrastructure workflow fails if the secret is missing). To revoke an admin,
 remove their passcode from the secret and run the workflow again. The passcode
 is kept only for the current browser tab session.
+
+## Order-ready notifications
+
+After ordering, customers can tap **Notify me when it's ready**. The browser
+asks for permission, and the order saves a web push subscription. When an admin
+marks the order `ready`, the API sends one notification ("Alex, your latte is
+ready for pickup."), even if Kopi is closed. Tapping it opens Kopi. No other
+status change sends a notification, and a notification failure never blocks the
+status change. Subscriptions that the push service reports as expired are
+removed from the order.
+
+- Android, desktop Chrome, Edge, Firefox, and Safari show the button directly.
+  On desktop, the browser must be running to receive the notification.
+- On iPhone and iPad (iOS 16.4+), web push only works for sites added to the
+  Home Screen. In a Safari tab the confirmation explains how: tap Share, then
+  **Add to Home Screen**, and order from the Kopi icon. The Home Screen app
+  keeps its own cookies, so the phone number is entered once more there.
+- If notifications are blocked, the confirmation says so; allow them in the
+  browser's site settings.
+
+Web push uses the browsers' free push services (Google, Mozilla, Apple, and
+Microsoft); there is no per-message cost. The API only sends to those push
+services. Notifications contain the customer's name and coffee, never the
+phone number, and the payload is encrypted end to end.
+
+The button appears only when the API has VAPID keys. Generate a key pair once:
+
+```sh
+npx --prefix api web-push generate-vapid-keys --json
+```
+
+Save `publicKey` and `privateKey` as the `WEB_PUSH_PUBLIC_KEY` and
+`WEB_PUSH_PRIVATE_KEY` repository secrets, then run **Deploy Azure
+infrastructure**. Without them, notifications are turned off. Keep the same
+keys: changing them invalidates existing subscriptions until customers turn
+notifications on again. For local development, put the keys and a
+`WEB_PUSH_SUBJECT` (a `mailto:` or `https:` contact) in
+`api/local.settings.json`. Browsers allow service workers on
+`http://localhost`, so notifications work locally too.
 
 ## Allowed phone numbers
 
@@ -327,7 +368,9 @@ One-time setup:
 4. Add repository secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID`, and `ADMIN_PASSCODES` (see
    [Admin page](#admin-page)), plus optional
-   `COSMOS_DATA_EDITOR_PRINCIPAL_IDS` for Data Explorer editing. No Azure client secret or Function publish
+   `COSMOS_DATA_EDITOR_PRINCIPAL_IDS` for Data Explorer editing and optional
+   `WEB_PUSH_PUBLIC_KEY` and `WEB_PUSH_PRIVATE_KEY` for
+   [order-ready notifications](#order-ready-notifications). No Azure client secret or Function publish
    profile is required.
 5. Edit `infra/main.bicepparam` for your resource prefix, SWA region, and any
    additional allowed browser origins.

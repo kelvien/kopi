@@ -1,0 +1,44 @@
+import { savePushSubscription } from './api-client';
+
+// 'supported', 'denied', 'ios-home-screen' (iPhone/iPad Safari tab), or 'unsupported'.
+export function readyNotificationSupport() {
+  if (typeof window === 'undefined') return 'unsupported';
+  if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
+    return Notification.permission === 'denied' ? 'denied' : 'supported';
+  }
+  // iOS only offers web push to sites opened from the Home Screen.
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  return ios ? 'ios-home-screen' : 'unsupported';
+}
+
+function base64UrlToBytes(value) {
+  const base64 = (value + '='.repeat((4 - (value.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+}
+
+function sameKey(buffer, bytes) {
+  if (!buffer) return false;
+  const current = new Uint8Array(buffer);
+  return current.length === bytes.length && current.every((byte, index) => byte === bytes[index]);
+}
+
+export async function enableReadyNotification(orderId, publicKey) {
+  // Ask first, while still handling the tap; Safari ignores permission requests made later.
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') {
+    const error = new Error('Notifications are blocked. Allow them in your browser settings to be notified.');
+    error.code = 'denied';
+    throw error;
+  }
+  await navigator.serviceWorker.register('/sw.js');
+  const registration = await navigator.serviceWorker.ready;
+  const applicationServerKey = base64UrlToBytes(publicKey);
+  let subscription = await registration.pushManager.getSubscription();
+  if (subscription && !sameKey(subscription.options.applicationServerKey, applicationServerKey)) {
+    await subscription.unsubscribe();
+    subscription = null;
+  }
+  subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+  await savePushSubscription(orderId, subscription.toJSON());
+}

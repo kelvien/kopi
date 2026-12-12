@@ -68,7 +68,7 @@ export async function listOrders(repository) {
   return { status: 200, jsonBody: { orders: fifo.map(adminOrder) } };
 }
 
-export async function updateOrderStatus(id, body, repository) {
+export async function updateOrderStatus(id, body, repository, notifyReady = async () => {}) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
   }
@@ -77,5 +77,13 @@ export async function updateOrderStatus(id, body, repository) {
   }
   const order = await repository.updateStatus(id.toLowerCase(), body.status, new Date().toISOString());
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  if (order.status === 'ready') {
+    // The status change is already saved, so a failed notification must not fail the request.
+    try {
+      await notifyReady(order);
+    } catch {
+      // notifyReady reports its own failures.
+    }
+  }
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }

@@ -49,3 +49,10 @@ test('exports referenced scripts, styles, and favicon', () => {
     assert.ok(statSync(new URL(path, output)).isFile(), `Missing exported asset: ${asset}`);
   }
 });
+
+test('exports the notification service worker and a Home Screen manifest', () => {
+  assert.match(html, /<link\b[^>]*\brel="manifest"[^>]*\bhref="\/manifest\.webmanifest"/);
+  const manifest = JSON.parse(readFileSync(new URL('manifest.webmanifest', output), 'utf8'));
+  assert.equal(manifest.display, 'standalone');
+  assert.match(readFileSync(new URL('sw.js', output), 'utf8'), /addEventListener\('push'/);
+});

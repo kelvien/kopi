@@ -44,6 +44,8 @@ jobs:
         env:
           ADMIN_PASSCODES: ${{ secrets.ADMIN_PASSCODES }}
           COSMOS_DATA_EDITOR_PRINCIPAL_IDS: ${{ secrets.COSMOS_DATA_EDITOR_PRINCIPAL_IDS }}
+          WEB_PUSH_PUBLIC_KEY: ${{ secrets.WEB_PUSH_PUBLIC_KEY }}
+          WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}
         run: |
           # Deploying without passcodes would remove admin access.
           if [ -z "$ADMIN_PASSCODES" ]; then

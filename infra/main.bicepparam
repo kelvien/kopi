@@ -13,3 +13,6 @@ param cosmosDataEditorPrincipalIds = filter(
 )
 // Read from the ADMIN_PASSCODES environment variable so passcodes never live in the repo.
 param adminPasscodes = readEnvironmentVariable('ADMIN_PASSCODES', '')
+// Order-ready web push keys from the WEB_PUSH_PUBLIC_KEY and WEB_PUSH_PRIVATE_KEY environment variables.
+param webPushPublicKey = readEnvironmentVariable('WEB_PUSH_PUBLIC_KEY', '')
+param webPushPrivateKey = readEnvironmentVariable('WEB_PUSH_PRIVATE_KEY', '')

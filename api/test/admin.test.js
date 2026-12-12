@@ -60,6 +60,21 @@ test('updates to an allowed status and rejects invalid requests', async () => {
   assert.equal(repository.documents.get(id).status, 'ready');
 });
 
+test('notifies only when an order becomes ready, and a failed notification still saves the status', async () => {
+  const repository = memoryRepository();
+  const notified = [];
+  const notify = async (updated) => { notified.push(updated.status); };
+  await updateOrderStatus(id, { status: 'preparing' }, repository, notify);
+  await updateOrderStatus(id, { status: 'ready' }, repository, notify);
+  await updateOrderStatus(id, { status: 'picked-up' }, repository, notify);
+  assert.deepEqual(notified, ['ready']);
+
+  const failing = async () => { throw new Error('push failed'); };
+  const result = await updateOrderStatus(id, { status: 'ready' }, repository, failing);
+  assert.equal(result.status, 200);
+  assert.equal(repository.documents.get(id).status, 'ready');
+});
+
 test('prep time uses the latest preparing before the latest ready', () => {
   const at = (minute) => `2026-12-11T10:${String(minute).padStart(2, '0')}:00.000Z`;
   const statusHistory = [

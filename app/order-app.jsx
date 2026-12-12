@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { apiConfigured, fetchCurrentBean, submitOrder } from './api-client';
+import { apiConfigured, fetchCurrentBean, fetchPushKey, submitOrder } from './api-client';
+import { enableReadyNotification, readyNotificationSupport } from './ready-notification';
 
 const coffeeBrown = '#795332';
 
@@ -86,6 +87,9 @@ export default function OrderApp({ phone, name }) {
   const [bean, setBean] = useState(null);
   const [orderError, setOrderError] = useState('');
   const [submittedOrder, setSubmittedOrder] = useState(null);
+  const [notifyState, setNotifyState] = useState('unsupported');
+  const [notifyError, setNotifyError] = useState('');
+  const pushKey = useRef(null);
   const pendingRequest = useRef(null);
   const submitting = useRef(false);
   const reduceMotion = useReducedMotion();
@@ -124,6 +128,18 @@ export default function OrderApp({ phone, name }) {
     try {
       const { order } = await submitOrder({ ...details, requestId: pendingRequest.current.requestId });
       setSubmittedOrder(order);
+      setNotifyError('');
+      const support = readyNotificationSupport();
+      if (support === 'supported' && !pushKey.current) {
+        // Offer notifications only once the API confirms they are configured.
+        setNotifyState('unsupported');
+        fetchPushKey().then((key) => {
+          pushKey.current = key;
+          setNotifyState('supported');
+        }, () => {});
+      } else {
+        setNotifyState(support);
+      }
       setOrderStage('ordered');
       pendingRequest.current = null;
     } catch (error) {
@@ -133,6 +149,18 @@ export default function OrderApp({ phone, name }) {
       setOrderStage('idle');
     } finally {
       submitting.current = false;
+    }
+  }
+
+  async function notifyWhenReady() {
+    setNotifyState('enabling');
+    setNotifyError('');
+    try {
+      await enableReadyNotification(submittedOrder.id, pushKey.current);
+      setNotifyState('enabled');
+    } catch (error) {
+      setNotifyState(error.code === 'denied' ? 'denied' : 'supported');
+      if (error.code !== 'denied') setNotifyError(error.message || 'Could not turn on notifications. Please try again.');
     }
   }
 
@@ -154,7 +182,25 @@ export default function OrderApp({ phone, name }) {
             {orderError && <Alert color="red" role="alert">{orderError}</Alert>}
             {submittedOrder && (
               <Alert color="green" title="Order received" role="status">
-                Order {submittedOrder.id.slice(0, 8)} is {submittedOrder.status}. WhatsApp notifications are not enabled yet.
+                <Stack gap="xs" align="flex-start">
+                  <span>Order {submittedOrder.id.slice(0, 8)} is {submittedOrder.status}.</span>
+                  {(notifyState === 'supported' || notifyState === 'enabling') && (
+                    <Button
+                      variant="light"
+                      color={coffeeBrown}
+                      onClick={notifyWhenReady}
+                      loading={notifyState === 'enabling'}
+                    >
+                      Notify me when it&apos;s ready
+                    </Button>
+                  )}
+                  {notifyState === 'enabled' && <span>We&apos;ll send a notification when your coffee is ready.</span>}
+                  {notifyState === 'denied' && <span>Notifications are blocked. Allow them in your browser settings to be notified.</span>}
+                  {notifyState === 'ios-home-screen' && (
+                    <span>To be notified on iPhone, tap Share, then Add to Home Screen, and order from the Kopi icon.</span>
+                  )}
+                  {notifyError && <span role="alert">{notifyError}</span>}
+                </Stack>
                 <Button
                   variant="subtle"
                   color={coffeeBrown}

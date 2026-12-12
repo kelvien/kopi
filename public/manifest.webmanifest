@@ -1,0 +1,12 @@
+{
+  "name": "Kopi",
+  "short_name": "Kopi",
+  "start_url": "/order/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#795332",
+  "icons": [
+    { "src": "/favicon.png", "sizes": "64x64", "type": "image/png" }
+  ]
+}

@@ -7,9 +7,12 @@ import { getCurrentBean, loadOrderBean } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { getLocalRepositories } from './local-repositories.js';
 import { createOrder } from './orders.js';
+import { notifyOrderReady, pushConfig, pushSender, saveOrderSubscription } from './push.js';
 
 const emulatorOptions = getEmulatorOptions(process.env);
 const localRepositories = getLocalRepositories(process.env);
+const webPush = pushConfig(process.env);
+const sendPush = pushSender(webPush);
 let database;
 function getContainer(setting) {
   if (!database) {
@@ -59,6 +62,24 @@ function repository(setting) {
       } catch (error) {
         if (error.code === 404) return undefined;
         throw error;
+      }
+    },
+    setPushSubscription: async (id, subscription) => {
+      try {
+        const { resource } = await container.item(id, id).patch([
+          { op: 'set', path: '/pushSubscription', value: subscription },
+        ]);
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
+    clearPushSubscription: async (id) => {
+      try {
+        await container.item(id, id).patch([{ op: 'set', path: '/pushSubscription', value: null }]);
+      } catch (error) {
+        if (error.code !== 404) throw error;
       }
     },
   };
@@ -124,6 +145,53 @@ app.http('checkPhone', {
   },
 });
 
+app.http('orderPushSubscription', {
+  route: 'orders/{id}/push-subscription',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      if (!webPush) {
+        return { status: 503, headers, jsonBody: { error: 'Notifications are not available.' } };
+      }
+      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
+      }
+      let body;
+      try {
+        body = await request.json();
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        return { status: 400, headers, jsonBody: { error: 'The request body must be valid JSON.' } };
+      }
+      return { ...(await saveOrderSubscription(request.params.id, body, repository('COSMOS_CONTAINER'))), headers };
+    } catch (error) {
+      context.error('Push subscription failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'Notifications are temporarily unavailable. Please try again.' } };
+    }
+  },
+});
+
+app.http('pushKey', {
+  route: 'push-key',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: async () => {
+    if (!webPush) {
+      return {
+        status: 404,
+        headers: { ...securityHeaders, 'Cache-Control': 'no-store' },
+        jsonBody: { error: 'Notifications are not available.' },
+      };
+    }
+    return {
+      headers: { ...securityHeaders, 'Cache-Control': 'public, max-age=300' },
+      jsonBody: { publicKey: webPush.publicKey },
+    };
+  },
+});
+
 app.http('beans', {
   route: 'beans',
   methods: ['GET'],
@@ -152,7 +220,7 @@ function adminHandler(handle) {
       return { status: 401, headers, jsonBody: { error: 'Incorrect admin passcode.' } };
     }
     try {
-      return { ...(await handle(request)), headers };
+      return { ...(await handle(request, context)), headers };
     } catch (error) {
       context.error('Admin request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Orders are temporarily unavailable. Please try again.' } };
@@ -171,7 +239,7 @@ app.http('manageOrderStatus', {
   route: 'manage/orders/{id}',
   methods: ['PATCH'],
   authLevel: 'anonymous',
-  handler: adminHandler(async (request) => {
+  handler: adminHandler(async (request, context) => {
     let body;
     try {
       body = await request.json();
@@ -179,6 +247,15 @@ app.http('manageOrderStatus', {
       if (!(error instanceof SyntaxError)) throw error;
       return { status: 400, jsonBody: { error: 'The request body must be valid JSON.' } };
     }
-    return updateOrderStatus(request.params.id, body, repository('COSMOS_CONTAINER'));
+    const orders = repository('COSMOS_CONTAINER');
+    return updateOrderStatus(request.params.id, body, orders, async (order) => {
+      if (!sendPush) return;
+      try {
+        await notifyOrderReady(order, orders, sendPush);
+      } catch (error) {
+        // Push errors can echo the subscription endpoint; log only the status code.
+        context.warn('Ready notification failed', { statusCode: error?.statusCode ?? 'internal' });
+      }
+    });
   }),
 });
