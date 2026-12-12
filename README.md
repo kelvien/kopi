@@ -20,8 +20,9 @@ Check "Make it sweet?" to choose a required flavor from the dropdown and a
 sweetness level of 25%, 50%, 75%, or 100%. The emoji next to the level changes
 with the selection. No flavor is initially selected, and the level defaults to
 50%.
-Enter a name and WhatsApp phone number in international format (for example
-`+14155552671`) under "Who is this coffee for?".
+Enter a name and WhatsApp phone number as `+` followed by 11 digits, including
+country and area code (for example `+12345678900`), under "Who is this coffee
+for?". Only phone numbers on the allow-list can place orders.
 The Place order button stays at the bottom of the screen. While the order is
 being saved it disables itself and shows "Locking order in" with a half-filled
 chocolate wave; once the API confirms, it fills completely and shows "Ordered",
@@ -79,6 +80,24 @@ az cosmosdb sql role assignment create \
 
 `COSMOS_ACCOUNT` is the `cosmosAccountName` output of the infrastructure
 deployment. If Data Explorer asks how to authenticate, choose Microsoft Entra ID.
+
+## Allowed phone numbers
+
+Only phone numbers on an allow-list can place orders; others get "This phone
+number is not approved to place orders." In **Data Explorer > kopi > menu >
+Items**, create or edit the item with `id` `allowed-phones`:
+
+```json
+{
+  "id": "allowed-phones",
+  "phones": ["+12345678900", "+19998887777"]
+}
+```
+
+Each number is `+` followed by 11 digits; spaces, dashes, and parentheses are
+ignored. Changes apply to the next order. If the item is missing or `phones` is
+not a list, every order is rejected. The same data-plane role used for coffee
+beans lets you edit this item.
 
 ## Local development
 
@@ -282,7 +301,7 @@ Custom-domain DNS and certificates are not provisioned by this template.
   "caffeine": 2,
   "creamer": { "flavor": "gingerbread", "amount": 50 },
   "name": "Customer",
-  "phone": "+14155552671"
+  "phone": "+12345678900"
 }
 ```
 
@@ -291,7 +310,8 @@ an allowed flavor (`brown-sugar`, `cinnamon-coffee-cake`, `gingerbread`) and
 an amount of `25`, `50`, `75`, or `100`. `requestId` must be a UUID v4; reuse
 the same UUID and payload for retries. New orders return 201, identical retries
 return 200, and reusing a UUID for a different order returns 409. Both successful
-responses contain `{ "order": ... }` with only public fields.
+responses contain `{ "order": ... }` with only public fields. Phone numbers not
+on the allow-list return 403 and nothing is stored.
 
 `GET /api/orders` is not supported. There is deliberately no public queue,
 customer lookup, or status-write endpoint.

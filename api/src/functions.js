@@ -1,6 +1,7 @@
 import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
+import { isAllowedPhone } from './allowed-phones.js';
 import { getCurrentBean } from './beans.js';
 import { createOrder } from './orders.js';
 
@@ -55,7 +56,12 @@ app.http('orders', {
         if (!(error instanceof SyntaxError)) throw error;
         return { status: 400, headers, jsonBody: { error: 'The request body must be valid JSON.' } };
       }
-      const response = await createOrder(body, repository('COSMOS_CONTAINER'));
+      const menu = repository('COSMOS_MENU_CONTAINER');
+      const response = await createOrder(
+        body,
+        repository('COSMOS_CONTAINER'),
+        (phone) => isAllowedPhone(phone, menu),
+      );
       return { ...response, headers };
     } catch (error) {
       // SDK errors can contain customer documents; log only the status code.

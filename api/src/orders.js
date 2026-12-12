@@ -1,5 +1,6 @@
 const coffees = new Set(['latte', 'cortado']);
 const flavors = new Set(['brown-sugar', 'cinnamon-coffee-cake', 'gingerbread']);
+const phonePattern = /^\+\d{11}$/;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function validateOrder(body) {
@@ -15,8 +16,8 @@ export function validateOrder(body) {
   if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 80) {
     return { error: 'Enter a name of at most 80 characters.' };
   }
-  if (typeof body.phone !== 'string' || !/^\+[1-9]\d{7,14}$/.test(body.phone.trim())) {
-    return { error: 'Enter a phone number in international format, e.g. +14155552671.' };
+  if (typeof body.phone !== 'string' || !phonePattern.test(body.phone.trim())) {
+    return { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' };
   }
   if (body.creamer !== null && (
     !body.creamer || typeof body.creamer !== 'object' || Array.isArray(body.creamer)
@@ -62,9 +63,12 @@ function sameRequest(existing, incoming) {
     && existing.customer.phone === incoming.customer.phone;
 }
 
-export async function createOrder(body, repository) {
+export async function createOrder(body, repository, isAllowedPhone) {
   const { value, error } = validateOrder(body);
   if (error) return { status: 400, jsonBody: { error } };
+  if (!(await isAllowedPhone(value.customer.phone))) {
+    return { status: 403, jsonBody: { error: 'This phone number is not approved to place orders.' } };
+  }
 
   const order = { ...value, status: 'received', createdAt: new Date().toISOString() };
   try {

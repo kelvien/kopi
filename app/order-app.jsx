@@ -129,7 +129,7 @@ export default function OrderApp() {
       setOrderStage('ordered');
       pendingRequest.current = null;
     } catch (error) {
-      const rejected = [400, 409, 415].includes(error.status);
+      const rejected = [400, 403, 409, 415].includes(error.status);
       if (rejected) pendingRequest.current = null;
       setOrderError(rejected ? error.message : `${error.message} If the result is uncertain, retry without changing the order to avoid duplicates.`);
       setOrderStage('idle');
@@ -302,10 +302,10 @@ export default function OrderApp() {
                   type="tel"
                   autoComplete="tel"
                   description="For order updates (your phone number will not be shared with anyone)"
-                  placeholder="+14155552671"
+                  placeholder="+12345678900"
                   required
-                  pattern="\+[1-9][0-9]{7,14}"
-                  title="International format, e.g. +14155552671"
+                  pattern="\+[0-9]{11}"
+                  title="11 digits with country and area code, e.g. +12345678900"
                   maxLength={16}
                   value={phone}
                   onChange={(event) => setPhone(event.currentTarget.value)}
