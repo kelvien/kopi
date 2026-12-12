@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { notifyOrderReady, pushConfig, saveOrderSubscription, validateSubscription } from '../src/push.js';
+import { notifyOrderStatus, pushConfig, saveOrderSubscription, validateSubscription } from '../src/push.js';
 
 const id = '01234567-89ab-4cde-8f01-23456789abcd';
 const subscription = {
@@ -59,30 +59,37 @@ test('saves a subscription on an existing order', async () => {
   assert.equal((await saveOrderSubscription(id.replace('0123', '9999'), subscription, repository)).status, 404);
 });
 
-test('notifies only ready orders with a subscription', async () => {
+test('notifies preparing and ready orders with a subscription', async () => {
   const sent = [];
   const send = async (target, payload) => { sent.push({ target, payload: JSON.parse(payload) }); };
   const ready = { id, status: 'ready', coffee: 'latte', customer: { name: 'Alex', phone: '+12345678900' }, pushSubscription: subscription };
   const repository = memoryRepository(ready);
 
-  assert.equal(await notifyOrderReady({ ...ready, status: 'preparing' }, repository, send), 'skipped');
-  assert.equal(await notifyOrderReady({ ...ready, pushSubscription: null }, repository, send), 'skipped');
-  assert.equal(await notifyOrderReady(ready, repository, send), 'sent');
-  assert.equal(sent.length, 1);
+  for (const status of ['received', 'picked-up', 'cancelled']) {
+    assert.equal(await notifyOrderStatus({ ...ready, status }, repository, send), 'skipped');
+  }
+  assert.equal(await notifyOrderStatus({ ...ready, pushSubscription: null }, repository, send), 'skipped');
+  assert.equal(await notifyOrderStatus({ ...ready, status: 'preparing' }, repository, send), 'sent');
+  assert.equal(await notifyOrderStatus(ready, repository, send), 'sent');
+  assert.deepEqual(sent.map(({ payload }) => payload.body), [
+    'Alex, your latte is being prepared.',
+    'Alex, your latte is ready for pickup.',
+  ]);
   assert.equal(sent[0].target, subscription);
-  assert.equal(sent[0].payload.body, 'Alex, your latte is ready for pickup.');
-  assert.doesNotMatch(JSON.stringify(sent[0].payload), /\+12345678900/);
+  // Both share a tag so the ready notification replaces the preparing one.
+  assert.equal(sent[0].payload.tag, sent[1].payload.tag);
+  assert.doesNotMatch(JSON.stringify(sent), /\+12345678900/);
 });
 
 test('removes expired subscriptions and rethrows other push errors', async () => {
   const ready = { id, status: 'ready', coffee: 'cortado', customer: { name: '' }, pushSubscription: subscription };
   const repository = memoryRepository(ready);
   const gone = async () => { throw Object.assign(new Error('Gone'), { statusCode: 410 }); };
-  assert.equal(await notifyOrderReady(ready, repository, gone), 'expired');
+  assert.equal(await notifyOrderStatus(ready, repository, gone), 'expired');
   assert.equal(repository.documents.get(id).pushSubscription, null);
 
   const failing = async () => { throw Object.assign(new Error('Unavailable'), { statusCode: 503 }); };
-  await assert.rejects(notifyOrderReady(ready, memoryRepository(ready), failing), /Unavailable/);
+  await assert.rejects(notifyOrderStatus(ready, memoryRepository(ready), failing), /Unavailable/);
 });
 
 test('requires a public key, private key, and subject to enable push', () => {

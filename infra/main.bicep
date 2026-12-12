@@ -20,7 +20,7 @@ param additionalAllowedOrigins array = []
 @secure()
 param adminPasscodes string = ''
 
-@description('Web push VAPID public key (base64url). Leave empty to turn off order-ready notifications.')
+@description('Web push VAPID public key (base64url). Leave empty to turn off order notifications.')
 param webPushPublicKey string = ''
 
 @description('Web push VAPID private key (base64url), paired with webPushPublicKey.')

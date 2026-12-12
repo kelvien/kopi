@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, fetchCurrentBeans, submitOrder } from './api-client';
-import { enableReadyNotification, readyNotificationSupport } from './ready-notification';
+import { enableOrderNotifications, orderNotificationSupport } from './order-notifications';
 
 const coffeeBrown = '#795332';
 
@@ -144,7 +144,7 @@ export default function OrderApp({ phone, name }) {
       const { order } = await submitOrder({ ...details, requestId: pendingRequest.current.requestId });
       setSubmittedOrder(order);
       setNotifyError('');
-      setNotifyState(readyNotificationSupport());
+      setNotifyState(orderNotificationSupport());
       setOrderStage('ordered');
       pendingRequest.current = null;
     } catch (error) {
@@ -157,11 +157,11 @@ export default function OrderApp({ phone, name }) {
     }
   }
 
-  async function notifyWhenReady() {
+  async function notifyMe() {
     setNotifyState('enabling');
     setNotifyError('');
     try {
-      await enableReadyNotification(submittedOrder.id);
+      await enableOrderNotifications(submittedOrder.id);
       setNotifyState('enabled');
     } catch (error) {
       setNotifyState(error.code === 'denied' ? 'denied' : 'supported');
@@ -195,13 +195,13 @@ export default function OrderApp({ phone, name }) {
                     <Button
                       variant="light"
                       color={coffeeBrown}
-                      onClick={notifyWhenReady}
+                      onClick={notifyMe}
                       loading={notifyState === 'enabling'}
                     >
-                      Notify me when it&apos;s ready
+                      Notify me about my order
                     </Button>
                   )}
-                  {notifyState === 'enabled' && <span>We&apos;ll send a notification when your coffee is ready.</span>}
+                  {notifyState === 'enabled' && <span>We&apos;ll notify you when your coffee is being prepared and when it&apos;s ready.</span>}
                   {notifyState === 'denied' && <span>Notifications are blocked. Allow them in your browser settings to be notified.</span>}
                   {notifyState === 'ios-home-screen' && (
                     <span>To be notified on iPhone, tap Share, then Add to Home Screen, and order from the Kopi icon.</span>

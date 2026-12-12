@@ -60,14 +60,14 @@ test('updates to an allowed status and rejects invalid requests', async () => {
   assert.equal(repository.documents.get(id).status, 'ready');
 });
 
-test('notifies only when an order becomes ready, and a failed notification still saves the status', async () => {
+test('offers every saved status change for notification, and a failed notification still saves the status', async () => {
   const repository = memoryRepository();
   const notified = [];
   const notify = async (updated) => { notified.push(updated.status); };
   await updateOrderStatus(id, { status: 'preparing' }, repository, notify);
   await updateOrderStatus(id, { status: 'ready' }, repository, notify);
   await updateOrderStatus(id, { status: 'picked-up' }, repository, notify);
-  assert.deepEqual(notified, ['ready']);
+  assert.deepEqual(notified, ['preparing', 'ready', 'picked-up']);
 
   const failing = async () => { throw new Error('push failed'); };
   const result = await updateOrderStatus(id, { status: 'ready' }, repository, failing);

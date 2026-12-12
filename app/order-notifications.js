@@ -4,7 +4,7 @@ import { savePushSubscription } from './api-client';
 const publicKey = process.env.NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY?.trim();
 
 // 'supported', 'denied', 'ios-home-screen' (iPhone/iPad Safari tab), or 'unsupported'.
-export function readyNotificationSupport() {
+export function orderNotificationSupport() {
   if (!publicKey || typeof window === 'undefined') return 'unsupported';
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
     return Notification.permission === 'denied' ? 'denied' : 'supported';
@@ -26,7 +26,7 @@ function sameKey(buffer, bytes) {
   return current.length === bytes.length && current.every((byte, index) => byte === bytes[index]);
 }
 
-export async function enableReadyNotification(orderId) {
+export async function enableOrderNotifications(orderId) {
   // Ask first, while still handling the tap; Safari ignores permission requests made later.
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {

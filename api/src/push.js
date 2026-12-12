@@ -48,22 +48,38 @@ export async function saveOrderSubscription(id, body, repository) {
   return { status: 204 };
 }
 
-export function readyNotification(order) {
-  const coffee = coffees.has(order.coffee) ? order.coffee : 'coffee';
-  const name = order.customer?.name;
-  return {
+// Customers are notified when their order starts being prepared and when it's ready.
+const statusMessages = {
+  preparing: {
+    title: 'Your coffee is being prepared ☕',
+    body: (name, coffee) => (name ? `${name}, your ${coffee} is being prepared.` : `Your ${coffee} is being prepared.`),
+  },
+  ready: {
     title: 'Your coffee is ready ☕',
-    body: name ? `${name}, your ${coffee} is ready for pickup.` : `Your ${coffee} is ready for pickup.`,
+    body: (name, coffee) => (name ? `${name}, your ${coffee} is ready for pickup.` : `Your ${coffee} is ready for pickup.`),
+  },
+};
+
+// Returns the notification for the order's current status, or null when that status doesn't notify.
+export function statusNotification(order) {
+  const message = statusMessages[order?.status];
+  if (!message) return null;
+  const coffee = coffees.has(order.coffee) ? order.coffee : 'coffee';
+  return {
+    title: message.title,
+    body: message.body(order.customer?.name, coffee),
+    // One tag per order, so "ready" replaces "being prepared" instead of stacking.
     tag: `order-${order.id}`,
     url: '/order/',
   };
 }
 
-// Sends only for orders now marked ready; a subscription the push service no longer accepts is removed.
-export async function notifyOrderReady(order, repository, send) {
-  if (order?.status !== 'ready' || !order.pushSubscription) return 'skipped';
+// A subscription the push service no longer accepts is removed.
+export async function notifyOrderStatus(order, repository, send) {
+  const notification = statusNotification(order);
+  if (!notification || !order.pushSubscription) return 'skipped';
   try {
-    await send(order.pushSubscription, JSON.stringify(readyNotification(order)));
+    await send(order.pushSubscription, JSON.stringify(notification));
     return 'sent';
   } catch (error) {
     if (error?.statusCode === 404 || error?.statusCode === 410) {

@@ -7,7 +7,7 @@ import { beanType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { addPhone, createBean, getMenu, removePhone, setCurrentBean, updateBean } from './menu-admin.js';
 import { createOrder } from './orders.js';
-import { notifyOrderReady, pushConfig, pushSender, saveOrderSubscription } from './push.js';
+import { notifyOrderStatus, pushConfig, pushSender, saveOrderSubscription } from './push.js';
 
 const emulatorOptions = getEmulatorOptions(process.env);
 const webPush = pushConfig(process.env);
@@ -246,10 +246,10 @@ app.http('manageOrderStatus', {
     return updateOrderStatus(request.params.id, body, orders, async (order) => {
       if (!sendPush) return;
       try {
-        await notifyOrderReady(order, orders, sendPush);
+        await notifyOrderStatus(order, orders, sendPush);
       } catch (error) {
         // Push errors can echo the subscription endpoint; log only the status code.
-        context.warn('Ready notification failed', { statusCode: error?.statusCode ?? 'internal' });
+        context.warn('Order notification failed', { statusCode: error?.statusCode ?? 'internal' });
       }
     });
   })),
