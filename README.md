@@ -49,11 +49,13 @@ rebuilding the site.
 
 ## Today's coffee beans
 
-The bean line is a single document in the Cosmos DB `menu` container:
+Beans live in the Cosmos DB `menu` container. Add one item per bean, with
+`"type": "bean"` and an `id` of your choice:
 
 ```json
 {
-  "id": "current-beans",
+  "id": "peru-medium",
+  "type": "bean",
   "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
   "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
   "fullCaffGrindSize": 12,
@@ -62,20 +64,28 @@ The bean line is a single document in the Cosmos DB `menu` container:
 }
 ```
 
-To change it, open the Cosmos DB account in the Azure portal, go to
-**Data Explorer > kopi > menu > Items**, and create or edit the item with
-`id` `current-beans`. `url` is optional; only `https://` links are shown, and
-other values display the name without a link. Names are limited to 120
-characters. Visitors see the change within about a minute; no deployment is
-needed. If the document is missing or invalid, or the API is unavailable, the
-bean line is hidden.
+Then point the `current-beans` item at the bean you are using:
+
+```json
+{ "id": "current-beans", "beanId": "peru-medium" }
+```
+
+To switch beans, open the Cosmos DB account in the Azure portal, go to
+**Data Explorer > kopi > menu > Items**, and change `beanId` in
+`current-beans`; keep old bean items so you can switch back. `url` is optional;
+only `https://` links are shown, and other values display the name without a
+link. Names are limited to 120 characters. Visitors see the change within about
+a minute; no deployment is needed. If `current-beans` is missing, points to a
+missing item, or points to an item without `"type": "bean"`, or the API is
+unavailable, the bean line is hidden.
 
 The three grind sizes are optional numbers or short text (up to 40 characters).
-They are never shown on the public page. Each new order saves a copy of the
-current bean, including grind sizes, in its `bean` field, so changing beans
-later doesn't change past orders. The admin page shows each order's bean and
-the grind size for its caffeine level (100% → `fullCaffGrindSize`, 50% →
-`halfCaffGrindSize`, decaf → `decafGrindSize`).
+They are never shown on the public page. Each new order saves the bean's `id`
+and a copy of its details, including grind sizes, in its `bean` field, so later
+edits don't change past orders and you can still group orders by bean. The
+admin page shows each order's bean and the grind size for its caffeine level
+(100% → `fullCaffGrindSize`, 50% → `halfCaffGrindSize`, decaf →
+`decafGrindSize`).
 
 Editing in Data Explorer requires a Cosmos DB **data-plane** role, because key
 authentication is disabled. Grant your own account Data Contributor on the

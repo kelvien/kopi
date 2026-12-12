@@ -1,4 +1,14 @@
 export const currentBeanId = 'current-beans';
+export const beanType = 'bean';
+
+// "current-beans" points at one bean item, e.g. { "id": "current-beans", "beanId": "peru-medium" }.
+export async function readCurrentBean(repository) {
+  const pointer = await repository.read(currentBeanId);
+  const beanId = typeof pointer?.beanId === 'string' ? pointer.beanId.trim() : '';
+  if (!beanId || beanId === currentBeanId) return undefined;
+  const document = await repository.read(beanId);
+  return document?.type === beanType ? document : undefined;
+}
 
 // Only expose a display name and an https link from the editable document.
 export function publicBean(document) {
@@ -29,6 +39,7 @@ export function orderBean(document) {
   const bean = publicBean(document);
   if (!bean) return null;
   return {
+    id: document.id,
     ...bean,
     fullCaffGrindSize: grindSize(document.fullCaffGrindSize),
     halfCaffGrindSize: grindSize(document.halfCaffGrindSize),
@@ -37,10 +48,9 @@ export function orderBean(document) {
 }
 
 export async function loadOrderBean(repository) {
-  return orderBean(await repository.read(currentBeanId));
+  return orderBean(await readCurrentBean(repository));
 }
 
 export async function getCurrentBean(repository) {
-  const document = await repository.read(currentBeanId);
-  return { status: 200, jsonBody: { bean: publicBean(document) } };
+  return { status: 200, jsonBody: { bean: publicBean(await readCurrentBean(repository)) } };
 }

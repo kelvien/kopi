@@ -54,6 +54,7 @@ export function adminOrder(order) {
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
     bean: order.bean ? {
+      id: order.bean.id ?? null,
       name: order.bean.name,
       grindSize: order.bean[grindKeys[order.caffeine]] ?? null,
     } : null,

@@ -99,7 +99,7 @@ test('shows the grind size that matches the order caffeine level', async () => {
     { ...order, id: '11111111-1111-4111-8111-111111111111', caffeine: 0, bean: { name: 'Peru' } },
   ] });
   assert.deepEqual(result.jsonBody.orders.map((entry) => entry.bean), [
-    { name: 'Peru', grindSize: 14 }, { name: 'Peru', grindSize: null },
+    { id: null, name: 'Peru', grindSize: 14 }, { id: null, name: 'Peru', grindSize: null },
   ]);
   assert.equal((await listOrders({ listRecent: async () => [order] })).jsonBody.orders[0].bean, null);
 });
