@@ -20,6 +20,9 @@ param additionalAllowedOrigins array = []
 @secure()
 param adminPasscodes string = ''
 
+@description('Microsoft Entra object IDs of people who edit Cosmos DB data in Data Explorer.')
+param cosmosDataEditorPrincipalIds array = []
+
 var suffix = uniqueString(resourceGroup().id)
 var storageName = take(toLower('${namePrefix}${suffix}'), 24)
 var databaseName = 'kopi'
@@ -225,6 +228,17 @@ resource menuAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@20
   }
   dependsOn: [menu]
 }
+
+// Data Explorer needs an account-wide data role; Azure portal roles don't grant data access.
+resource dataEditorAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = [for principalId in cosmosDataEditorPrincipalIds: {
+  parent: cosmos
+  name: guid(cosmos.id, principalId, 'data-contributor')
+  properties: {
+    principalId: principalId
+    roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002'
+    scope: cosmos.id
+  }
+}]
 
 output staticWebAppName string = website.name
 output websiteUrl string = 'https://${website.properties.defaultHostname}'

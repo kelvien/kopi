@@ -94,19 +94,13 @@ admin page shows each order's bean and the grind size for its caffeine level
 `decafGrindSize`).
 
 Editing in Data Explorer requires a Cosmos DB **data-plane** role, because key
-authentication is disabled. Grant your own account Data Contributor on the
-`menu` container once:
-
-```sh
-az cosmosdb sql role assignment create \
-  --resource-group kopi --account-name "$COSMOS_ACCOUNT" \
-  --principal-id "$(az ad signed-in-user show --query id -o tsv)" \
-  --role-definition-id 00000000-0000-0000-0000-000000000002 \
-  --scope /dbs/kopi/colls/menu
-```
-
-`COSMOS_ACCOUNT` is the `cosmosAccountName` output of the infrastructure
-deployment. If Data Explorer asks how to authenticate, choose Microsoft Entra ID.
+authentication is disabled; Azure portal roles such as Owner don't grant data
+access. Add your Microsoft Entra object ID to `cosmosDataEditorPrincipalIds` in
+`infra/main.bicepparam` and deploy infrastructure. Each listed person gets
+Cosmos DB Built-in Data Contributor on the whole account. If Data Explorer
+reports a missing `readMetadata` permission, the object ID in that message is
+the one to add. When Data Explorer asks how to authenticate, choose Microsoft
+Entra ID.
 
 ## Admin page
 
