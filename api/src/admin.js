@@ -19,6 +19,23 @@ export function isAdmin(provided, passcodes) {
   return passcodes.reduce((match, passcode) => timingSafeEqual(candidate, digest(passcode)) || match, false);
 }
 
+// Time from the most recent move into "preparing" to the "ready" that followed it.
+export function prepDurationMs(order) {
+  if (!['ready', 'picked-up'].includes(order.status) || !Array.isArray(order.statusHistory)) return null;
+  const history = order.statusHistory;
+  let readyIndex = -1;
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i]?.status === 'ready') { readyIndex = i; break; }
+  }
+  for (let i = readyIndex - 1; i >= 0; i -= 1) {
+    if (history[i]?.status === 'preparing') {
+      const ms = Date.parse(history[readyIndex].at) - Date.parse(history[i].at);
+      return Number.isFinite(ms) && ms >= 0 ? ms : null;
+    }
+  }
+  return null;
+}
+
 export function adminOrder(order) {
   return {
     id: order.id,
@@ -33,6 +50,7 @@ export function adminOrder(order) {
     status: order.status,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt ?? null,
+    prepMs: prepDurationMs(order),
   };
 }
 

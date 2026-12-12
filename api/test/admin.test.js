@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from '../src/admin.js';
+import { isAdmin, listOrders, parsePasscodes, prepDurationMs, updateOrderStatus } from '../src/admin.js';
 
 const passcodeA = 'a'.repeat(32);
 const passcodeB = 'b'.repeat(40);
@@ -25,6 +25,7 @@ function memoryRepository() {
       const existing = documents.get(orderId);
       if (!existing) return undefined;
       Object.assign(existing, { status, updatedAt });
+      existing.statusHistory = [...(existing.statusHistory ?? []), { status, at: updatedAt }];
       return existing;
     },
   };
@@ -57,4 +58,30 @@ test('updates to an allowed status and rejects invalid requests', async () => {
   assert.equal((await updateOrderStatus('bad', { status: 'ready' }, repository)).status, 404);
   assert.equal((await updateOrderStatus(id.replace('0123', '9999'), { status: 'ready' }, repository)).status, 404);
   assert.equal(repository.documents.get(id).status, 'ready');
+});
+
+test('prep time uses the latest preparing before the latest ready', () => {
+  const at = (minute) => `2026-12-11T10:${String(minute).padStart(2, '0')}:00.000Z`;
+  const statusHistory = [
+    { status: 'received', at: at(0) },
+    { status: 'preparing', at: at(1) },
+    { status: 'received', at: at(2) },
+    { status: 'preparing', at: at(3) },
+    { status: 'ready', at: at(7) },
+    { status: 'picked-up', at: at(9) },
+  ];
+  assert.equal(prepDurationMs({ status: 'picked-up', statusHistory }), 4 * 60000);
+  assert.equal(prepDurationMs({ status: 'preparing', statusHistory }), null);
+  assert.equal(prepDurationMs({ status: 'ready', statusHistory: statusHistory.slice(0, 2).concat([{ status: 'ready', at: at(5) }]) }), 4 * 60000);
+  assert.equal(prepDurationMs({ status: 'ready', statusHistory: [{ status: 'ready', at: at(1) }] }), null);
+  assert.equal(prepDurationMs({ status: 'ready' }), null);
+});
+
+test('status updates are recorded with their time', async () => {
+  const repository = memoryRepository();
+  await updateOrderStatus(id, { status: 'preparing' }, repository);
+  await updateOrderStatus(id, { status: 'ready' }, repository);
+  const history = repository.documents.get(id).statusHistory;
+  assert.deepEqual(history.map((entry) => entry.status), ['preparing', 'ready']);
+  assert.ok(history.every((entry) => !Number.isNaN(Date.parse(entry.at))));
 });

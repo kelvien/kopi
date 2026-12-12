@@ -46,6 +46,8 @@ function repository(setting) {
         const { resource } = await container.item(id, id).patch([
           { op: 'set', path: '/status', value: status },
           { op: 'set', path: '/updatedAt', value: updatedAt },
+          // Every order is created with statusHistory, so appending is safe.
+          { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt } },
         ]);
         return resource;
       } catch (error) {

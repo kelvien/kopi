@@ -31,6 +31,7 @@ test('stores customer details but never returns them in the order confirmation',
   assert.equal(result.status, 201);
   assert.equal(repository.documents.get(request.requestId).customer.name, 'Customer');
   assert.equal(repository.documents.get(request.requestId).status, 'received');
+  assert.deepEqual(repository.documents.get(request.requestId).statusHistory.map((entry) => entry.status), ['received']);
   assert.deepEqual(Object.keys(result.jsonBody.order).sort(), [
     'caffeine', 'coffee', 'creamer', 'createdAt', 'id', 'status',
   ]);

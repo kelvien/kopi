@@ -70,7 +70,13 @@ export async function createOrder(body, repository, isAllowedPhone) {
     return { status: 403, jsonBody: { error: 'This phone number is not approved to place orders.' } };
   }
 
-  const order = { ...value, status: 'received', createdAt: new Date().toISOString() };
+  const createdAt = new Date().toISOString();
+  const order = {
+    ...value,
+    status: 'received',
+    createdAt,
+    statusHistory: [{ status: 'received', at: createdAt }],
+  };
   try {
     await repository.create(order);
     return { status: 201, jsonBody: { order: publicOrder(order) } };

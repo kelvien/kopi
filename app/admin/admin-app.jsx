@@ -37,6 +37,13 @@ const flavors = {
   gingerbread: 'Gingerbread',
 };
 
+function formatDuration(ms) {
+  const totalSeconds = Math.round(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
+}
+
 function describe(order) {
   const parts = [coffees[order.coffee] ?? order.coffee, caffeineLevels[order.caffeine]];
   if (order.creamer) parts.push(`${flavors[order.creamer.flavor] ?? order.creamer.flavor} ${order.creamer.amount}%`);
@@ -150,6 +157,9 @@ export default function AdminApp() {
                           <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
                         </Group>
                         <Text size="sm">{describe(order)}</Text>
+                        {order.prepMs != null && (
+                          <Text size="sm" c="dimmed">Prepared in {formatDuration(order.prepMs)}</Text>
+                        )}
                         <Text size="xs" c="dimmed">
                           {order.phone} · {new Date(order.createdAt).toLocaleString()} · #{order.id.slice(0, 8)}
                         </Text>
