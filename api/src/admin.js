@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { grindKeyForLevel } from './beans.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
 export const minPasscodeLength = 8;
@@ -37,7 +38,6 @@ export function prepDurationMs(order) {
   return null;
 }
 
-const legacyGrindKeys = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
 
 // Orders store { caffeinated, decaf } beans; orders placed before bean types stored one "bean".
 function adminBeans(order) {
@@ -46,7 +46,8 @@ function adminBeans(order) {
       type,
       id: order.beans[type].id ?? null,
       name: order.beans[type].name,
-      grindSize: order.beans[type].grindSize ?? null,
+      // Earlier orders saved the same value as "grindSize".
+      grindSize: order.beans[type][grindKeyForLevel[order.caffeine]] ?? order.beans[type].grindSize ?? null,
     }));
   }
   if (!order.bean) return [];
@@ -54,7 +55,7 @@ function adminBeans(order) {
     type: 'caffeinated',
     id: order.bean.id ?? null,
     name: order.bean.name,
-    grindSize: order.bean[legacyGrindKeys[order.caffeine]] ?? null,
+    grindSize: order.bean[grindKeyForLevel[order.caffeine]] ?? null,
   }];
   if (order.caffeine === 1 && order.bean.decafBean) {
     beans.push({ type: 'decaf', id: order.bean.decafBean.id ?? null, name: order.bean.decafBean.name, grindSize: null });

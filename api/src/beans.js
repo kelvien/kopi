@@ -13,7 +13,7 @@ export const grindKeysByType = {
 
 // Indexed by order caffeine level: 0 decaf, 1 half caff, 2 full caff.
 const beanTypesForLevel = [['decaf'], ['caffeinated', 'decaf'], ['caffeinated']];
-const grindKeyForLevel = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
+export const grindKeyForLevel = ['decafGrindSize', 'halfCaffGrindSize', 'fullCaffGrindSize'];
 
 // "current-beans" points at up to one bean of each type:
 // { "id": "current-beans", "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-decaf" }.
@@ -69,12 +69,15 @@ export function isLevelAvailable(current, caffeine) {
   return set.length === 0 || beanTypesForLevel[caffeine].every((type) => set.includes(type));
 }
 
-// Snapshot of the beans an order uses, with the private grind size for its caffeine level.
+// Snapshot of the beans an order uses, with the private grind size for its caffeine level, saved under that
+// level's name (half-caff orders save each bean's halfCaffGrindSize, which differs from its full-caff or decaf size).
 export function orderBeans(current, caffeine) {
   const beans = {};
   for (const type of beanTypesForLevel[caffeine]) {
     const bean = publicBean(current[type]);
-    if (bean) beans[type] = { id: current[type].id, ...bean, grindSize: grindSize(current[type][grindKeyForLevel[caffeine]]) };
+    if (!bean) continue;
+    const key = grindKeyForLevel[caffeine];
+    beans[type] = { id: current[type].id, ...bean, [key]: grindSize(current[type][key]) };
   }
   return beans;
 }

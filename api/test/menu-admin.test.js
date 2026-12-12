@@ -49,7 +49,7 @@ test('sets and clears the current caffeinated and decaf beans separately', async
   assert.equal((await setCurrentBean({ caffeine: 'other', beanId: 'peru' }, menu)).status, 400);
   const switched = await setCurrentBean({ caffeine: 'caffeinated', beanId: 'peru' }, menu);
   assert.deepEqual(switched.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: 'local-test-decaf' });
-  assert.equal((await loadOrderBeans(menu, 2)).caffeinated.grindSize, 11);
+  assert.equal((await loadOrderBeans(menu, 2)).caffeinated.fullCaffGrindSize, 11);
 
   const cleared = await setCurrentBean({ caffeine: 'decaf', beanId: null }, menu);
   assert.deepEqual(cleared.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: null });

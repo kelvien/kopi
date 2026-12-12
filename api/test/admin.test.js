@@ -118,14 +118,16 @@ test('lists orders first in, first out', async () => {
 
 test('lists the beans each order used, including orders saved before bean types', async () => {
   const beans = {
-    caffeinated: { id: 'peru', name: 'Peru', url: null, grindSize: 14 },
-    decaf: { id: 'swiss', name: 'Swiss Decaf', url: null, grindSize: 15 },
+    caffeinated: { id: 'peru', name: 'Peru', url: null, halfCaffGrindSize: 14 },
+    decaf: { id: 'swiss', name: 'Swiss Decaf', url: null, halfCaffGrindSize: 15 },
   };
+  const earlier = { decaf: { id: 'swiss', name: 'Swiss Decaf', url: null, grindSize: 16 } };
   const legacy = { name: 'Peru', fullCaffGrindSize: 12, halfCaffGrindSize: 14, decafGrindSize: 16 };
   const result = await listOrders({ listRecent: async () => [
     { ...order, caffeine: 1, beans },
     { ...order, id: '11111111-1111-4111-8111-111111111111', caffeine: 1, bean: { ...legacy, decafBean: { id: 'd', name: 'Decaf' } } },
     { ...order, id: '22222222-2222-4222-8222-222222222222' },
+    { ...order, id: '33333333-3333-4333-8333-333333333333', caffeine: 0, beans: earlier },
   ] });
   assert.deepEqual(result.jsonBody.orders.map((entry) => entry.beans), [
     [
@@ -137,6 +139,7 @@ test('lists the beans each order used, including orders saved before bean types'
       { type: 'decaf', id: 'd', name: 'Decaf', grindSize: null },
     ],
     [],
+    [{ type: 'decaf', id: 'swiss', name: 'Swiss Decaf', grindSize: 16 }],
   ]);
 });
 

@@ -132,9 +132,12 @@ type keeps only the ones it uses: caffeinated beans have `fullCaffGrindSize`
 `halfCaffGrindSize` (50%). They are never shown on the public page. Each new
 order saves the beans its caffeine level uses in its `beans` field: 100% saves
 the current caffeinated bean, decaf the current decaf bean, and 50% both. Each
-saved bean has its `id`, name, link, and the grind size for that level, so later
-edits don't change past orders and you can still group orders by bean. The admin
-page lists each order's beans with their grind sizes.
+saved bean has its `id`, name, link, and the grind size for that level under
+that level's name: a 50% order saves each bean's own `halfCaffGrindSize`, a 100%
+order `fullCaffGrindSize`, and a decaf order `decafGrindSize`. Later edits don't
+change past orders, and you can still group orders by bean. The admin page lists
+each order's beans with their grind sizes, labeled by level (for example
+"Half-caff grind 14").
 
 ## Admin page
 

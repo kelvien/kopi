@@ -52,20 +52,20 @@ test('an older single-bean pointer and untyped beans count as caffeinated', asyn
   const repository = repositoryWith({ beanId: 'house' }, untyped);
   assert.deepEqual((await getCurrentBeans(repository)).jsonBody.beans, { caffeinated: { name: 'House', url: null }, decaf: null });
   assert.deepEqual(await loadOrderBeans(repository, 2), {
-    caffeinated: { id: 'house', name: 'House', url: null, grindSize: 10 },
+    caffeinated: { id: 'house', name: 'House', url: null, fullCaffGrindSize: 10 },
   });
 });
 
 test('orders save the beans and grind size for their caffeine level', async () => {
   assert.deepEqual(await loadOrderBeans(both(), 2), {
-    caffeinated: { id: peru.id, name: 'Peru', url: null, grindSize: 12 },
+    caffeinated: { id: peru.id, name: 'Peru', url: null, fullCaffGrindSize: 12 },
   });
   assert.deepEqual(await loadOrderBeans(both(), 1), {
-    caffeinated: { id: peru.id, name: 'Peru', url: null, grindSize: '14' },
-    decaf: { id: swiss.id, name: 'Swiss Decaf', url: null, grindSize: 15 },
+    caffeinated: { id: peru.id, name: 'Peru', url: null, halfCaffGrindSize: '14' },
+    decaf: { id: swiss.id, name: 'Swiss Decaf', url: null, halfCaffGrindSize: 15 },
   });
   assert.deepEqual(await loadOrderBeans(both(), 0), {
-    decaf: { id: swiss.id, name: 'Swiss Decaf', url: null, grindSize: 16 },
+    decaf: { id: swiss.id, name: 'Swiss Decaf', url: null, decafGrindSize: 16 },
   });
 });
 

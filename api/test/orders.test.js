@@ -96,7 +96,7 @@ test('rejects phone numbers outside the allow-list without writing', async () =>
 
 test('saves the beans for the caffeine level on new orders without returning them', async () => {
   const repository = memoryRepository();
-  const beans = { caffeinated: { id: 'peru', name: 'Peru', url: null, grindSize: 12 } };
+  const beans = { caffeinated: { id: 'peru', name: 'Peru', url: null, fullCaffGrindSize: 12 } };
   const levels = [];
   const result = await createOrder(request, repository, allowAll, async (caffeine) => { levels.push(caffeine); return beans; });
   assert.deepEqual(levels, [2]);
