@@ -278,8 +278,10 @@ and sets a sample caffeinated bean and a sample decaf bean as current.
 
 In VS Code, **Terminal > Run Task > Kopi: dev** (or Shift+Cmd+B) starts the
 Cosmos emulator container, Azurite (data in `.azurite/`), the Functions API,
-and the site, each in its own terminal. VS Code's terminals must use Node.js 22
-and have Core Tools on the `PATH`.
+and the site, each in its own terminal. **Kopi: dev (one terminal)**, or
+`npm run dev:all` in any terminal, starts the same services with labeled output
+in a single terminal; press Ctrl+C to stop them all. Both need Node.js 22 and
+Core Tools on the `PATH`.
 
 Or start Azurite separately, then start the API and frontend in separate terminals:
 

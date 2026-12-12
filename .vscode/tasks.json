@@ -10,6 +10,18 @@
       "problemMatcher": []
     },
     {
+      "label": "Kopi: dev (one terminal)",
+      "detail": "Runs npm run dev:all: the same services with labeled output in a single terminal.",
+      "type": "shell",
+      "command": "npm run dev:all",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "kopi-dev-all",
+        "pattern": { "regexp": "^__never_matches__$" },
+        "background": { "activeBegins": true, "beginsPattern": "dev:all", "endsPattern": "Ready in" }
+      }
+    },
+    {
       "label": "Cosmos emulator",
       "detail": "Starts the kopi-cosmos-emulator Docker container created in the README.",
       "type": "shell",
