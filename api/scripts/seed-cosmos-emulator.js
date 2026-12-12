@@ -5,6 +5,7 @@ import { allowedPhonesId } from '../src/allowed-phones.js';
 import {
   beanType, blendId, blendType, currentBeanId, orderBeans, orderHalfCaffBlend,
 } from '../src/beans.js';
+import { businessDate, formatOrderNumber, orderCounterId } from '../src/orders.js';
 
 const sampleBean = {
   id: 'local-test-bean',
@@ -28,28 +29,24 @@ const sampleBlend = {
   grindSize: 13,
 };
 const sampleMenu = [
-  { id: allowedPhonesId, phones: [{ phone: '+12345678901', name: 'Dev' }] },
+  { id: allowedPhonesId, phones: [{ phone: '+12345678901', name: 'Developer' }] },
   { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
   sampleBean,
   sampleDecafBean,
   sampleBlend,
 ];
 
-// Sample orders in each status, placed minutes before the seed runs.
-const devCustomer = { phone: '+12345678901', name: 'Dev' };
+// One sample order from Developer, placed minutes before the seed runs.
+const devCustomer = { phone: '+12345678901', name: 'Developer' };
 const sampleOrders = [
-  { n: 1, coffee: 'latte', caffeine: 2, creamer: null, history: [['received', 50], ['preparing', 45], ['ready', 41], ['picked-up', 38]] },
-  { n: 2, coffee: 'cortado', caffeine: 0, creamer: null, history: [['received', 30], ['cancelled', 28]] },
   {
-    n: 3,
+    n: 1,
     coffee: 'latte',
     caffeine: 1,
     creamer: { flavor: 'gingerbread', amount: 50 },
-    history: [['received', 12], ['preparing', 9], ['ready', 6]],
+    history: [['received', 5], ['preparing', 3]],
     note: 'Extra hot',
   },
-  { n: 4, coffee: 'cortado', caffeine: 2, creamer: { flavor: 'brown-sugar', amount: 25 }, history: [['received', 5], ['preparing', 3]] },
-  { n: 5, coffee: 'latte', caffeine: 0, creamer: { flavor: 'cinnamon-coffee-cake', amount: 75 }, history: [['received', 1]] },
 ];
 
 const sampleCurrent = { caffeinated: sampleBean, decaf: sampleDecafBean };
@@ -62,6 +59,7 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note }, now) {
   const last = statusHistory.at(-1);
   return {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    number: formatOrderNumber(n),
     coffee,
     caffeine,
     creamer,
@@ -114,4 +112,6 @@ await clearContainer(menu);
 for (const document of sampleMenu) await menu.items.create(document);
 const now = Date.now();
 for (const order of sampleOrders) await orders.items.create(sampleOrder(order, now));
+// The next real order today continues after the sample numbers.
+await menu.items.create({ id: orderCounterId, date: businessDate(new Date(now)), last: sampleOrders.length });
 console.log(`Seeded Cosmos emulator database "${database.id}" at ${options.endpoint}.`);

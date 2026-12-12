@@ -3,6 +3,38 @@ import { normalizePhone } from './allowed-phones.js';
 const coffees = new Set(['latte', 'cortado']);
 const flavors = new Set(['brown-sugar', 'cinnamon-coffee-cake', 'gingerbread']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const activeStatuses = ['received', 'preparing', 'ready'];
+export const orderCounterId = 'order-counter';
+export const orderNumberTimeZone = 'America/New_York';
+
+// The calendar date in the shop's timezone, as YYYY-MM-DD.
+export function businessDate(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: orderNumberTimeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(now);
+}
+
+export const formatOrderNumber = (sequence) => `K-${String(sequence).padStart(3, '0')}`;
+
+// Allocates the next daily number (K-001, K-002, ...) from a counter document, retrying on concurrent updates.
+export async function nextOrderNumber(repository, now = new Date()) {
+  const date = businessDate(now);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const existing = await repository.read(orderCounterId);
+    const sequence = existing?.date === date && Number.isInteger(existing.last) ? existing.last + 1 : 1;
+    const counter = { id: orderCounterId, date, last: sequence };
+    try {
+      if (existing) await repository.replace(counter, existing._etag);
+      else await repository.create(counter);
+      return formatOrderNumber(sequence);
+    } catch (error) {
+      if (error.code !== 409 && error.code !== 412) throw error;
+      // Jittered backoff so simultaneous orders don't keep colliding.
+      await new Promise((resolve) => { setTimeout(resolve, Math.random() * 25 * (attempt + 1)); });
+    }
+  }
+  throw new Error('Could not allocate an order number.');
+}
 
 export function validateOrder(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -50,6 +82,45 @@ export function publicOrder(order) {
     },
     status: order.status,
     createdAt: order.createdAt,
+    number: order.number ?? null,
+  };
+}
+
+// Replaces every character except the last three with '*', counting emoji as one character.
+export function maskName(name) {
+  const characters = Array.from(typeof name === 'string' ? name.trim() : '');
+  return characters.map((character, index) => (index < characters.length - 3 ? '*' : character)).join('');
+}
+
+export async function listActiveOrders(body, repository, findCustomer) {
+  const phone = normalizePhone(body?.phone);
+  if (!phone) {
+    return { status: 400, jsonBody: { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' } };
+  }
+  if (!(await findCustomer(phone))) {
+    return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
+  }
+  const orders = await repository.listActive();
+  const fifo = orders
+    .filter((order) => activeStatuses.includes(order.status))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // Only customers with an order in progress can see the queue.
+  if (!fifo.some((order) => order.customer?.phone === phone)) return { status: 200, jsonBody: { orders: [] } };
+  return {
+    status: 200,
+    jsonBody: {
+      orders: fifo.map((order) => ({
+        number: order.number ?? null,
+        // Customers see their own name in full; everyone else's stays masked.
+        name: order.customer?.phone === phone ? order.customer?.name ?? '' : maskName(order.customer?.name),
+        coffee: order.coffee,
+        caffeine: order.caffeine,
+        creamer: order.creamer ? { flavor: order.creamer.flavor, amount: order.creamer.amount } : null,
+        status: order.status,
+        createdAt: order.createdAt,
+        mine: order.customer?.phone === phone,
+      })),
+    },
   };
 }
 
@@ -61,23 +132,109 @@ function sameRequest(existing, incoming) {
     && existing.customer.phone === incoming.customer.phone;
 }
 
+const inProgress = {
+  status: 409,
+  jsonBody: { error: 'You already have an order in progress. You can order again once it has been picked up.' },
+};
+
+// Each customer has one lock document naming the order that holds their slot. ':' and '+' never appear in bean ids.
+export const orderLockId = (phone) => `active-order:${phone}`;
+// A lock whose order was never saved (for example, the request crashed) frees up after this long.
+export const orderLockStaleMs = 2 * 60 * 1000;
+
+async function releaseLock(locks, lock) {
+  try {
+    await locks.delete(lock.id, lock._etag);
+  } catch (error) {
+    if (error.code !== 404 && error.code !== 412) throw error;
+  }
+}
+
+// Atomically reserves the customer's single order slot for orderId. Creating or conditionally replacing
+// the lock document is atomic, so concurrent orders with different request IDs can't both get the slot.
+// Returns { lock } when this request now holds it, { shared: true } when it already belongs to the same
+// request (a concurrent retry), or { busy: true } while another order holds it.
+async function claimOrderSlot(phone, orderId, locks, orders, now) {
+  const id = orderLockId(phone);
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const claim = { id, orderId, at: now.toISOString() };
+    const existing = await locks.read(id);
+    try {
+      if (!existing) {
+        await locks.create(claim);
+        return { lock: await locks.read(id) };
+      }
+      if (existing.orderId === orderId) return { shared: true };
+      const holder = await orders.read(existing.orderId);
+      const holderActive = holder && activeStatuses.includes(holder.status);
+      const unsavedAndStale = !holder && now - Date.parse(existing.at) > orderLockStaleMs;
+      if (holderActive || (!holder && !unsavedAndStale)) return { busy: true };
+      await locks.replace(claim, existing._etag);
+      return { lock: await locks.read(id) };
+    } catch (error) {
+      // Another request created or took over the lock first; look again.
+      if (error.code !== 409 && error.code !== 412) throw error;
+    }
+  }
+  return { busy: true };
+}
+
 // loadBeans(caffeine) returns { beans, halfCaffBlend? } for that level, or null when today's beans don't cover it.
-export async function createOrder(body, repository, findCustomer, loadBeans = async () => ({ beans: {} })) {
+// nextNumber() returns the order's daily number, such as K-001.
+// locks is a repository (create/read/replace/delete with etags) that holds each customer's order lock.
+export async function createOrder(
+  body,
+  repository,
+  findCustomer,
+  loadBeans = async () => ({ beans: {} }),
+  nextNumber = async () => null,
+  locks = undefined,
+  now = new Date(),
+) {
   const { value, error } = validateOrder(body);
   if (error) return { status: 400, jsonBody: { error } };
+  if (!locks) throw new Error('createOrder needs a lock repository.');
   const customer = await findCustomer(value.phone);
   if (!customer) {
     return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
   }
-  const selection = await loadBeans(value.caffeine);
+  // A retry after a lost response returns the stored order instead of tripping the in-progress check.
+  const previous = await repository.read(value.id);
+  if (previous) return retryResponse(previous, { ...value, customer });
+  const slot = await claimOrderSlot(value.phone, value.id, locks, repository, now);
+  if (slot.busy) return inProgress;
+  const giveUp = async () => { if (slot.lock) await releaseLock(locks, slot.lock); };
+  // Orders saved before locks existed (or reopened by an admin) aren't named by the lock.
+  if (await repository.hasActiveOrder(value.phone)) {
+    const saved = await repository.read(value.id);
+    if (saved) return retryResponse(saved, { ...value, customer });
+    await giveUp();
+    return inProgress;
+  }
+  let selection;
+  try {
+    selection = await loadBeans(value.caffeine);
+  } catch (loadError) {
+    await giveUp();
+    throw loadError;
+  }
   if (!selection) {
+    await giveUp();
     return { status: 400, jsonBody: { error: "That caffeine level isn't available with today's beans." } };
   }
 
-  const createdAt = new Date().toISOString();
+  const createdAt = now.toISOString();
   const { phone, ...details } = value;
+  let number;
+  try {
+    number = await nextNumber();
+  } catch (numberError) {
+    await giveUp();
+    throw numberError;
+  }
   const order = {
     ...details,
+    number,
     customer,
     beans: selection.beans,
     ...(selection.halfCaffBlend && { halfCaffBlend: selection.halfCaffBlend }),
@@ -89,13 +246,17 @@ export async function createOrder(body, repository, findCustomer, loadBeans = as
     await repository.create(order);
     return { status: 201, jsonBody: { order: publicOrder(order) } };
   } catch (error) {
+    // The lock stays on this request ID: a failed write may still have saved the order, and the
+    // client retries with the same ID, which reuses the lock. An unsaved lock goes stale on its own.
     if (error.code !== 409) throw error;
-    // A retry after a lost response must not create another order.
-    const existing = await repository.read(order.id);
-    if (!sameRequest(existing, order)) {
-      return { status: 409, jsonBody: { error: 'This request ID was already used for a different order.' } };
-    }
-    return { status: 200, jsonBody: { order: publicOrder(existing) } };
+    return retryResponse(await repository.read(order.id), order);
   }
+}
+
+function retryResponse(existing, incoming) {
+  if (!sameRequest(existing, incoming)) {
+    return { status: 409, jsonBody: { error: 'This request ID was already used for a different order.' } };
+  }
+  return { status: 200, jsonBody: { order: publicOrder(existing) } };
 }
 

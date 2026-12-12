@@ -14,6 +14,25 @@ html {
   width: 100%;
 }
 
+.orders-table__number {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.orders-table th,
+.orders-table__status {
+  white-space: nowrap;
+}
+
+.orders-table__status > * {
+  min-width: max-content;
+}
+
+.orders-table [data-mine] {
+  background-color: #f6e7d4;
+}
+
 .dev-phone-reset {
   position: fixed;
   top: calc(var(--mantine-spacing-sm) + env(safe-area-inset-top, 0px));
@@ -43,7 +62,7 @@ html {
   width: 200%;
   height: 100%;
   fill: #795332;
-  animation: submit-wave 1.8s linear infinite;
+  animation: phone-check-wave 1.8s linear infinite;
 }
 
 .phone-check-overlay[data-stage='checking'] .phone-check-overlay__fill {
@@ -71,10 +90,22 @@ html {
   line-height: 1.2;
   text-align: center;
   animation: brewing-pulse 1.8s ease-in-out infinite;
+  transition: transform var(--phone-check-duration, 700ms) ease-in-out;
+}
+
+/* Sit the message inside the half-full coffee. */
+.phone-check-overlay[data-stage='checking'] .phone-check-overlay__message {
+  transform: translateY(25vh);
 }
 
 @keyframes brewing-pulse {
   50% { opacity: 0.55; }
+}
+
+@keyframes phone-check-wave {
+  to {
+    transform: translateX(-25%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -304,52 +335,6 @@ html {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.submit-button:disabled {
-  background-color: #795332;
-  color: var(--mantine-color-white);
-}
-
-.submit-button__fill {
-  position: absolute;
-  inset: -20% 0 0;
-  overflow: hidden;
-  transform: translateY(100%);
-  animation: submit-fill 3s ease-in-out forwards;
-}
-
-.submit-button__fill svg {
-  display: block;
-  width: 200%;
-  height: 100%;
-  fill: #3b2314;
-  animation: submit-wave 1s linear infinite;
-}
-
-.submit-button__label {
-  position: relative;
-}
-
-.submit-button[data-stage='ordered'] .submit-button__fill {
-  animation: none;
-  transform: translateY(0);
-}
-
-.submit-button[data-stage='ordered'] .submit-button__fill svg {
-  animation: none;
-}
-
-@keyframes submit-fill {
-  to {
-    transform: translateY(48.3333%);
-  }
-}
-
-@keyframes submit-wave {
-  to {
-    transform: translateX(-25%);
-  }
-}
-
 .coffee-icon__outline {
   fill: none;
   stroke: currentColor;
@@ -384,13 +369,7 @@ html {
     transition: none;
   }
 
-  .coffee-icon__liquid[data-filled="true"] .coffee-icon__wave,
-  .submit-button__fill,
-  .submit-button__fill svg {
+  .coffee-icon__liquid[data-filled="true"] .coffee-icon__wave {
     animation: none;
-  }
-
-  .submit-button__fill {
-    transform: translateY(48.3333%);
   }
 }

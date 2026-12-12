@@ -1,12 +1,17 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { apiConfigured, fetchCurrentBeans, submitOrder } from './api-client';
-import { enableOrderNotifications, orderNotificationSupport, resubscribeOrder } from './order-notifications';
+import { apiConfigured, fetchActiveOrders, fetchCurrentBeans, submitOrder } from './api-client';
+import CoffeeOverlay, { brewingMessage, carryCoffeeOver, nextPaint, wait } from './coffee-overlay';
+import { rememberOrder } from './order-confirmation';
 
 const coffeeBrown = '#795332';
+const fillDurationMs = 700;
+// Extra time the half-full wave stays up so the brewing message can be read.
+const messageHoldMs = 1000;
 
 const coffeeOptions = [
   { value: 'latte', label: 'Latte', composition: '1 cup of milk + espresso' },
@@ -88,6 +93,7 @@ function CoffeeIcon({ type, selected }) {
 }
 
 export default function OrderApp({ phone, name }) {
+  const router = useRouter();
   const [coffee, setCoffee] = useState('latte');
   const [caffeine, setCaffeine] = useState(2);
   const [withCreamer, setWithCreamer] = useState(false);
@@ -97,12 +103,12 @@ export default function OrderApp({ phone, name }) {
   const [greeting, setGreeting] = useState('Good Morning');
   const [beans, setBeans] = useState(null);
   const [orderError, setOrderError] = useState('');
-  const [submittedOrder, setSubmittedOrder] = useState(null);
-  const [notifyState, setNotifyState] = useState('unsupported');
-  const [notifyError, setNotifyError] = useState('');
+  // The customer's own received, preparing, or ready order; another can't be placed until it's picked up.
+  const [activeOrder, setActiveOrder] = useState(null);
   const pendingRequest = useRef(null);
   const submitting = useRef(false);
   const reduceMotion = useReducedMotion();
+  const duration = reduceMotion ? 0 : fillDurationMs;
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
   const flavorError = withCreamer && !creamerFlavor ? 'Choose a flavor.' : undefined;
   const locked = orderStage !== 'idle';
@@ -111,6 +117,18 @@ export default function OrderApp({ phone, name }) {
   useEffect(() => {
     setGreeting(getGreeting());
   }, []);
+
+  const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, signal).then((orders) => {
+    if (!signal?.aborted) setActiveOrder(orders.find((order) => order.mine) ?? null);
+  }, () => {}), [phone]);
+
+  // The API also rejects a second order, so a failed check only skips the early notice.
+  useEffect(() => {
+    if (!apiConfigured) return undefined;
+    const controller = new AbortController();
+    checkActiveOrder(controller.signal);
+    return () => controller.abort();
+  }, [checkActiveOrder]);
 
   useEffect(() => {
     if (!apiConfigured) return;
@@ -126,7 +144,7 @@ export default function OrderApp({ phone, name }) {
 
   async function placeOrder(event) {
     event.preventDefault();
-    if (submitting.current || locked || flavorError) return;
+    if (submitting.current || locked || flavorError || activeOrder) return;
     const details = {
       coffee, caffeine, phone,
       creamer: withCreamer ? { flavor: creamerFlavor, amount: creamerAmount } : null,
@@ -138,45 +156,32 @@ export default function OrderApp({ phone, name }) {
     }
     pendingRequest.current ??= { signature, requestId: crypto.randomUUID() };
     submitting.current = true;
-    setOrderStage('prepping');
     setOrderError('');
-    try {
-      const { order } = await submitOrder({ ...details, requestId: pendingRequest.current.requestId });
-      setSubmittedOrder(order);
-      setNotifyError('');
-      setNotifyState(orderNotificationSupport());
-      setOrderStage('ordered');
-      pendingRequest.current = null;
-      autoNotify(order.id);
-    } catch (error) {
+    setOrderStage('empty');
+    await nextPaint();
+    setOrderStage('checking');
+    const [result] = await Promise.allSettled([
+      submitOrder({ ...details, requestId: pendingRequest.current.requestId }),
+      wait(duration + messageHoldMs),
+    ]);
+    if (result.status === 'rejected') {
+      const error = result.reason;
       const rejected = [400, 403, 409, 415].includes(error.status);
       if (rejected) pendingRequest.current = null;
+      setOrderStage('failure');
+      await wait(duration);
       setOrderError(rejected ? error.message : `${error.message} If the result is uncertain, retry without changing the order to avoid duplicates.`);
+      if (error.status === 409) checkActiveOrder();
       setOrderStage('idle');
-    } finally {
       submitting.current = false;
+      return;
     }
-  }
-
-  // Customers who turned notifications on before don't need to tap the button again.
-  async function autoNotify(orderId) {
-    try {
-      if (await resubscribeOrder(orderId)) setNotifyState('enabled');
-    } catch {
-      // Leave the button so the customer can try again.
-    }
-  }
-
-  async function notifyMe() {
-    setNotifyState('enabling');
-    setNotifyError('');
-    try {
-      await enableOrderNotifications(submittedOrder.id);
-      setNotifyState('enabled');
-    } catch (error) {
-      setNotifyState(error.code === 'denied' ? 'denied' : 'supported');
-      if (error.code !== 'denied') setNotifyError(error.message || 'Could not turn on notifications. Please try again.');
-    }
+    rememberOrder(result.value.order, phone);
+    pendingRequest.current = null;
+    setOrderStage('success');
+    await wait(duration);
+    carryCoffeeOver();
+    router.push('/orders/');
   }
 
   return (
@@ -190,43 +195,24 @@ export default function OrderApp({ phone, name }) {
             {(beans?.caffeinated || beans?.decaf) && (
               <Text className="bean-origin">
                 Today&apos;s coffee beans are from{' '}
-                {beans.caffeinated && <BeanName bean={beans.caffeinated} />}
+                {beans.caffeinated && <>(caffeinated) <BeanName bean={beans.caffeinated} /></>}
                 {beans.caffeinated && beans.decaf && ' and '}
-                {beans.decaf && <><BeanName bean={beans.decaf} /> (decaf)</>}
+                {beans.decaf && <><BeanName bean={beans.decaf} /> (decaffeinated)</>}
               </Text>
             )}
             {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
-            {orderError && <Alert color="red" role="alert">{orderError}</Alert>}
-            {submittedOrder && (
-              <Alert color="green" title="Order received" role="status">
+            {activeOrder && (
+              <Alert color="yellow" title="Order in progress" role="status">
                 <Stack gap="xs" align="flex-start">
-                  <span>Order {submittedOrder.id.slice(0, 8)} is {submittedOrder.status}.</span>
-                  {(notifyState === 'supported' || notifyState === 'enabling') && (
-                    <Button
-                      variant="light"
-                      color={coffeeBrown}
-                      onClick={notifyMe}
-                      loading={notifyState === 'enabling'}
-                    >
-                      Notify me about my order
-                    </Button>
-                  )}
-                  {notifyState === 'enabled' && <span>We&apos;ll notify you when your coffee is being prepared and when it&apos;s ready.</span>}
-                  {notifyState === 'denied' && <span>Notifications are blocked. Allow them in your browser settings to be notified.</span>}
-                  {notifyState === 'ios-home-screen' && (
-                    <span>To be notified on iPhone, tap Share, then Add to Home Screen, and order from the Kopi icon.</span>
-                  )}
-                  {notifyError && <span role="alert">{notifyError}</span>}
+                  <span>
+                    Your order {activeOrder.number && <strong>{activeOrder.number}</strong>} is{' '}
+                    {activeOrder.status === 'received' ? 'received' : activeOrder.status === 'preparing' ? 'being prepared' : 'ready for pickup'}.
+                    You can place another order once it has been picked up.
+                  </span>
                 </Stack>
-                <Button
-                  variant="subtle"
-                  color={coffeeBrown}
-                  onClick={() => { setSubmittedOrder(null); setOrderStage('idle'); }}
-                >
-                  Place another order
-                </Button>
               </Alert>
             )}
+            {orderError && !activeOrder && <Alert color="red" role="alert">{orderError}</Alert>}
             <Stack gap="xs">
               <SegmentedControl
                 disabled={locked}
@@ -355,28 +341,28 @@ export default function OrderApp({ phone, name }) {
       <footer className="order-footer">
         <Container size="xs">
           <Button
-            className="submit-button"
             color={coffeeBrown}
             fullWidth
             type="submit"
             form="order-form"
-            disabled={!apiConfigured || locked || Boolean(flavorError)}
-            aria-busy={orderStage === 'prepping'}
-            data-stage={orderStage}
+            disabled={!apiConfigured || locked || Boolean(flavorError) || Boolean(activeOrder)}
+            loading={locked}
+            aria-busy={locked}
           >
-            {orderStage !== 'idle' && (
-              <span className="submit-button__fill" aria-hidden="true">
-                <svg viewBox="0 0 120 40" preserveAspectRatio="none" focusable="false">
-                  <path d="M0 4q7.5-4 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V40H0Z" />
-                </svg>
-              </span>
-            )}
-            <span className="submit-button__label" aria-live="polite">
-              {orderStage === 'idle' ? 'Place order' : orderStage === 'prepping' ? 'Locking order in' : 'Ordered'}
+            <span aria-live="polite">
+              {orderStage === 'idle' ? 'Place order' : orderStage === 'success' ? 'Ordered' : 'Locking order in'}
             </span>
           </Button>
         </Container>
       </footer>
+      {locked && (
+        <CoffeeOverlay
+          stage={orderStage}
+          duration={duration}
+          label={orderStage === 'success' ? 'Order received. Opening the order queue...' : orderStage === 'failure' ? 'Unable to place your order.' : 'Placing your order...'}
+          message={orderStage === 'checking' || orderStage === 'success' ? brewingMessage : undefined}
+        />
+      )}
     </AppShell>
   );
 }

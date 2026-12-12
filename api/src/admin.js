@@ -73,6 +73,7 @@ function adminBeans(order) {
 export function adminOrder(order) {
   return {
     id: order.id,
+    number: order.number ?? null,
     coffee: order.coffee,
     caffeine: order.caffeine,
     creamer: order.creamer === null ? null : {

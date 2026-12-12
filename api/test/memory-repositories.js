@@ -46,6 +46,11 @@ export function memoryRepositories() {
         }
         menu.set(document.id, { ...document, _etag: String(++etag) });
       },
+      async delete(id, expectedEtag) {
+        if (!menu.has(id)) throw Object.assign(new Error('Not found.'), { code: 404 });
+        if (menu.get(id)._etag !== expectedEtag) throw Object.assign(new Error('Item changed.'), { code: 412 });
+        menu.delete(id);
+      },
     },
     orders: {
       async create(order) {
@@ -56,6 +61,11 @@ export function memoryRepositories() {
       listRecent: async () => [...orders.values()]
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 200),
+      listActive: async () => [...orders.values()]
+        .filter((order) => ['received', 'preparing', 'ready'].includes(order.status))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      hasActiveOrder: async (phone) => [...orders.values()]
+        .some((order) => order.customer.phone === phone && ['received', 'preparing', 'ready'].includes(order.status)),
       async updateStatus(id, status, updatedAt) {
         const order = orders.get(id);
         if (!order) return undefined;

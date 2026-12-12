@@ -4,8 +4,14 @@ A Next.js and Mantine coffee-ordering site with an Azure Functions API and Cosmo
 DB persistence. An order is only shown as received after the API confirms it was
 stored.
 
-The front page shows a cursive "Welcome" above the WhatsApp phone input.
-While the API checks the number, a full-screen coffee wave fills halfway.
+The order page is the site's front page (`/`). Visitors without a saved phone
+number are sent to `/start/`, which shows a cursive "Welcome" above the WhatsApp
+phone input. `/start/` opens covered by the coffee overlay so a returning
+customer goes to `/` without the form flashing; new visitors see it drain right
+away. Old `/order/` links, notifications, and Home Screen installs
+redirect to `/`.
+While the API checks the number, a full-screen coffee wave fills halfway with
+"Something is brewing".
 It drains on failure or fills completely before opening the order page on
 success. Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the individual digit boxes to continue
@@ -38,16 +44,53 @@ sweetness level of 25%, 50%, 75%, or 100%. The emoji next to the level changes
 with the selection. No flavor is initially selected, and the level defaults to
 50%.
 The Place order button stays at the bottom of the screen. While the order is
-being saved it disables itself and shows "Locking order in" with a half-filled
-chocolate wave; once the API confirms, it fills completely and shows "Ordered",
-and a confirmation shows the order reference. The confirmation can also turn
-on browser notifications for when the order is being prepared and when it's
-ready (see [Order notifications](#order-notifications)).
+being saved it is disabled and shows a loading spinner, while the full-screen
+coffee wave fills halfway with "Something is brewing", held for at least an extra
+second so it can be read. On failure, the wave drains before showing the error
+and allowing a retry. On success, it fills completely before opening `/orders/`,
+then drains to reveal the queue. Reduced-motion preferences skip the movement.
+The new-order confirmation on that page shows the order number and can turn on
+browser notifications for when the order is being prepared and when it's ready
+(see [Order notifications](#order-notifications)).
 
-There is no public order queue or order-listing endpoint. Customers see only
-the confirmation for the order they just submitted.
-The public API does not return phone numbers. The phone check returns the name
-when one is set for the approved number.
+Each order gets a daily number: the first order of the day is `K-001`, then
+`K-002`, and so on. Numbering restarts at `K-001` at midnight America/New_York
+time. The API allocates numbers from an `order-counter` item in the `menu`
+container; an order whose save fails may leave a gap. Orders placed before
+numbering existed show `—`. Numbers appear on the order list, admin page,
+confirmation, and notification titles.
+
+A customer can't place another order while one of theirs is received,
+preparing, or ready. Opening `/` with an order in progress goes straight to
+`/orders/`; if the order page is already open, it shows the order in progress
+and disables **Place order**. The API rejects a new order with 409 until the previous one
+is picked up or cancelled. Retrying the same request still returns the
+original order. The rule holds even for simultaneous submissions: each customer
+has one `active-order:+<phone>` lock item in the `menu` container, created or
+taken over with conditional writes so only one request can claim it. The lock
+passes to a new order once its order is picked up or cancelled, is released
+right away when an order is rejected, and if a save fails, is kept for that
+request's retry and freed after two minutes if the order was never saved.
+
+`/orders/` shows a table of all active orders from all customers, oldest first
+(FIFO), excluding cancelled and picked-up orders. Each row shows the order
+number, the customer's name with every character except the last three
+replaced by `*` (for example, `******per`; the customer's own name is shown in
+full), the drink, caffeine level, and creamer with sweetness (omitted without
+creamer), and
+current status; the customer's own order is highlighted. The calligraphic
+greeting reads "Patience is virtue". The page opens fully covered by the coffee
+overlay ("Something is brewing") and only drains once the customer's order is
+confirmed; any redirect away refills it first, so the list never flashes on
+screen. The list loads once when the page opens
+and updates only when the **Refresh order queue** button at the top is tapped. Each load
+checks the caller's phone against the allow-list. Only customers with an order
+in progress can open the page; anyone else, including a customer whose order
+was just picked up or cancelled when they tap **Refresh order queue**, is sent to the order
+form at `/`. Errors are shown explicitly rather than mistaken for an empty queue.
+The queue never returns full names, phone numbers, order IDs, admin notes,
+photos, bean/grind details, or push subscriptions. The phone-check endpoint
+still returns the configured name for an approved number.
 Orders start as `received`; admins change the status on the admin page.
 Stored orders, including contact details, expire 30 days after they were last
 changed.
@@ -55,13 +98,13 @@ changed.
 ## Static site generation
 
 Next.js App Router uses `output: 'export'` to generate HTML, CSS, and JavaScript
-in `out/` at build time. The entry page is prerendered; the order form appears
-after a browser-side phone check. There is no Next.js server to run in
+in `out/` at build time. The phone entry page (`/start/`) is prerendered; the
+order form at `/` appears after a browser-side phone check. There is no Next.js server to run in
 production, and no Next.js API routes, Server Actions, or request-time rendering.
 
-Order submission and the current coffee beans use the separate Azure Functions
-API from the browser. Neither is fetched at build time or embedded in the
-static HTML, so submitting orders and changing beans do not require
+Order submission, the active queue, and current coffee beans use the separate Azure Functions
+API from the browser. None is fetched at build time or embedded in the
+static HTML, so submitting orders and changing beans or statuses do not require
 rebuilding the site.
 
 ## Today's coffee beans
@@ -186,7 +229,9 @@ before the latest Ready). Admins can add, edit, or clear a note of up to 500
 characters on any order (**Add note**); notes are only shown to admins, never to
 the customer or in notifications. The **Menu** tab adds and edits coffee
 beans and sets the current caffeinated and decaf beans, and the **Customers**
-tab adds or removes allowed phone numbers with their names. It is not linked from the order page and asks
+tab adds or removes allowed phone numbers and edits customer names. New or
+edited names must contain 7 to 80 characters after trimming; existing shorter
+or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
 
 ### Coffee photos
@@ -225,7 +270,12 @@ is kept only for the current browser tab session.
 
 ## Order notifications
 
-After ordering, customers can tap **Notify me about my order**. The browser
+After ordering, the top of `/orders/` shows **Your order K-001 is received.**,
+a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button
+(other visits show only **Refresh order queue**). Once tapped, the button is disabled and
+reads **Turning on notifications…**, then **We'll notify you when your coffee is being prepared and when it's
+ready.** (or
+**Notifications blocked** if permission is denied). The browser
 asks for permission, and the order saves a web push subscription. Later orders
 from the same browser reuse that subscription automatically, so the customer
 only taps the button once (again only if they block notifications or the
@@ -236,7 +286,7 @@ ready for pickup."), the API sends a notification, even if
 Kopi is closed. Each is a separate notification, so both stay in the
 notification center. If the order has a [coffee photo](#coffee-photos), the
 ready notification shows it; Android and desktop Chrome and Edge display it,
-while Safari and iPhone ignore it. Tapping either opens Kopi. Other status changes don't notify, and a
+while Safari and iPhone ignore it. Tapping either opens the orders page. Other status changes don't notify, and a
 notification failure never blocks the status change. Subscriptions that the
 push service reports as expired are removed from the order.
 
@@ -294,16 +344,20 @@ or remove numbers and names on the admin page's **Customers** tab, or in
 ```
 
 Each number is `+` followed by 11 digits; spaces, dashes, and parentheses in
-the list are ignored. `name` must be a string of at most 80 characters after
-trimming; set it to `""` to show a generic greeting. Each
+the list are ignored. New or edited customer names in Manage must contain
+7 to 80 characters after trimming. Existing data may still use shorter names
+or `""` for a generic greeting. Each
 number must occur only once. **Replace existing string-only entries with
 objects containing `phone` and `name` before those customers can order.** Changes apply to the
 next check and order; missing, malformed, or duplicate entries are
 rejected. The same data-plane role used for coffee beans lets you edit this item.
 
 This is an allow-list, not identity verification: anyone who knows an approved
-number can use it or see its configured name. It does not prove phone
-ownership or prevent number guessing.
+number can use it, see its configured name, or, while that number has an
+order in progress, view the masked active-order queue. It does not prove phone ownership or prevent number guessing.
+Showing only a name suffix is masking, not full anonymity: the number of `*`
+reveals the name's length, and legacy names of three characters or fewer are
+shown in full.
 
 ## Local development
 
@@ -348,10 +402,12 @@ repository root:
 node api/scripts/seed-cosmos-emulator.js
 ```
 
-The sample menu allows `+12345678901` (named Dev) and sets a sample caffeinated
-bean and a sample decaf bean as current. It also adds five sample orders from
-Dev, one in each status (received, preparing, ready, picked up, cancelled),
-placed in the hour before seeding.
+The sample menu allows `+12345678901` (named Developer) and sets a sample caffeinated
+bean and a sample decaf bean as current. It also adds one sample order from
+Developer, `K-001` (a preparing half-caff latte with gingerbread creamer), and sets
+the order counter so the next order that day is `K-002`. Because Developer has an
+order in progress, opening `/` as Developer goes to `/orders/`; mark the order picked
+up or cancelled on the admin page to place another.
 
 `npm run dev:all` in any terminal, or **Terminal > Run Task > Kopi: dev** (or
 Shift+Cmd+B) in VS Code, starts the Cosmos emulator container, Azurite (data in
@@ -429,7 +485,7 @@ With Azure CLI and Bicep installed, validate the infrastructure template separat
 az bicep build --file infra/main.bicep --stdout > /dev/null
 ```
 
-`npm test` builds the static export and checks that the entry page is prerendered,
+`npm test` builds the static export and checks that the `/start/` entry page is prerendered,
 the bean line is not baked into the HTML, and referenced assets exist.
 Use `npm run preview` to serve the generated `out/` directory locally. Do not
 use `next start` for this static export.
@@ -597,14 +653,28 @@ aren't on today's menu returns 400 (see [Today's coffee beans](#todays-coffee-be
 an allowed flavor (`brown-sugar`, `cinnamon-coffee-cake`, `gingerbread`) and
 an amount of `25`, `50`, `75`, or `100`. `requestId` must be a UUID v4; reuse
 the same UUID and payload for retries. New orders return 201, identical retries
-return 200, and reusing a UUID for a different order returns 409. Both successful
-responses contain `{ "order": ... }` with only public fields. The name is
+return 200, and reusing a UUID for a different order returns 409. A new order
+from a customer who already has a received, preparing, or ready order also
+returns 409. Both successful
+responses contain `{ "order": ... }` with only public fields, including the
+daily `number` (such as `"K-001"`). The name is
 resolved from the allow-list, ignoring any name supplied by the caller. Phone
 numbers not on the allow-list return 403 and nothing is stored.
 
 `POST /api/check-phone` accepts `{ "phone": "+12345678900" }` and returns
 `{ "allowed": true }` for an approved number, with `name` included when it is
 nonempty. Invalid input returns 400 and an unapproved number returns 403.
+
+`POST /api/orders/queue` accepts the same `{ "phone": "+12345678900" }`.
+After checking the allow-list, it returns `{ "orders": [] }` unless the caller
+has an order in progress; otherwise `{ "orders": [...] }` containing every
+`received`, `preparing`, or `ready` order in ascending `createdAt` order, without
+the admin list's 200-order limit. Each entry has only `number`, `name` (every
+character except the last three replaced by `*`), `coffee`, `caffeine`, `creamer`,
+`status`, `createdAt`, and `mine` (whether it is the caller's own order).
+Invalid input returns 400 and unapproved numbers return 403.
+Responses use `Cache-Control: no-store`; the phone is sent in the JSON body,
+not the URL.
 
 Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `GET /api/manage/orders` lists recent orders, and
@@ -624,12 +694,14 @@ its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
 `grindSize`; `PUT /api/manage/current-bean` with
 `{ "caffeine": "decaf", "beanId": "..." }` sets the current bean of that type,
 or takes it off the menu when `beanId` is `null`; `POST /api/manage/phones` with
-`{ "phone": "+12345678900", "name": "Alex" }` allows a number, and
+`{ "phone": "+12345678900", "name": "Alex Doe" }` allows a number;
+`PUT /api/manage/phones/{digits}` with `{ "name": "Alex Smith" }` updates
+an existing customer's name. Both require 7 to 80 trimmed name characters, and
 `DELETE /api/manage/phones/{digits}` (digits only, no `+`) removes it.
 (Azure Functions reserves routes beginning with `admin`.)
 
-`GET /api/orders` is not supported. There is deliberately no public queue or
-public status-write endpoint.
+`GET /api/orders` is not supported. The masked queue requires an allow-listed
+phone with an order in progress through the endpoint above; there is no public status-write endpoint.
 
 `GET /api/beans` returns
 `{ "beans": { "caffeinated": { "name": "...", "url": "https://..." }, "decaf": null } }`,

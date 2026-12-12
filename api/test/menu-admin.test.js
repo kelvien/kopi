@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { findCustomer } from '../src/allowed-phones.js';
 import { loadOrderBeans } from '../src/beans.js';
 import {
-  addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean,
+  addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
 } from '../src/menu-admin.js';
 import { memoryRepositories } from './memory-repositories.js';
 
@@ -67,10 +67,10 @@ test('sets and clears the current caffeinated and decaf beans separately', async
 test('adds and removes allowed phones with names', async () => {
   const menu = menuRepository();
   assert.equal((await addPhone({ phone: '123' }, menu)).status, 400);
-  assert.equal((await addPhone({ phone: '+1 202 555 0123', name: 'Dup' }, menu)).status, 409);
-  const added = await addPhone({ phone: '+1 (999) 888-7777', name: ' Alex ' }, menu);
+  assert.equal((await addPhone({ phone: '+1 202 555 0123', name: 'Duplicate' }, menu)).status, 409);
+  const added = await addPhone({ phone: '+1 (999) 888-7777', name: ' Alex Doe ' }, menu);
   assert.equal(added.status, 201);
-  assert.deepEqual(await findCustomer('+19998887777', menu), { name: 'Alex', phone: '+19998887777' });
+  assert.deepEqual(await findCustomer('+19998887777', menu), { name: 'Alex Doe', phone: '+19998887777' });
 
   assert.equal((await removePhone('19998887777', menu)).status, 200);
   assert.equal(await findCustomer('+19998887777', menu), null);
@@ -80,9 +80,39 @@ test('adds and removes allowed phones with names', async () => {
 test('rejects phone changes when the allow-list changed concurrently', async () => {
   const menu = menuRepository();
   const stale = await menu.read('allowed-phones');
-  await addPhone({ phone: '+19998887777', name: 'A' }, menu);
+  await addPhone({ phone: '+19998887777', name: 'Alex Doe' }, menu);
   const racing = { ...menu, read: async () => stale };
-  assert.equal((await addPhone({ phone: '+18887776666', name: 'B' }, racing)).status, 409);
+  assert.equal((await addPhone({ phone: '+18887776666', name: 'Bea Smith' }, racing)).status, 409);
+  assert.equal((await updatePhone('12025550123', { name: 'New Name' }, racing)).status, 409);
+});
+
+test('requires a trimmed name of 7 to 80 characters when adding or editing a customer', async () => {
+  const menu = menuRepository();
+  for (const name of ['', '  ', '123456', '  123456  ', 'x'.repeat(81), null]) {
+    assert.equal((await addPhone({ phone: '+19998887777', name }, menu)).status, 400);
+    assert.equal((await updatePhone('12025550123', { name }, menu)).status, 400);
+  }
+  assert.equal(await findCustomer('+19998887777', menu), null);
+  assert.equal((await findCustomer('+12025550123', menu)).name, 'Test Customer');
+  assert.equal((await addPhone({ phone: '+19998887777', name: ' 1234567 ' }, menu)).status, 201);
+  assert.equal((await findCustomer('+19998887777', menu)).name, '1234567');
+  assert.equal((await updatePhone('19998887777', { name: 'x'.repeat(80) }, menu)).status, 200);
+  assert.equal((await findCustomer('+19998887777', menu)).name.length, 80);
+  assert.equal((await updatePhone('18887776666', { name: 'New Name' }, menu)).status, 404);
+});
+
+test('retains existing blank and short names until that customer is edited', async () => {
+  const menu = menuRepository();
+  await menu.upsert({ id: 'allowed-phones', phones: [
+    { phone: '+12025550123', name: '' },
+    { phone: '+19998887777', name: 'Dev' },
+  ] });
+  assert.equal((await addPhone({ phone: '+18887776666', name: 'New Name' }, menu)).status, 201);
+  assert.equal((await findCustomer('+12025550123', menu)).name, '');
+  assert.equal((await findCustomer('+19998887777', menu)).name, 'Dev');
+  assert.equal((await updatePhone('19998887777', { name: '  Updated Name  ' }, menu)).status, 200);
+  assert.equal((await findCustomer('+19998887777', menu)).name, 'Updated Name');
+  assert.equal((await findCustomer('+12025550123', menu)).name, '');
 });
 
 test('half-caff blends set a grind size for each caffeinated and decaf pair', async () => {

@@ -1,36 +1,29 @@
-import { useEffect, useState } from 'react';
 import { VisuallyHidden } from '@mantine/core';
 
-// Set before a client-side redirect so the next page starts covered in coffee and drains,
-// instead of cutting from a full overlay to a blank page. Lost on full page loads.
+// Pages start covered in coffee and drain once ready. Set before a client-side redirect so the next
+// page keeps the brewing message up briefly instead of uncovering right away. Lost on full page loads.
 let carryOver = false;
 
 export const brewingMessage = 'Something is brewing';
 // How long the full coffee stays up before draining, so the brewing message can be read.
 export const brewingHoldMs = 1000;
+export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+// Two frames ensure the empty state is painted before the fill transition starts.
+export const nextPaint = () => new Promise((resolve) => {
+  requestAnimationFrame(() => requestAnimationFrame(resolve));
+});
 
 export function carryCoffeeOver() {
   carryOver = true;
 }
 
-// Returns the overlay stage for a page that may receive carried-over coffee: full → drain → hidden.
-export function useCoffeeCarryOver(duration) {
-  const [stage, setStage] = useState(() => (carryOver ? 'full' : 'hidden'));
-  useEffect(() => {
-    if (stage !== 'full') return undefined;
-    carryOver = false;
-    let drainTimer;
-    const holdTimer = setTimeout(() => {
-      setStage('drain');
-      drainTimer = setTimeout(() => setStage('hidden'), duration);
-    }, brewingHoldMs);
-    return () => {
-      clearTimeout(holdTimer);
-      clearTimeout(drainTimer);
-    };
-    // Runs once on mount; later stages must not restart the drain.
-  }, []);
-  return stage;
+// For pages that always start covered: drops a carried-over flag so a later page doesn't reuse it.
+export function clearCoffeeCarryOver() {
+  carryOver = false;
+}
+
+export function carriedCoffeeOver() {
+  return carryOver;
 }
 
 // Full-screen coffee wave. Stages: checking (half), success/full (full), failure/drain (empty).
