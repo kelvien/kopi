@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { CosmosClient } from '@azure/cosmos';
 import { getEmulatorOptions } from '../src/cosmos-emulator.js';
 import { allowedPhonesId } from '../src/allowed-phones.js';
-import { beanType, currentBeanId } from '../src/beans.js';
+import { beanType, currentBeanId, orderBeans } from '../src/beans.js';
 
 // Sample menu for a fresh emulator; existing items are left unchanged.
 const sampleBean = {
@@ -28,6 +28,54 @@ const sampleMenu = [
   sampleDecafBean,
 ];
 
+// Sample orders in each status, placed minutes before the seed runs. Fixed IDs keep re-runs from adding more.
+const devCustomer = { phone: '+12345678901', name: 'Dev' };
+const sampleOrders = [
+  { n: 1, coffee: 'latte', caffeine: 2, creamer: null, history: [['received', 50], ['preparing', 45], ['ready', 41], ['picked-up', 38]] },
+  { n: 2, coffee: 'cortado', caffeine: 0, creamer: null, history: [['received', 30], ['cancelled', 28]] },
+  {
+    n: 3,
+    coffee: 'latte',
+    caffeine: 1,
+    creamer: { flavor: 'gingerbread', amount: 50 },
+    history: [['received', 12], ['preparing', 9], ['ready', 6]],
+    note: 'Extra hot',
+  },
+  { n: 4, coffee: 'cortado', caffeine: 2, creamer: { flavor: 'brown-sugar', amount: 25 }, history: [['received', 5], ['preparing', 3]] },
+  { n: 5, coffee: 'latte', caffeine: 0, creamer: { flavor: 'cinnamon-coffee-cake', amount: 75 }, history: [['received', 1]] },
+];
+
+function sampleOrder({ n, coffee, caffeine, creamer, history, note }, now) {
+  const statusHistory = history.map(([status, minutesAgo]) => ({
+    status,
+    at: new Date(now - minutesAgo * 60_000).toISOString(),
+  }));
+  const last = statusHistory.at(-1);
+  return {
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    coffee,
+    caffeine,
+    creamer,
+    customer: devCustomer,
+    beans: orderBeans({ caffeinated: sampleBean, decaf: sampleDecafBean }, caffeine),
+    status: last.status,
+    createdAt: statusHistory[0].at,
+    ...(statusHistory.length > 1 && { updatedAt: last.at }),
+    statusHistory,
+    ...(note && { note }),
+  };
+}
+
+async function createMissing(container, documents) {
+  for (const document of documents) {
+    try {
+      await container.items.create(document);
+    } catch (error) {
+      if (error.code !== 409) throw error;
+    }
+  }
+}
+
 const settings = new URL('../local.settings.json', import.meta.url);
 const { Values: config } = JSON.parse(await readFile(settings, 'utf8'));
 const options = getEmulatorOptions({
@@ -40,17 +88,13 @@ if (!options) throw new Error('Set KOPI_COSMOS_EMULATOR to true in api/local.set
 const client = new CosmosClient(options);
 const { database } = await client.databases.createIfNotExists({ id: config.COSMOS_DATABASE });
 const partitionKey = { paths: ['/id'], version: 2 };
-await database.containers.createIfNotExists({
+const { container: orders } = await database.containers.createIfNotExists({
   id: config.COSMOS_CONTAINER, partitionKey, defaultTtl: 2_592_000,
 });
 const { container: menu } = await database.containers.createIfNotExists({
   id: config.COSMOS_MENU_CONTAINER, partitionKey,
 });
-for (const document of sampleMenu) {
-  try {
-    await menu.items.create(document);
-  } catch (error) {
-    if (error.code !== 409) throw error;
-  }
-}
+await createMissing(menu, sampleMenu);
+const now = Date.now();
+await createMissing(orders, sampleOrders.map((order) => sampleOrder(order, now)));
 console.log(`Seeded Cosmos emulator database "${database.id}" at ${options.endpoint}.`);

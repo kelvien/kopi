@@ -260,7 +260,7 @@ VS Code task **Kopi: setup**). It is safe to re-run and only fills in what's
 missing: it creates `.env` and `api/local.settings.json` from the examples,
 generates local web push keys and copies the public key into `.env`, sets the
 admin passcode to `12345678` if none is set, starts the emulator container,
-waits until it's ready, and seeds the sample menu. The manual steps below do the
+waits until it's ready, and seeds the sample menu and orders. The manual steps below do the
 same thing.
 
 Start the Cosmos DB for NoSQL emulator. Keep its ports bound to loopback: the
@@ -284,7 +284,10 @@ node api/scripts/seed-cosmos-emulator.js
 ```
 
 The seed script keeps existing items. The sample menu allows `+12345678901` (named Dev)
-and sets a sample caffeinated bean and a sample decaf bean as current.
+and sets a sample caffeinated bean and a sample decaf bean as current. It also adds
+five sample orders from Dev, one in each status (received, preparing, ready,
+picked up, cancelled), placed in the hour before seeding; they expire with the
+orders container's 30-day TTL, and re-running the seed after that adds them again.
 
 In VS Code, **Terminal > Run Task > Kopi: dev** (or Shift+Cmd+B) starts the
 Cosmos emulator container, Azurite (data in `.azurite/`), the Functions API,
