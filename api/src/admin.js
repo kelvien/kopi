@@ -57,6 +57,7 @@ export function adminOrder(order) {
       id: order.bean.id ?? null,
       name: order.bean.name,
       grindSize: order.bean[grindKeys[order.caffeine]] ?? null,
+      decafBeanName: order.bean.decafBean?.name ?? null,
     } : null,
   };
 }

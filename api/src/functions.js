@@ -3,14 +3,13 @@ import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import { isAdmin, listOrders, parsePasscodes, updateOrderStatus } from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
-import { getCurrentBean, loadOrderBean } from './beans.js';
+import { beanType, getCurrentBean, loadOrderBean } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
-import { getLocalRepositories } from './local-repositories.js';
+import { addPhone, createBean, getMenu, removePhone, setCurrentBean, updateBean } from './menu-admin.js';
 import { createOrder } from './orders.js';
 import { notifyOrderReady, pushConfig, pushSender, saveOrderSubscription } from './push.js';
 
 const emulatorOptions = getEmulatorOptions(process.env);
-const localRepositories = getLocalRepositories(process.env);
 const webPush = pushConfig(process.env);
 const sendPush = pushSender(webPush);
 let database;
@@ -31,7 +30,6 @@ function getContainer(setting) {
 }
 
 function repository(setting) {
-  if (localRepositories) return localRepositories[setting];
   const container = getContainer(setting);
   return {
     create: (document) => container.items.create(document),
@@ -43,6 +41,15 @@ function repository(setting) {
         if (error.code === 404) return undefined;
         throw error;
       }
+    },
+    upsert: (document) => container.items.upsert(document),
+    replace: (document, etag) => container.item(document.id, document.id)
+      .replace(document, { accessCondition: { type: 'IfMatch', condition: etag } }),
+    listBeans: async () => {
+      const { resources } = await container.items
+        .query({ query: 'SELECT * FROM c WHERE c.type = @type', parameters: [{ name: '@type', value: beanType }] })
+        .fetchAll();
+      return resources;
     },
     listRecent: async () => {
       const { resources } = await container.items
@@ -204,7 +211,7 @@ function adminHandler(handle) {
       return { ...(await handle(request, context)), headers };
     } catch (error) {
       context.error('Admin request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
-      return { status: 503, headers, jsonBody: { error: 'Orders are temporarily unavailable. Please try again.' } };
+      return { status: 503, headers, jsonBody: { error: 'The admin service is temporarily unavailable. Please try again.' } };
     }
   };
 }
@@ -216,11 +223,9 @@ app.http('manageOrders', {
   handler: adminHandler(() => listOrders(repository('COSMOS_CONTAINER'))),
 });
 
-app.http('manageOrderStatus', {
-  route: 'manage/orders/{id}',
-  methods: ['PATCH'],
-  authLevel: 'anonymous',
-  handler: adminHandler(async (request, context) => {
+// Parses the JSON body before calling handle(request, body, context), or returns 400.
+function withJsonBody(handle) {
+  return async (request, context) => {
     let body;
     try {
       body = await request.json();
@@ -228,6 +233,15 @@ app.http('manageOrderStatus', {
       if (!(error instanceof SyntaxError)) throw error;
       return { status: 400, jsonBody: { error: 'The request body must be valid JSON.' } };
     }
+    return handle(request, body, context);
+  };
+}
+
+app.http('manageOrderStatus', {
+  route: 'manage/orders/{id}',
+  methods: ['PATCH'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body, context) => {
     const orders = repository('COSMOS_CONTAINER');
     return updateOrderStatus(request.params.id, body, orders, async (order) => {
       if (!sendPush) return;
@@ -238,5 +252,50 @@ app.http('manageOrderStatus', {
         context.warn('Ready notification failed', { statusCode: error?.statusCode ?? 'internal' });
       }
     });
-  }),
+  })),
+});
+
+app.http('manageMenu', {
+  route: 'manage/menu',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: adminHandler(() => getMenu(repository('COSMOS_MENU_CONTAINER'))),
+});
+
+app.http('manageBeans', {
+  route: 'manage/beans',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((_request, body) => createBean(body, repository('COSMOS_MENU_CONTAINER')))),
+});
+
+app.http('manageBean', {
+  route: 'manage/beans/{id}',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => (
+    updateBean(request.params.id, body, repository('COSMOS_MENU_CONTAINER'))
+  ))),
+});
+
+app.http('manageCurrentBean', {
+  route: 'manage/current-bean',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((_request, body) => setCurrentBean(body, repository('COSMOS_MENU_CONTAINER')))),
+});
+
+app.http('managePhones', {
+  route: 'manage/phones',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((_request, body) => addPhone(body, repository('COSMOS_MENU_CONTAINER')))),
+});
+
+// The phone number is passed as digits only, without the leading "+".
+app.http('managePhone', {
+  route: 'manage/phones/{digits}',
+  methods: ['DELETE'],
+  authLevel: 'anonymous',
+  handler: adminHandler((request) => removePhone(request.params.digits, repository('COSMOS_MENU_CONTAINER'))),
 });

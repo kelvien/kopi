@@ -63,8 +63,11 @@ rebuilding the site.
 
 ## Today's coffee beans
 
-Beans live in the Cosmos DB `menu` container. Add one item per bean, with
-`"type": "bean"` and an `id` of your choice:
+Beans live in the Cosmos DB `menu` container. The easiest way to manage them is
+the **Menu & customers** tab on the [admin page](#admin-page): add a bean, edit
+its name, link, and grind sizes, or click **Make current** to switch beans. The
+admin page creates each bean's `id` from its name. You can also add one item per
+bean in Data Explorer, with `"type": "bean"` and an `id` of your choice:
 
 ```json
 {
@@ -84,7 +87,7 @@ Then point the `current-beans` item at the bean you are using:
 { "id": "current-beans", "beanId": "peru-medium" }
 ```
 
-To switch beans, open the Cosmos DB account in the Azure portal, go to
+To switch beans without the admin page, open the Cosmos DB account in the Azure portal, go to
 **Data Explorer > kopi > menu > Items**, and change `beanId` in
 `current-beans`; keep old bean items so you can switch back. `url` is optional;
 only `https://` links are shown, and other values display the name without a
@@ -92,6 +95,12 @@ link. Names are limited to 120 characters. Visitors see the change within about
 a minute; no deployment is needed. If `current-beans` is missing, points to a
 missing item, or points to an item without `"type": "bean"`, or the API is
 unavailable, the bean line is hidden.
+
+`decafBeanTypeId` is optional: set it to the `id` of another bean item (the
+decaf bean) to record what half-caff drinks are mixed with. On the admin page,
+pick it from the **Half caff is mixed with** list. New orders save the decaf
+bean's `id` and name in `bean.decafBean`, and half-caff orders on the admin
+page show "Mixed with …".
 
 The three grind sizes are optional numbers or short text (up to 40 characters).
 They are never shown on the public page. Each new order saves the bean's `id`
@@ -120,7 +129,9 @@ cancelled order can be reopened as `received`. A status filter shows only `recei
 default; add other statuses, or clear it to show every order. Every status change is recorded with
 its time in the order's `statusHistory`, and orders that are ready or picked up
 show how long they took from Preparing to Ready (using the latest Preparing
-before the latest Ready). It is not linked from the order page and asks
+before the latest Ready). The **Menu & customers** tab adds and edits coffee
+beans, switches the current bean, and adds or removes allowed phone numbers
+with their names. It is not linked from the order page and asks
 search engines not to index it.
 
 Admins sign in with a passcode. Each admin gets their own passcode of at least
@@ -186,7 +197,8 @@ work locally too.
 ## Allowed phone numbers
 
 Only phone numbers on an allow-list can enter the order page or place
-orders; others get "Your phone number is not part of the Kopi club yet." In
+orders; others get "Your phone number is not part of the Kopi club yet." Add
+or remove numbers and names on the admin page's **Menu & customers** tab, or in
 **Data Explorer > kopi > menu > Items**, create or edit the item with `id`
 `allowed-phones`:
 
@@ -214,7 +226,9 @@ ownership or prevent number guessing.
 
 ## Local development
 
-Use Node.js 22.12+ (22.x), Azure Functions Core Tools v4, and Azurite.
+Local development uses the Cosmos DB emulator in Docker; production uses Azure
+Cosmos DB. Use Node.js 22.12+ (22.x), Azure Functions Core Tools v4, Azurite
+(for Functions host storage), and Docker.
 
 ```sh
 npm ci
@@ -222,6 +236,29 @@ cp .env.example .env
 npm --prefix api ci
 cp api/local.settings.example.json api/local.settings.json
 ```
+
+Start the Cosmos DB for NoSQL emulator. Keep its ports bound to loopback: the
+emulator doesn't enforce authentication.
+
+```sh
+docker run --detach --name kopi-cosmos-emulator \
+  --publish 127.0.0.1:8081:8081 \
+  --publish 127.0.0.1:8080:8080 \
+  --publish 127.0.0.1:1234:1234 \
+  --mount type=volume,source=kopi-cosmos-data,target=/data \
+  --env ENABLE_TELEMETRY=false \
+  mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
+```
+
+Once `curl --fail http://127.0.0.1:8080/ready` succeeds, create the database,
+containers, and a sample menu from the repository root:
+
+```sh
+node api/scripts/seed-cosmos-emulator.js
+```
+
+The seed script keeps existing items. The sample menu allows `+12025550123`
+and sets a sample bean as current.
 
 Start Azurite separately, then start the API and frontend in separate terminals:
 
@@ -239,50 +276,26 @@ CORS. The example frontend configuration calls `http://localhost:7071/api`.
 If you change the development port, update local CORS.
 In `npm run dev`, use the cookie icon in the top-right corner of the order
 page to clear the saved number and return to the WhatsApp number entry screen.
+To try the admin page at `/manage/`, set a local `ADMIN_PASSCODES` value of at
+least eight characters in `api/local.settings.json` and restart the API.
 
-The example Functions settings enable `KOPI_LOCAL_TEST_DATA`. Use
-`+12025550123` to enter the order page and try ordering. The API uses a sample
-bean and stores test orders in memory, so they disappear when the Functions
-host restarts. No Azure sign-in or Cosmos account is needed. To try the admin
-page at `/manage/`, set a local `ADMIN_PASSCODES` value of at least eight
-characters in `api/local.settings.json` and restart the API.
+The example Functions settings set `KOPI_COSMOS_EMULATOR` to `"true"` with an
+empty `COSMOS_ENDPOINT`. The emulator setting only works in local Functions
+development; deployed Function Apps always use Azure Cosmos DB through
+`COSMOS_ENDPOINT` and their managed identity. Data survives restarts in the
+`kopi-cosmos-data` Docker volume. Use `docker start kopi-cosmos-emulator` to
+start the same container again, and open [Data Explorer](http://127.0.0.1:1234)
+to inspect local data.
 
 Without `NEXT_PUBLIC_API_BASE_URL`, the site explains that ordering
 is unavailable and disables submission. No customer data or credentials belong
 in a `NEXT_PUBLIC_` variable: these are embedded in the public JavaScript bundle
 at build time. Rebuild the site after changing the API URL.
 
-### Persistent local orders with the Cosmos emulator
-
-With Docker running, start the Cosmos DB for NoSQL emulator. Keep its ports
-bound to loopback: the emulator doesn't enforce authentication.
-
-```sh
-docker run --detach --name kopi-cosmos-emulator \
-  --publish 127.0.0.1:8081:8081 \
-  --publish 127.0.0.1:8080:8080 \
-  --publish 127.0.0.1:1234:1234 \
-  --mount type=volume,source=kopi-cosmos-data,target=/data \
-  --env ENABLE_TELEMETRY=false \
-  mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
-```
-
-Once `curl --fail http://127.0.0.1:8080/ready` succeeds, set
-`KOPI_COSMOS_EMULATOR` to `"true"` and `KOPI_LOCAL_TEST_DATA` to `"false"` in
-`api/local.settings.json`. Leave `COSMOS_ENDPOINT` empty. Run
-`node api/scripts/seed-cosmos-emulator.js` from the repository root, then restart
-the Functions API. The seed script keeps existing items; use `+12025550123`
-with the default sample menu.
-
-Orders survive restarts in the `kopi-cosmos-data` Docker volume. Use
-`docker start kopi-cosmos-emulator` to start the same container again, and
-open [Data Explorer](http://127.0.0.1:1234) to inspect local data. Azurite is
-still required for Functions host storage.
-
 ### Azure development account
 
 To test against a separate Azure development Cosmos account instead, set
-`KOPI_COSMOS_EMULATOR` and `KOPI_LOCAL_TEST_DATA` to `"false"` and fill in
+`KOPI_COSMOS_EMULATOR` to `"false"` and fill in
 `COSMOS_ENDPOINT` in `api/local.settings.json`. Sign in with `az login`; your development identity
 needs the Cosmos DB Built-in Data Contributor **data-plane** role on the `kopi`
 database, which covers the `orders` and `menu` containers. Azure subscription
@@ -325,7 +338,8 @@ use `next start` for this static export.
   container (30-day TTL) and a `menu` container (no expiry), both partitioned
   by `/id`.
 - A system-assigned Function identity with Cosmos data access scoped per
-  container: read/write on `orders`, read-only on `menu`.
+  container: read/write on `orders` and `menu` (the admin page edits beans and
+  allowed phones).
   Cosmos key authentication is disabled; no Cosmos key reaches the site.
 
 These are public-network services secured with TLS and Cosmos identity-based
@@ -486,6 +500,12 @@ nonempty. Invalid input returns 400 and an unapproved number returns 403.
 Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
+`GET /api/manage/menu` returns `{ beans, currentBeanId, phones }`;
+`POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
+its `name`, `url`, and grind sizes; `PUT /api/manage/current-bean` with
+`{ "beanId": "..." }` switches the current bean; `POST /api/manage/phones` with
+`{ "phone": "+12345678900", "name": "Alex" }` allows a number, and
+`DELETE /api/manage/phones/{digits}` (digits only, no `+`) removes it.
 (Azure Functions reserves routes beginning with `admin`.)
 
 `GET /api/orders` is not supported. There is deliberately no public queue or
@@ -493,8 +513,8 @@ public status-write endpoint.
 
 `GET /api/beans` returns `{ "bean": { "name": "...", "url": "https://..." } }`,
 with `url` set to `null` when absent or not `https://`, or `{ "bean": null }`
-when no valid bean is configured. Responses may be cached for 60 seconds. The
-API cannot change the bean; edit it in Data Explorer.
+when no valid bean is configured. Responses may be cached for 60 seconds. Admins
+change the bean through the admin endpoints above.
 
 **Before exposing this anonymous ordering API to untrusted traffic**, add
 server-verified bot protection and gateway rate limits (for example Azure API

@@ -66,3 +66,37 @@ export async function updateAdminOrderStatus(passcode, id, status) {
   });
   return order;
 }
+
+export function fetchAdminMenu(passcode, signal) {
+  return request('/manage/menu', { headers: adminHeaders(passcode), signal });
+}
+
+function sendAdminJson(passcode, path, method, body) {
+  return request(path, {
+    method,
+    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  });
+}
+
+export async function createAdminBean(passcode, bean) {
+  return (await sendAdminJson(passcode, '/manage/beans', 'POST', bean)).bean;
+}
+
+export async function updateAdminBean(passcode, id, bean) {
+  return (await sendAdminJson(passcode, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
+}
+
+export async function setAdminCurrentBean(passcode, beanId) {
+  return (await sendAdminJson(passcode, '/manage/current-bean', 'PUT', { beanId })).currentBeanId;
+}
+
+export async function addAdminPhone(passcode, phone, name) {
+  return (await sendAdminJson(passcode, '/manage/phones', 'POST', { phone, name })).phones;
+}
+
+export async function removeAdminPhone(passcode, phone) {
+  const digits = phone.replace(/\D/g, '');
+  const { phones } = await request(`/manage/phones/${digits}`, { method: 'DELETE', headers: adminHeaders(passcode) });
+  return phones;
+}
