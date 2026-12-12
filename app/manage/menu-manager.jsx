@@ -26,7 +26,10 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel, decafOptions }) {
   const [busy, setBusy] = useState(false);
   const field = (key) => ({
     value: draft[key],
-    onChange: (event) => setDraft((current) => ({ ...current, [key]: event.currentTarget.value })),
+    onChange: (event) => {
+      const { value } = event.currentTarget;
+      setDraft((current) => ({ ...current, [key]: value }));
+    },
   });
 
   async function submit(event) {
@@ -212,13 +215,19 @@ export default function MenuManager({ passcode, onUnauthorized }) {
               type="tel"
               required
               value={phoneDraft.phone}
-              onChange={(event) => setPhoneDraft((current) => ({ ...current, phone: event.currentTarget.value }))}
+              onChange={(event) => {
+                const { value } = event.currentTarget;
+                setPhoneDraft((current) => ({ ...current, phone: value }));
+              }}
             />
             <TextInput
               label="Name"
               maxLength={80}
               value={phoneDraft.name}
-              onChange={(event) => setPhoneDraft((current) => ({ ...current, name: event.currentTarget.value }))}
+              onChange={(event) => {
+                const { value } = event.currentTarget;
+                setPhoneDraft((current) => ({ ...current, name: value }));
+              }}
             />
             <Button type="submit" color={coffeeBrown} loading={phoneBusy}>Add</Button>
           </Group>
