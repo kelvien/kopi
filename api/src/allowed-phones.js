@@ -14,9 +14,11 @@ export function customerForPhone(phone, document) {
     && normalizePhone(entry.phone) === phone
   ));
   if (matches.length !== 1) return null;
-  const name = matches[0].name;
-  if (typeof name !== 'string' || !name.trim() || name.trim().length > 80) return null;
-  return { name: name.trim(), phone };
+  const { name: storedName } = matches[0];
+  if (typeof storedName !== 'string') return null;
+  const name = storedName.trim();
+  if (name.length > 80) return null;
+  return { name, phone };
 }
 
 export async function findCustomer(phone, repository) {
@@ -28,8 +30,13 @@ export async function checkPhone(body, repository) {
   if (!phone) {
     return { status: 400, jsonBody: { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' } };
   }
-  if (!(await findCustomer(phone, repository))) {
-    return { status: 403, jsonBody: { error: 'This phone number is not approved to place orders.' } };
+  const customer = await findCustomer(phone, repository);
+  if (!customer) {
+    return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
   }
-  return { status: 200, jsonBody: { allowed: true } };
+  const { name } = customer;
+  return {
+    status: 200,
+    jsonBody: name ? { allowed: true, name } : { allowed: true },
+  };
 }

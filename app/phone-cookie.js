@@ -1,20 +1,40 @@
 const cookieName = 'kopi-phone';
 const maxAge = 30 * 24 * 60 * 60;
+const phonePattern = /^\+\d{11}$/;
 
-export function getStoredPhone() {
+function normalizeName(value) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name && name.length <= 80 ? name : null;
+}
+
+export function getStoredCustomer() {
   const cookie = document.cookie.split('; ').find((part) => part.startsWith(`${cookieName}=`));
-  const phone = cookie?.slice(cookieName.length + 1);
-  return /^\+\d{11}$/.test(phone ?? '') ? phone : null;
+  const value = cookie?.slice(cookieName.length + 1);
+  if (!value) return null;
+  if (phonePattern.test(value)) return { phone: value, name: null };
+  let customer;
+  try {
+    customer = JSON.parse(decodeURIComponent(value));
+  } catch (error) {
+    if (!(error instanceof URIError || error instanceof SyntaxError)) throw error;
+    return null;
+  }
+  if (typeof customer?.phone !== 'string' || !phonePattern.test(customer.phone)) return null;
+  return { phone: customer.phone, name: normalizeName(customer.name) };
 }
 
 export function clearStoredPhone() {
   document.cookie = `${cookieName}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
-export function storePhone(phone) {
+export function storeCustomer(phone, name) {
+  const publicName = normalizeName(name);
+  const value = encodeURIComponent(JSON.stringify({ phone, name: publicName }));
   const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-  document.cookie = `${cookieName}=${phone}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
-  if (getStoredPhone() !== phone) {
+  document.cookie = `${cookieName}=${value}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+  const stored = getStoredCustomer();
+  if (!stored || stored.phone !== phone || stored.name !== publicName) {
     throw new Error('Unable to save your phone number. Enable cookies and try again.');
   }
+  return stored;
 }

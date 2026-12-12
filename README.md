@@ -4,19 +4,24 @@ A Next.js and Mantine coffee-ordering site with an Azure Functions API and Cosmo
 DB persistence. An order is only shown as received after the API confirms it was
 stored.
 
-Enter or paste an approved WhatsApp phone number in the individual digit boxes
-on the front page to continue to the order page. A cookie keeps the number for
-30 days so returning visitors can enter without typing it again. The cookie
-contains the phone number and is sent
-to the website on requests; it uses `SameSite=Lax` and, on HTTPS, `Secure`.
+The front page shows a cursive "Welcome" above the WhatsApp phone input.
+While the API checks the number, a full-screen coffee wave fills halfway.
+It drains on failure or fills completely before opening the order page on
+success. Reduced-motion preferences skip the animated movement.
+Enter or paste an approved number in the individual digit boxes to continue
+to the order page. A cookie keeps the phone number and name for 30 days so
+returning visitors can enter without typing the number
+again. It is sent to the website on requests and uses `SameSite=Lax` and, on
+HTTPS, `Secure`.
 Clearing browser cookies signs the visitor out. The number is rechecked when
 opening the order page and when placing an order. The customer's name comes
 from the allow-list, not from the order form.
 
-A time-based greeting writes itself in cursive at the top: "Good morning",
-"Good afternoon", or "Good evening", depending on the local time when the page
-opens. It appears immediately when reduced motion is requested. Below it, the
-page shows today's coffee beans, loaded from Cosmos DB (see
+A time-based greeting writes itself in cursive at the top: "Good Morning",
+"Good Afternoon", or "Good Evening", depending on the local time when the page
+opens. If the visitor has a nonempty name, the greeting includes it, for example
+"Good Morning, Alex". It appears immediately when reduced motion is requested.
+Below it, the page shows today's coffee beans, loaded from Cosmos DB (see
 [Today's coffee beans](#todays-coffee-beans)).
 Latte is selected initially; use a mouse, touch, or keyboard to select a
 coffee. The selected cup fills with a gentle wave that stops once the cup is
@@ -36,7 +41,8 @@ and a confirmation shows the order reference.
 
 There is no public order queue or order-listing endpoint. Customers see only
 the confirmation for the order they just submitted.
-Names and phone numbers are stored privately and are not returned by the public API.
+The public API does not return phone numbers. The phone check returns the name
+when one is set for the approved number.
 Orders start as `received`; admins change the status on the admin page.
 Stored orders, including contact details, expire 30 days after they were last
 changed.
@@ -132,8 +138,8 @@ is kept only for the current browser tab session.
 
 ## Allowed phone numbers
 
-Only named phone numbers on an allow-list can enter the order page or place
-orders; others get "This phone number is not approved to place orders." In
+Only phone numbers on an allow-list can enter the order page or place
+orders; others get "Your phone number is not part of the Kopi club yet." In
 **Data Explorer > kopi > menu > Items**, create or edit the item with `id`
 `allowed-phones`:
 
@@ -141,47 +147,33 @@ orders; others get "This phone number is not approved to place orders." In
 {
   "id": "allowed-phones",
   "phones": [
-    { "phone": "+12345678900", "name": "Customer" },
-    { "phone": "+19998887777", "name": "Another customer" }
+    { "phone": "+12345678900", "name": "Alex" },
+    { "phone": "+19998887777", "name": "" }
   ]
 }
 ```
 
 Each number is `+` followed by 11 digits; spaces, dashes, and parentheses in
-the list are ignored. Names must be nonempty and at most 80 characters. Each
-number must occur only once. **Existing string-only entries must be replaced
-with named objects before those customers can order.** Changes apply to the
-next check and order; missing, malformed, unnamed, or duplicate entries are
+the list are ignored. `name` must be a string of at most 80 characters after
+trimming; set it to `""` to show a generic greeting. Each
+number must occur only once. **Replace existing string-only entries with
+objects containing `phone` and `name` before those customers can order.** Changes apply to the
+next check and order; missing, malformed, or duplicate entries are
 rejected. The same data-plane role used for coffee beans lets you edit this item.
 
 This is an allow-list, not identity verification: anyone who knows an approved
-number can use it or set the cookie. It does not prove phone ownership or
-prevent number guessing.
+number can use it or see its configured name. It does not prove phone
+ownership or prevent number guessing.
 
 ## Local development
 
-Use Node.js 22.12+ (22.x), Azure CLI 2.53+ with Bicep installed,
-Azure Functions Core Tools v4, and Azurite.
+Use Node.js 22.12+ (22.x), Azure Functions Core Tools v4, and Azurite.
 
 ```sh
 npm ci
 cp .env.example .env
 npm --prefix api ci
 cp api/local.settings.example.json api/local.settings.json
-```
-
-Set `COSMOS_ENDPOINT` in `api/local.settings.json` to your deployed Cosmos
-account. Sign in with `az login`; your development identity needs the Cosmos DB
-Built-in Data Contributor **data-plane** role on the `kopi` database, which
-covers the `orders` and `menu` containers. Azure subscription Contributor alone
-does not grant access to data. For example, an administrator can run:
-
-```sh
-az cosmosdb sql role assignment create \
-  --resource-group "$RESOURCE_GROUP" --account-name "$COSMOS_ACCOUNT" \
-  --principal-id "$(az ad signed-in-user show --query id -o tsv)" \
-  --role-definition-id 00000000-0000-0000-0000-000000000002 \
-  --scope /dbs/kopi
 ```
 
 Start Azurite separately, then start the API and frontend in separate terminals:
@@ -198,14 +190,74 @@ npm run dev
 Next.js development runs at `http://localhost:5173`, matching local Functions
 CORS. The example frontend configuration calls `http://localhost:7071/api`.
 If you change the development port, update local CORS.
+In `npm run dev`, use the cookie icon in the top-right corner of the order
+page to clear the saved number and return to the WhatsApp number entry screen.
+
+The example Functions settings enable `KOPI_LOCAL_TEST_DATA`. Use
+`+12025550123` to enter the order page and try ordering. The API uses a sample
+bean and stores test orders in memory, so they disappear when the Functions
+host restarts. No Azure sign-in or Cosmos account is needed. To try the admin
+page at `/manage/`, set a local `ADMIN_PASSCODES` value of at least eight
+characters in `api/local.settings.json` and restart the API.
+
 Without `NEXT_PUBLIC_API_BASE_URL`, the site explains that ordering
 is unavailable and disables submission. No customer data or credentials belong
 in a `NEXT_PUBLIC_` variable: these are embedded in the public JavaScript bundle
 at build time. Rebuild the site after changing the API URL.
 
+### Persistent local orders with the Cosmos emulator
+
+With Docker running, start the Cosmos DB for NoSQL emulator. Keep its ports
+bound to loopback: the emulator doesn't enforce authentication.
+
+```sh
+docker run --detach --name kopi-cosmos-emulator \
+  --publish 127.0.0.1:8081:8081 \
+  --publish 127.0.0.1:8080:8080 \
+  --publish 127.0.0.1:1234:1234 \
+  --mount type=volume,source=kopi-cosmos-data,target=/data \
+  --env ENABLE_TELEMETRY=false \
+  mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
+```
+
+Once `curl --fail http://127.0.0.1:8080/ready` succeeds, set
+`KOPI_COSMOS_EMULATOR` to `"true"` and `KOPI_LOCAL_TEST_DATA` to `"false"` in
+`api/local.settings.json`. Leave `COSMOS_ENDPOINT` empty. Run
+`node api/scripts/seed-cosmos-emulator.js` from the repository root, then restart
+the Functions API. The seed script keeps existing items; use `+12025550123`
+with the default sample menu.
+
+Orders survive restarts in the `kopi-cosmos-data` Docker volume. Use
+`docker start kopi-cosmos-emulator` to start the same container again, and
+open [Data Explorer](http://127.0.0.1:1234) to inspect local data. Azurite is
+still required for Functions host storage.
+
+### Azure development account
+
+To test against a separate Azure development Cosmos account instead, set
+`KOPI_COSMOS_EMULATOR` and `KOPI_LOCAL_TEST_DATA` to `"false"` and fill in
+`COSMOS_ENDPOINT` in `api/local.settings.json`. Sign in with `az login`; your development identity
+needs the Cosmos DB Built-in Data Contributor **data-plane** role on the `kopi`
+database, which covers the `orders` and `menu` containers. Azure subscription
+Contributor alone does not grant data access. For example, an administrator can
+run:
+
+```sh
+az cosmosdb sql role assignment create \
+  --resource-group "$RESOURCE_GROUP" --account-name "$COSMOS_ACCOUNT" \
+  --principal-id "$(az ad signed-in-user show --query id -o tsv)" \
+  --role-definition-id 00000000-0000-0000-0000-000000000002 \
+  --scope /dbs/kopi
+```
+
 ```sh
 npm --prefix api test
 npm test
+```
+
+With Azure CLI and Bicep installed, validate the infrastructure template separately:
+
+```sh
 az bicep build --file infra/main.bicep --stdout > /dev/null
 ```
 
@@ -379,16 +431,16 @@ resolved from the allow-list, ignoring any name supplied by the caller. Phone
 numbers not on the allow-list return 403 and nothing is stored.
 
 `POST /api/check-phone` accepts `{ "phone": "+12345678900" }` and returns
-`{ "allowed": true }` for a named allow-list entry, 400 for invalid input, or
-403 for an unapproved number. It does not return the associated name.
+`{ "allowed": true }` for an approved number, with `name` included when it is
+nonempty. Invalid input returns 400 and an unapproved number returns 403.
 
 Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
 (Azure Functions reserves routes beginning with `admin`.)
 
-`GET /api/orders` is not supported. There is deliberately no public queue,
-customer-name lookup, or public status-write endpoint.
+`GET /api/orders` is not supported. There is deliberately no public queue or
+public status-write endpoint.
 
 `GET /api/beans` returns `{ "bean": { "name": "...", "url": "https://..." } }`,
 with `url` set to `null` when absent or not `https://`, or `{ "bean": null }`
