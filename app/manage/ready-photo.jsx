@@ -92,12 +92,12 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) 
   return (
     <Modal opened={!!order} onClose={busy ? () => {} : onClose} title="Snap the coffee" centered>
       <Stack gap="sm">
-        <Text size="sm">Take a photo of {order?.name ? `${order.name}'s` : 'this'} coffee before marking it ready.</Text>
+        <Text size="sm">You can add a photo of {order?.name ? `${order.name}'s` : 'this'} coffee before marking it ready.</Text>
         {shown && <Image src={shown} alt="Photo of the finished coffee" radius="md" mah={360} fit="contain" />}
         {error && <Alert color="red" role="alert">{error}</Alert>}
         <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={choose} />
         <Button variant="light" color={coffeeBrown} disabled={busy} onClick={() => input.current?.click()}>
-          {shown ? 'Retake photo' : 'Take photo'}
+          {shown ? 'Retake photo' : 'Add photo'}
         </Button>
         <Group justify="flex-end" gap="xs">
           <Button variant="subtle" color="gray" disabled={busy} onClick={onClose}>Cancel</Button>

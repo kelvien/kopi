@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Alert, Badge, Button, Card, Container, Group, Image, PasswordInput, Stack, Tabs, Text, Textarea, TextInput, Title,
+  Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
   apiConfigured, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderNote, updateAdminOrderStatus,
@@ -26,16 +26,18 @@ const orderTabs = {
   current: { label: 'Current order', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
   past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders in the last 30 days.', newestFirst: true },
 };
-const labelOf = (value) => statuses.find((option) => option.value === value)?.label ?? value;
+const actionLabelOf = (value) => value === 'ready'
+  ? 'Ready (optional photo)'
+  : statuses.find((option) => option.value === value)?.label ?? value;
 
 // Buttons for moving an order one step back or forward, or cancelling it.
 function actionsFor(status) {
   if (status === 'cancelled') return [{ status: 'received', label: 'Reopen', variant: 'default' }];
   const index = flow.indexOf(status);
   const actions = [];
-  if (index > 0) actions.push({ status: flow[index - 1], label: `← ${labelOf(flow[index - 1])}`, variant: 'default' });
+  if (index > 0) actions.push({ status: flow[index - 1], label: `← ${actionLabelOf(flow[index - 1])}`, variant: 'default' });
   if (index >= 0 && index < flow.length - 1) {
-    actions.push({ status: flow[index + 1], label: `${labelOf(flow[index + 1])} →`, variant: 'filled', color: coffeeBrown });
+    actions.push({ status: flow[index + 1], label: `${actionLabelOf(flow[index + 1])} →`, variant: 'filled', color: coffeeBrown });
   }
   actions.push({ status: 'cancelled', label: 'Cancel', variant: 'light', color: 'red' });
   return actions;
@@ -343,9 +345,18 @@ export default function AdminApp() {
                           </Stack>
                         </Group>
                         {order.photoId && (
-                          <a href={photoUrl(order.photoId)} target="_blank" rel="noreferrer" style={{ alignSelf: 'flex-start' }}>
-                            <Image src={photoUrl(order.photoId)} alt={`Photo of ${order.name}'s coffee`} radius="md" w={200} h={150} fit="cover" />
-                          </a>
+                          <Button
+                            component="a"
+                            href={photoUrl(order.photoId)}
+                            target="_blank"
+                            rel="noreferrer"
+                            size="xs"
+                            variant="light"
+                            color={coffeeBrown}
+                            style={{ alignSelf: 'flex-start' }}
+                          >
+                            View photo
+                          </Button>
                         )}
                         {order.caffeine === 1 && (
                           <HalfCaffGrind
@@ -367,7 +378,7 @@ export default function AdminApp() {
                               variant={action.variant}
                               color={action.color}
                               disabled={saving[order.id]}
-                              onClick={() => (action.status === 'ready' && order.status === 'preparing'
+                              onClick={() => (action.status === 'ready'
                                 ? setPhotoOrderId(order.id)
                                 : changeStatus(order.id, action.status))}
                             >
