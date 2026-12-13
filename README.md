@@ -17,7 +17,7 @@ The message appears once the wave reaches halfway, rather than before the coffee
 It drains on failure or fills completely with "Something is brewing" before
 opening the order page on success. The foam overlaps the coffee without a seam, and the wave rises past
 the top edge to cover the entire screen. Full-screen fill and drain movements
-share a 900 ms duration across phone checks, order submission, and page transitions.
+share a 1-second duration across phone checks, order submission, and page transitions.
 Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the phone field to continue to the order
 page. It formats the 11 digits as you type, for example `+1 (234) 567-8901`,
