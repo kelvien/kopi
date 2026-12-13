@@ -126,6 +126,37 @@ export async function listActiveOrders(body, repository, findCustomer) {
   };
 }
 
+const cancelNotPossible = {
+  status: 409,
+  jsonBody: { error: 'This order can no longer be cancelled. It may have been picked up or cancelled already.' },
+};
+
+// Cosmos patch condition for a customer cancellation: only an order that hasn't been picked up or cancelled changes.
+export const cancelCondition = `FROM c WHERE c.status IN (${activeStatuses.map((status) => `'${status}'`).join(', ')})`;
+
+// Lets a customer cancel their own order before pickup. The phone comes from their cookie, like the queue.
+// number is the order number on their own queue row (null for orders placed before numbering), so a stale
+// page can't cancel a newer order. The private order ID is never sent to or accepted from the customer.
+export async function cancelOwnOrder(body, repository, findCustomer, now = new Date()) {
+  const phone = normalizePhone(body?.phone);
+  if (!phone) {
+    return { status: 400, jsonBody: { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' } };
+  }
+  if (body.number !== null && (typeof body.number !== 'string' || !/^K-\d{3,}$/.test(body.number))) {
+    return { status: 400, jsonBody: { error: 'Choose the order to cancel.' } };
+  }
+  if (!(await findCustomer(phone))) {
+    return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
+  }
+  const matches = (await repository.listActiveForPhone(phone))
+    .filter((order) => activeStatuses.includes(order.status) && (order.number ?? null) === body.number);
+  if (matches.length !== 1) return cancelNotPossible;
+  // Conditional on the order still being in progress, so a pickup or cancellation that lands first wins.
+  const cancelled = await repository.cancel(matches[0].id, now.toISOString());
+  if (!cancelled) return cancelNotPossible;
+  return { status: 200, jsonBody: { cancelled: true, number: cancelled.number ?? null } };
+}
+
 function sameRequest(existing, incoming) {
   return existing.coffee === incoming.coffee
     && existing.caffeine === incoming.caffeine

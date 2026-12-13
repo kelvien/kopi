@@ -8,6 +8,7 @@ import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } f
 import DevPhoneReset from '../dev-phone-reset';
 import OrderConfirmation from '../order-confirmation';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
+import CancelOrder from './cancel-order';
 import { describeOrder } from './describe-order';
 
 const coffeeBrown = '#795332';
@@ -17,6 +18,7 @@ const statusColors = { received: 'gray', preparing: 'orange', ready: 'green' };
 export default function OrdersPage() {
   const [phone, setPhone] = useState(null);
   const [orders, setOrders] = useState(null);
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -115,6 +117,24 @@ export default function OrdersPage() {
                   </Table.Tbody>
                 </Table>
               </Table.ScrollContainer>
+              {notice && <Alert color="yellow" role="status">{notice}</Alert>}
+              {orders.filter((order) => order.mine).slice(0, 1).map((order) => (
+                <CancelOrder
+                  key={`${order.number}-${order.createdAt}`}
+                  phone={phone}
+                  order={order}
+                  onDone={(outcome) => {
+                    if (outcome === 'cancelled') leave('/');
+                    else if (outcome === 'signed-out') {
+                      clearStoredPhone();
+                      leave('/start/');
+                    } else {
+                      setNotice('This order can no longer be cancelled. It may have been picked up or cancelled already.');
+                      setAttempt((value) => value + 1);
+                    }
+                  }}
+                />
+              ))}
             </>
           )}
         </Stack>

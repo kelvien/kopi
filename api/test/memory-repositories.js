@@ -66,10 +66,28 @@ export function memoryRepositories() {
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
       hasActiveOrder: async (phone) => [...orders.values()]
         .some((order) => order.customer.phone === phone && ['received', 'preparing', 'ready'].includes(order.status)),
-      async updateStatus(id, status, updatedAt) {
+      async updateStatus(id, status, updatedAt, from) {
         const order = orders.get(id);
         if (!order) return undefined;
+        if (from === undefined ? order.status === 'cancelled' : order.status !== from) {
+          throw Object.assign(new Error('Precondition failed.'), { code: 412 });
+        }
         const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, { status, at: updatedAt }] };
+        orders.set(id, updated);
+        return updated;
+      },
+      listActiveForPhone: async (phone) => [...orders.values()]
+        .filter((order) => order.customer.phone === phone && ['received', 'preparing', 'ready'].includes(order.status))
+        .map(({ id, number, status }) => ({ id, number, status })),
+      async cancel(id, cancelledAt) {
+        const order = orders.get(id);
+        if (!order || !['received', 'preparing', 'ready'].includes(order.status)) return undefined;
+        const updated = {
+          ...order,
+          status: 'cancelled',
+          updatedAt: cancelledAt,
+          statusHistory: [...order.statusHistory, { status: 'cancelled', at: cancelledAt, by: 'customer' }],
+        };
         orders.set(id, updated);
         return updated;
       },

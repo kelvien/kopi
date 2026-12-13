@@ -37,6 +37,15 @@ export async function fetchActiveOrders(phone, signal) {
   return orders;
 }
 
+// Cancels the caller's own in-progress order; number is the order number on their queue row (or null).
+export function cancelOrder(phone, number) {
+  return request('/orders/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, number }),
+  });
+}
+
 export function checkPhone(phone, signal) {
   return request('/check-phone', {
     method: 'POST',
@@ -69,11 +78,12 @@ export async function fetchAdminOrders(passcode, signal) {
   return orders;
 }
 
-export async function updateAdminOrderStatus(passcode, id, status) {
+// from is the status the admin saw, so the change fails (409) if the order changed meanwhile.
+export async function updateAdminOrderStatus(passcode, id, status, from) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status, from }),
   });
   return order;
 }

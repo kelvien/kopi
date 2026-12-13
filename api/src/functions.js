@@ -2,7 +2,7 @@ import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
-  isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderNote, updateOrderStatus,
+  isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderNote, statusChangeCondition, updateOrderStatus,
 } from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
 import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
@@ -10,7 +10,9 @@ import { getEmulatorOptions } from './cosmos-emulator.js';
 import {
   addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
 } from './menu-admin.js';
-import { createOrder, listActiveOrders, nextOrderNumber } from './orders.js';
+import {
+  cancelCondition, cancelOwnOrder, createOrder, listActiveOrders, nextOrderNumber,
+} from './orders.js';
 import { getPhoto, maxPhotoBytes, photoContainer, saveOrderPhoto } from './photos.js';
 import { notifyOrderStatus, pushConfig, pushSender, saveOrderSubscription } from './push.js';
 import { BlobServiceClient } from '@azure/storage-blob';
@@ -82,17 +84,46 @@ function repository(setting) {
         .fetchAll();
       return resources.length > 0;
     },
-    updateStatus: async (id, status, updatedAt) => {
+    updateStatus: async (id, status, updatedAt, from) => {
       try {
-        const { resource } = await container.item(id, id).patch([
-          { op: 'set', path: '/status', value: status },
-          { op: 'set', path: '/updatedAt', value: updatedAt },
-          // Every order is created with statusHistory, so appending is safe.
-          { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt } },
-        ]);
+        const { resource } = await container.item(id, id).patch({
+          condition: statusChangeCondition(from),
+          operations: [
+            { op: 'set', path: '/status', value: status },
+            { op: 'set', path: '/updatedAt', value: updatedAt },
+            // Every order is created with statusHistory, so appending is safe.
+            { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt } },
+          ],
+        });
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
+    listActiveForPhone: async (phone) => {
+      const { resources } = await container.items
+        .query({
+          query: "SELECT c.id, c.number, c.status FROM c WHERE c.customer.phone = @phone AND c.status IN ('received', 'preparing', 'ready')",
+          parameters: [{ name: '@phone', value: phone }],
+        })
+        .fetchAll();
+      return resources;
+    },
+    // Returns the cancelled order, or undefined when it is gone or no longer in progress.
+    cancel: async (id, cancelledAt) => {
+      try {
+        const { resource } = await container.item(id, id).patch({
+          condition: cancelCondition,
+          operations: [
+            { op: 'set', path: '/status', value: 'cancelled' },
+            { op: 'set', path: '/updatedAt', value: cancelledAt },
+            { op: 'add', path: '/statusHistory/-', value: { status: 'cancelled', at: cancelledAt, by: 'customer' } },
+          ],
+        });
+        return resource;
+      } catch (error) {
+        if (error.code === 404 || error.code === 412) return undefined;
         throw error;
       }
     },
@@ -260,6 +291,31 @@ app.http('activeOrders', {
     } catch (error) {
       context.error('Order queue request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'The order queue is temporarily unavailable. Please try again.' } };
+    }
+  },
+});
+
+app.http('cancelOrder', {
+  route: 'orders/cancel',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
+      }
+      return {
+        ...(await withJsonBody((_request, body) => cancelOwnOrder(
+          body,
+          repository('COSMOS_CONTAINER'),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER')),
+        ))(request, context)),
+        headers,
+      };
+    } catch (error) {
+      context.error('Order cancellation failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'Cancelling orders is temporarily unavailable. Please try again.' } };
     }
   },
 });

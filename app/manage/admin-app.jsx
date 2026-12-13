@@ -214,12 +214,17 @@ export default function AdminApp() {
   async function changeStatus(id, status) {
     setSaving((current) => ({ ...current, [id]: true }));
     setError('');
+    const from = orders?.find((order) => order.id === id)?.status;
     try {
-      const updated = await updateAdminOrderStatus(passcode, id, status);
+      const updated = await updateAdminOrderStatus(passcode, id, status, from);
       setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
     } catch (saveError) {
       if (saveError.status === 401) signOut(saveError.message);
-      else setError(saveError.message);
+      else if (saveError.status === 409) {
+        // The order changed meanwhile, for example the customer cancelled it; show its current status.
+        await load(passcode);
+        setError(saveError.message);
+      } else setError(saveError.message);
     } finally {
       setSaving((current) => ({ ...current, [id]: false }));
     }

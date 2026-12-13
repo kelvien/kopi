@@ -102,6 +102,9 @@ The queue never returns full names, phone numbers, order IDs, admin notes,
 photos, bean/grind details, or push subscriptions. The phone-check endpoint
 still returns the configured name for an approved number.
 Orders start as `received`; admins change the status on the admin page.
+While their order is received, preparing, or ready, customers can cancel it
+with **Cancel my order** below the queue on `/orders/` (see
+[Order cancellation](#order-cancellation)).
 Stored orders, including contact details, expire 30 days after they were last
 changed.
 
@@ -236,7 +239,10 @@ The **Current order** tab lists received, preparing, and ready orders oldest
 first (first in, first out); the **Past orders** tab lists picked-up and
 cancelled orders, most recent first. Each tab shows its order count. Each order
 shows buttons for the next and previous step, plus Cancel; a cancelled order can
-be reopened as `received`. Every status change is recorded with
+be reopened as `received`. Each status change only applies if the order still
+has the status shown on the page; if it changed meanwhile (for example, the
+customer cancelled it), the page reloads the orders and says so instead of
+reviving a cancelled order. Every status change is recorded with
 its time in the order's `statusHistory`, and orders that are ready or picked up
 show how long they took from Preparing to Ready (using the latest Preparing
 before the latest Ready). Admins can add, edit, or clear a note of up to 500
@@ -342,6 +348,19 @@ For local development, put both keys and a `WEB_PUSH_SUBJECT` (a `mailto:` or
 `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY` in `.env` to the same public key, and restart
 both. Browsers allow service workers on `http://localhost`, so notifications
 work locally too.
+
+## Order cancellation
+
+While their order is received, preparing, or ready, the customer sees
+**Cancel my order** below the queue on `/orders/` and confirms in a dialog.
+Like the queue, it uses the phone number saved in the browser's cookie: the
+API rechecks the allow-list and cancels only that phone's in-progress order
+with the order number shown on the page (never the private order ID). The write
+is conditional on the order still being received, preparing, or ready, so a
+pickup or cancellation that lands first wins and the customer is told the order
+can no longer be cancelled. The cancellation is added to the order's
+`statusHistory` (marked `"by": "customer"`), the customer can order again right
+away, and admins can still reopen it.
 
 ## Allowed phone numbers
 
@@ -706,7 +725,10 @@ not the URL.
 
 Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 `GET /api/manage/orders` lists recent orders, and
-`PATCH /api/manage/orders/{id}` with `{ "status": "ready" }` updates one.
+`PATCH /api/manage/orders/{id}` with `{ "status": "ready", "from": "preparing" }`
+updates one. `from` is optional; the change returns 409 if the order no longer
+has that status, and without `from` a cancelled order can't be changed
+(reopen it with `"from": "cancelled"`).
 `PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
 admin-only note (an empty string or `null` clears it).
 `PUT /api/manage/half-caff-blends` with
@@ -729,7 +751,13 @@ an existing customer's name. Both require 3 to 80 trimmed name characters, and
 (Azure Functions reserves routes beginning with `admin`.)
 
 `GET /api/orders` is not supported. The masked queue requires an allow-listed
-phone with an order in progress through the endpoint above; there is no public status-write endpoint.
+phone with an order in progress through the endpoint above. The only public
+status change is the customer cancellation:
+`POST /api/orders/cancel` with `{ "phone": "+12345678900", "number": "K-001" }`
+(`number` is the caller's own order number from the queue, or `null` for orders
+placed before numbering) returns 200 `{ "cancelled": true, "number": "K-001" }`.
+It returns 400 for invalid input, 403 for unapproved numbers, and 409 when the
+caller has no such order in progress.
 
 `GET /api/beans` returns
 `{ "beans": { "caffeinated": { "name": "...", "url": "https://..." }, "decaf": null } }`,
