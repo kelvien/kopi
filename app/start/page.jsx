@@ -98,7 +98,7 @@ export default function Page() {
             ref={input}
             label="Phone number"
             description="11 digits including the country code"
-            placeholder="+1 (234) 567-8901"
+            placeholder="1 (234) 567-8901"
             type="tel"
             inputMode="tel"
             autoComplete="tel"

@@ -18,7 +18,7 @@ success. The foam overlaps the coffee without a seam, and the wave rises past
 the top edge to cover the entire screen. Fill and drain movements take 400 ms.
 Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the phone field to continue to the order
-page. It formats the 11 digits as you type, for example `+1 (234) 567-8901`,
+page. It formats the 11 digits as you type, for example `1 (234) 567-8901`,
 and fits on one line on any screen width. Phone autofill and pasting a
 formatted number both work.
 A cookie keeps the phone number and name for 30 days so
