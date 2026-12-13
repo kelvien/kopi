@@ -75,12 +75,16 @@ confirmation, and notification titles.
 A customer can't place another order while one of theirs is received,
 preparing, or ready. Opening `/` with an order in progress goes straight to
 `/orders/`; if the order page is already open, it shows the order in progress
-and disables **Place order**. The API rejects a new order with 409 until the previous one
-is picked up or cancelled. Retrying the same request still returns the
-original order. The rule holds even for simultaneous submissions: each customer
+and disables **Place order**. After pickup, `/orders/` shows a receipt with the
+order number, date, coffee and bean details, a $0 total, and the time from order
+to preparation and ready. Customers can edit an optional note on the receipt.
+**Make new order** records completion in the order history and returns to `/`.
+The API rejects a new order with 409 until the previous one is picked up and its
+receipt is completed, or the order is cancelled. Retrying the same request still
+returns the original order. The rule holds even for simultaneous submissions: each customer
 has one `active-order:+<phone>` lock item in the `menu` container, created or
 taken over with conditional writes so only one request can claim it. The lock
-passes to a new order once its order is picked up or cancelled, is released
+passes to a new order once its receipt is completed or the order is cancelled, is released
 right away when an order is rejected, and if a save fails, is kept for that
 request's retry and freed after two minutes if the order was never saved.
 
@@ -97,12 +101,14 @@ confirmed; any redirect away refills it first, so the list never flashes on
 screen. The list loads once when the page opens
 and updates only when the **Refresh order queue** button at the top is tapped. Each load
 checks the caller's phone against the allow-list. Only customers with an order
-in progress can open the page; anyone else, including a customer whose order
-was just picked up or cancelled when they tap **Refresh order queue**, is sent to the order
-form at `/`. Errors are shown explicitly rather than mistaken for an empty queue.
-The queue never returns full names, phone numbers, order IDs, admin notes,
-photos, bean/grind details, or push subscriptions. The phone-check endpoint
-still returns the configured name for an approved number.
+in progress or an uncompleted picked-up order can open the page; anyone else,
+including a customer whose order was cancelled, is sent to the order form at
+`/`. Errors are shown explicitly rather than mistaken for an empty queue. The
+shared queue never returns full names, phone numbers, order IDs, admin notes,
+photos, bean/grind details, or push subscriptions. The separate `customerOrder`
+receipt data contains only the caller's drink, bean names, status timestamps,
+and editable customer note. The phone-check endpoint still returns the
+configured name for an approved number.
 Orders start as `received`; admins change the status on the admin page.
 While their order is received, preparing, or ready, customers can cancel it
 with **Cancel my order** below the queue on `/orders/` (see
@@ -452,8 +458,9 @@ The sample menu allows `+12345678901` (named Developer) and sets a sample caffei
 bean and a sample decaf bean as current. It also adds one sample order from
 Developer, `K-001` (a preparing half-caff latte with gingerbread creamer), and sets
 the order counter so the next order that day is `K-002`. Because Developer has an
-order in progress, opening `/` as Developer goes to `/orders/`; mark the order picked
-up or cancelled on the admin page to place another.
+order in progress, opening `/` as Developer goes to `/orders/`; mark the order
+picked up on the admin page, then choose **Make new order** on the receipt (or
+cancel it) to place another.
 
 `npm run dev:all` in any terminal starts the Cosmos emulator container, Azurite (data in
 `.azurite/`), the Functions API, and the site with labeled output in one
@@ -732,12 +739,14 @@ numbers not on the allow-list return 403 and nothing is stored.
 nonempty. Invalid input returns 400 and an unapproved number returns 403.
 
 `POST /api/orders/queue` accepts the same `{ "phone": "+12345678900" }`.
-After checking the allow-list, it returns `{ "orders": [] }` unless the caller
-has an order in progress; otherwise `{ "orders": [...] }` containing every
+After checking the allow-list, it returns `orders` containing every
 `received`, `preparing`, or `ready` order in ascending `createdAt` order, without
 the admin list's 200-order limit. Each entry has only `number`, `name`, `coffee`,
 `caffeine`, `creamer`, `status`, `createdAt`, and `mine` (whether it is the
-caller's own order). Names are masked as described for `/orders/` above.
+caller's own order). If the caller has an active or picked-up, not-yet-completed
+order, `customerOrder` contains that caller's order details and status history;
+otherwise it is `null`. Picked-up customers receive no shared queue entries.
+Names are masked as described for `/orders/` above.
 Invalid input returns 400 and unapproved numbers return 403.
 Responses use `Cache-Control: no-store`; the phone is sent in the JSON body,
 not the URL.
@@ -774,13 +783,19 @@ an existing customer's name. Both require 3 to 80 trimmed name characters, and
 (Azure Functions reserves routes beginning with `admin`.)
 
 `GET /api/orders` is not supported. The masked queue requires an allow-listed
-phone with an order in progress through the endpoint above. The only public
-status change is the customer cancellation:
+phone with an order in progress through the endpoint above. The public customer
+actions are cancellation, receipt note editing, and receipt completion:
 `POST /api/orders/cancel` with `{ "phone": "+12345678900", "number": "K-001" }`
 (`number` is the caller's own order number from the queue, or `null` for orders
 placed before numbering) returns 200 `{ "cancelled": true, "number": "K-001" }`.
 It returns 400 for invalid input, 403 for unapproved numbers, and 409 when the
 caller has no such order in progress.
+`PUT /api/orders/customer-note` accepts `{ "phone": "+12345678900", "number": "K-001", "customerNote": "..." }`
+or `null` to clear the note; the trimmed note is limited to 500 characters.
+`POST /api/orders/complete` accepts `{ "phone": "+12345678900", "number": "K-001" }`
+and marks the picked-up order `isCompleted: true` while appending a `completed`
+entry to `statusHistory`. Both actions require the customer's own picked-up,
+not-yet-completed order and return 409 if it has changed.
 
 `GET /api/beans` returns
 `{ "beans": { "caffeinated": { "name": "...", "url": "https://..." }, "decaf": null } }`,

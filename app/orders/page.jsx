@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Container, Group, Loader, Stack, Table, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { fetchActiveOrders } from '../api-client';
+import { completeCustomerOrder, fetchActiveOrders } from '../api-client';
 import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from '../coffee-overlay';
 import DevPhoneReset from '../dev-phone-reset';
 import OrderConfirmation from '../order-confirmation';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import CancelOrder from './cancel-order';
 import { describeOrder } from './describe-order';
+import OrderReceipt from './order-receipt';
 
 const coffeeBrown = '#795332';
 const statusLabels = { received: 'Received', preparing: 'Preparing', ready: 'Ready' };
@@ -18,8 +19,11 @@ const statusColors = { received: 'gray', preparing: 'orange', ready: 'green' };
 export default function OrdersPage() {
   const [phone, setPhone] = useState(null);
   const [orders, setOrders] = useState(null);
+  const [customerOrder, setCustomerOrder] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [completionError, setCompletionError] = useState('');
+  const [completing, setCompleting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const reduceMotion = useReducedMotion();
@@ -45,13 +49,14 @@ export default function OrdersPage() {
     setLoading(true);
     fetchActiveOrders(phone, controller.signal).then((current) => {
       if (controller.signal.aborted) return;
-      // The queue is only for customers with an order in progress.
-      if (!current.some((order) => order.mine)) {
+      if (!current.customerOrder) {
         leave('/');
         return;
       }
-      setOrders(current);
+      setOrders(current.orders);
+      setCustomerOrder(current.customerOrder);
       setError('');
+      setCompletionError('');
     }, (loadError) => {
       if (controller.signal.aborted) return;
       if (loadError.status === 400 || loadError.status === 403) {
@@ -66,31 +71,57 @@ export default function OrdersPage() {
     return () => controller.abort();
   }, [phone, attempt, leave]);
 
+  async function completeOrder() {
+    if (!phone || !customerOrder) return;
+    setCompleting(true);
+    setCompletionError('');
+    try {
+      await completeCustomerOrder(phone, customerOrder.number);
+      leave('/');
+    } catch (completionRequestError) {
+      setCompletionError(completionRequestError.message || 'Could not complete your order. Please try again.');
+      if (completionRequestError.status === 409) setAttempt((value) => value + 1);
+    } finally {
+      setCompleting(false);
+    }
+  }
+
   return (
     <main>
       <DevPhoneReset />
       <Container size="sm" py="xl">
         <Stack gap="lg">
           <header className="greeting">
-            <h1 className="greeting__text">Brewing patience…</h1>
+            <h1 className="greeting__text">{customerOrder?.status === 'picked-up' ? 'Enjoy your coffee!' : 'Brewing patience…'}</h1>
           </header>
-          <OrderConfirmation
-            phone={phone}
-            refresh={(
-              <Button
-                variant="light"
-                color={coffeeBrown}
-                loading={loading}
-                disabled={!phone}
-                onClick={() => setAttempt((value) => value + 1)}
-              >
-                Refresh order queue
-              </Button>
-            )}
-          />
+          {customerOrder?.status !== 'picked-up' && (
+            <OrderConfirmation
+              phone={phone}
+              refresh={(
+                <Button
+                  variant="light"
+                  color={coffeeBrown}
+                  loading={loading}
+                  disabled={!phone}
+                  onClick={() => setAttempt((value) => value + 1)}
+                >
+                  Refresh order queue
+                </Button>
+              )}
+            />
+          )}
           {error && <Alert color="red" role="alert">{error} {orders && 'The list may be out of date.'}</Alert>}
           {orders === null ? (
             !error && <Group gap="xs"><Loader size="sm" color={coffeeBrown} /><Text>Checking your access and loading orders...</Text></Group>
+          ) : customerOrder?.status === 'picked-up' ? (
+            <OrderReceipt
+              phone={phone}
+              order={customerOrder}
+              onOrderUpdated={setCustomerOrder}
+              onComplete={completeOrder}
+              completing={completing}
+              completionError={completionError}
+            />
           ) : (
             <>
               <Table.ScrollContainer minWidth={480}>

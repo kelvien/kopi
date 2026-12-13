@@ -4,6 +4,7 @@ const coffees = new Set(['latte', 'cortado']);
 const flavors = new Set(['brown-sugar', 'cinnamon-coffee-cake', 'gingerbread']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const activeStatuses = ['received', 'preparing', 'ready'];
+export const maxCustomerNoteLength = 500;
 export const orderCounterId = 'order-counter';
 export const orderNumberTimeZone = 'America/New_York';
 
@@ -76,13 +77,41 @@ export function publicOrder(order) {
     id: order.id,
     coffee: order.coffee,
     caffeine: order.caffeine,
-    creamer: order.creamer === null ? null : {
+    creamer: order.creamer && typeof order.creamer === 'object' ? {
       flavor: order.creamer.flavor,
       amount: order.creamer.amount,
-    },
+    } : null,
     status: order.status,
     createdAt: order.createdAt,
     number: order.number ?? null,
+  };
+}
+
+function customerBeanNames(order) {
+  const beans = order.beans && typeof order.beans === 'object'
+    ? Object.values(order.beans)
+    : [order.bean, order.bean?.decafBean];
+  return [...new Set(beans.map((bean) => bean?.name).filter((name) => typeof name === 'string' && name))];
+}
+
+export function publicCustomerOrder(order) {
+  return {
+    number: order.number ?? null,
+    coffee: order.coffee,
+    caffeine: order.caffeine,
+    creamer: order.creamer && typeof order.creamer === 'object' ? {
+      flavor: order.creamer.flavor,
+      amount: order.creamer.amount,
+    } : null,
+    status: order.status,
+    createdAt: order.createdAt,
+    beans: customerBeanNames(order),
+    statusHistory: Array.isArray(order.statusHistory)
+      ? order.statusHistory
+        .filter((entry) => typeof entry?.status === 'string' && typeof entry?.at === 'string')
+        .map(({ status, at }) => ({ status, at }))
+      : [],
+    customerNote: typeof order.customerNote === 'string' ? order.customerNote : null,
   };
 }
 
@@ -106,12 +135,13 @@ export async function listActiveOrders(body, repository, findCustomer) {
   const fifo = orders
     .filter((order) => activeStatuses.includes(order.status))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  // Only customers with an order in progress can see the queue.
-  if (!fifo.some((order) => order.customer?.phone === phone)) return { status: 200, jsonBody: { orders: [] } };
+  const customerOrder = await repository.findCustomerOrder(phone);
+  const canSeeQueue = fifo.some((order) => order.customer?.phone === phone);
   return {
     status: 200,
     jsonBody: {
-      orders: fifo.map((order) => ({
+      // Only customers with an order in progress can see the queue; picked-up customers only see their receipt.
+      orders: (canSeeQueue ? fifo : []).map((order) => ({
         number: order.number ?? null,
         // Customers see their own name in full; everyone else's stays masked.
         name: order.customer?.phone === phone ? order.customer?.name ?? '' : maskName(order.customer?.name),
@@ -122,8 +152,60 @@ export async function listActiveOrders(body, repository, findCustomer) {
         createdAt: order.createdAt,
         mine: order.customer?.phone === phone,
       })),
+      customerOrder: customerOrder ? publicCustomerOrder(customerOrder) : null,
     },
   };
+}
+
+const unavailableCustomerOrder = {
+  status: 409,
+  jsonBody: { error: 'This picked-up order is no longer available. Refresh your order page.' },
+};
+
+async function findOwnPickedUpOrder(body, repository, findCustomer) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { response: { status: 400, jsonBody: { error: 'An order object is required.' } } };
+  }
+  const phone = normalizePhone(body.phone);
+  if (!phone) {
+    return { response: { status: 400, jsonBody: { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' } } };
+  }
+  if (body.number !== null && (typeof body.number !== 'string' || !/^K-\d{3,}$/.test(body.number))) {
+    return { response: { status: 400, jsonBody: { error: 'Choose a valid order number.' } } };
+  }
+  if (!(await findCustomer(phone))) {
+    return { response: { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } } };
+  }
+  const order = await repository.findCustomerOrder(phone, body.number);
+  if (!order || order.status !== 'picked-up' || order.isCompleted === true) {
+    return { response: unavailableCustomerOrder };
+  }
+  return { phone, order };
+}
+
+export async function updateOwnCustomerNote(body, repository, findCustomer, now = new Date()) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)
+    || !Object.hasOwn(body, 'customerNote')
+    || (body.customerNote !== null && typeof body.customerNote !== 'string')) {
+    return { status: 400, jsonBody: { error: 'The customer note must be text.' } };
+  }
+  const note = body.customerNote?.trim() || null;
+  if (note && note.length > maxCustomerNoteLength) {
+    return { status: 400, jsonBody: { error: `The customer note can be at most ${maxCustomerNoteLength} characters.` } };
+  }
+  const target = await findOwnPickedUpOrder(body, repository, findCustomer);
+  if (target.response) return target.response;
+  const updated = await repository.setCustomerNote(target.order.id, target.phone, note, now.toISOString());
+  if (!updated) return unavailableCustomerOrder;
+  return { status: 200, jsonBody: { order: publicCustomerOrder(updated) } };
+}
+
+export async function completeOwnOrder(body, repository, findCustomer, now = new Date()) {
+  const target = await findOwnPickedUpOrder(body, repository, findCustomer);
+  if (target.response) return target.response;
+  const completed = await repository.completeCustomerOrder(target.order.id, target.phone, now.toISOString());
+  if (!completed) return unavailableCustomerOrder;
+  return { status: 200, jsonBody: { completed: true } };
 }
 
 const cancelNotPossible = {
@@ -167,7 +249,7 @@ function sameRequest(existing, incoming) {
 
 const inProgress = {
   status: 409,
-  jsonBody: { error: 'You already have an order in progress. You can order again once it has been picked up.' },
+  jsonBody: { error: 'You already have an order in progress. After pickup, complete your receipt before placing another order.' },
 };
 
 // Each customer has one lock document naming the order that holds their slot. ':' and '+' never appear in bean ids.
@@ -199,7 +281,10 @@ async function claimOrderSlot(phone, orderId, locks, orders, now) {
       }
       if (existing.orderId === orderId) return { shared: true };
       const holder = await orders.read(existing.orderId);
-      const holderActive = holder && activeStatuses.includes(holder.status);
+      const holderActive = holder && (
+        activeStatuses.includes(holder.status)
+        || (holder.status === 'picked-up' && holder.isCompleted !== true)
+      );
       const unsavedAndStale = !holder && now - Date.parse(existing.at) > orderLockStaleMs;
       if (holderActive || (!holder && !unsavedAndStale)) return { busy: true };
       await locks.replace(claim, existing._etag);
@@ -269,6 +354,8 @@ export async function createOrder(
     ...details,
     number,
     customer,
+    customerNote: null,
+    isCompleted: false,
     beans: selection.beans,
     ...(selection.halfCaffBlend && { halfCaffBlend: selection.halfCaffBlend }),
     status: 'received',
