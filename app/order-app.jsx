@@ -4,7 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { apiConfigured, fetchActiveOrders, fetchCurrentBeans, submitOrder } from './api-client';
+import { apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, submitOrder } from './api-client';
+import { creamerLabel, selectedCreamerId } from './creamer-options';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
 
@@ -35,11 +36,6 @@ function BeanName({ bean }) {
   return bean.url ? <a href={bean.url} target="_blank" rel="noreferrer">{bean.name}</a> : bean.name;
 }
 
-const creamerFlavors = [
-  { value: 'brown-sugar', label: 'Brown sugar' },
-  { value: 'cinnamon-coffee-cake', label: 'Cinnamon coffee cake' },
-  { value: 'gingerbread', label: 'Gingerbread' },
-];
 const creamerAmounts = [
   { value: 25, emoji: '🍯🤏' },
   { value: 50, emoji: '🍯🍯🍯' },
@@ -98,6 +94,9 @@ export default function OrderApp({ phone, passcode, name }) {
   const [caffeine, setCaffeine] = useState(2);
   const [withCreamer, setWithCreamer] = useState(false);
   const [creamerFlavor, setCreamerFlavor] = useState('');
+  const [flavors, setFlavors] = useState([]);
+  const [flavorsLoading, setFlavorsLoading] = useState(true);
+  const [flavorsError, setFlavorsError] = useState('');
   const [creamerAmount, setCreamerAmount] = useState(50);
   const [orderStage, setOrderStage] = useState('idle');
   const [greeting, setGreeting] = useState('Good Morning');
@@ -110,13 +109,34 @@ export default function OrderApp({ phone, passcode, name }) {
   const reduceMotion = useReducedMotion();
   const duration = reduceMotion ? 0 : coffeeWaveDurationMs;
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
-  const flavorError = withCreamer && !creamerFlavor ? 'Choose a flavor.' : undefined;
+  const selectedFlavor = selectedCreamerId(flavors, creamerFlavor);
+  const flavorError = withCreamer && (flavorsLoading || flavorsError || !selectedFlavor) ? 'Choose an available flavor.' : undefined;
   const locked = orderStage !== 'idle';
   const levels = availableLevels(beans);
 
   useEffect(() => {
     setGreeting(getGreeting());
   }, []);
+
+  const loadFlavors = useCallback(async (signal) => {
+    setFlavorsLoading(true);
+    setFlavorsError('');
+    try {
+      const available = await fetchAvailableCreamers(signal);
+      if (!signal?.aborted) setFlavors(available);
+    } catch (error) {
+      if (error.name !== 'AbortError') setFlavorsError(error.message);
+    } finally {
+      if (!signal?.aborted) setFlavorsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!apiConfigured) return;
+    const controller = new AbortController();
+    loadFlavors(controller.signal);
+    return () => controller.abort();
+  }, [loadFlavors]);
 
   const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, passcode, signal).then(({ customerOrder }) => {
     if (!signal?.aborted) setActiveOrder(customerOrder);
@@ -147,7 +167,7 @@ export default function OrderApp({ phone, passcode, name }) {
     if (submitting.current || locked || flavorError || activeOrder) return;
     const details = {
       coffee, caffeine, phone,
-      creamer: withCreamer ? { flavor: creamerFlavor, amount: creamerAmount } : null,
+      creamer: withCreamer ? { flavor: selectedFlavor, amount: creamerAmount } : null,
     };
     const signature = JSON.stringify(details);
     if (pendingRequest.current && pendingRequest.current.signature !== signature) {
@@ -299,19 +319,33 @@ export default function OrderApp({ phone, passcode, name }) {
             </Stack>
             <Stack gap="sm">
               <Checkbox
-                disabled={locked}
+                disabled={locked || (!withCreamer && (flavorsLoading || !!flavorsError || flavors.length === 0))}
                 label="Make it sweet?"
                 checked={withCreamer}
                 onChange={(event) => setWithCreamer(event.currentTarget.checked)}
               />
+              {flavorsError ? (
+                <Alert color="red" role="alert">
+                  <Stack gap="xs" align="flex-start">
+                    {flavorsError}
+                    <Button size="xs" variant="light" color={coffeeBrown} disabled={locked} onClick={() => loadFlavors()}>Retry flavors</Button>
+                  </Stack>
+                </Alert>
+              ) : flavorsLoading && apiConfigured ? (
+                <Text size="sm" c="dimmed">Loading creamer flavors...</Text>
+              ) : apiConfigured && flavors.length === 0 && (
+                <Text size="sm" c="dimmed">No creamer flavors available today.</Text>
+              )}
               {withCreamer && (
                 <Stack gap="lg">
                   <NativeSelect
-                    disabled={locked}
+                    disabled={locked || flavorsLoading || !!flavorsError}
                     id="creamer-flavor"
                     label="Flavor"
-                    data={[{ value: '', label: 'None', disabled: true }, ...creamerFlavors]}
-                    value={creamerFlavor}
+                    data={[{ value: '', label: 'Choose a flavor', disabled: true }, ...flavors.map((flavor) => ({
+                      value: flavor.id, label: creamerLabel(flavor),
+                    }))]}
+                    value={selectedFlavor}
                     onChange={(event) => setCreamerFlavor(event.currentTarget.value)}
                     required
                     error={flavorError}
