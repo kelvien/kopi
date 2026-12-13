@@ -91,7 +91,7 @@ number, the customer's name, drink, caffeine level, creamer and sweetness
 highlighted. Other names of up to four characters have their last two
 characters replaced by `*` (`Alex` becomes `Al**`); longer names show only
 their last three characters (`Christoph` becomes `******oph`). The bold sans-serif
-greeting reads "Patience is virtue". The page opens fully covered by the coffee
+greeting reads "Patience is a virtue". The page opens fully covered by the coffee
 overlay ("Something is brewing") and only drains once the customer's order is
 confirmed; any redirect away refills it first, so the list never flashes on
 screen. The list loads once when the page opens
