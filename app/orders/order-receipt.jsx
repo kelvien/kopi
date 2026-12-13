@@ -74,7 +74,7 @@ export default function OrderReceipt({ phone, order, onOrderUpdated, onComplete,
               {formatDuration(durations.total) ?? 'Timing unavailable'}
             </ReceiptLine>
             <Divider />
-            <ReceiptLine label="Total">$Patience</ReceiptLine>
+            <ReceiptLine label="Total">$0.00 - Paid in patience</ReceiptLine>
           </Stack>
         </Paper>
 

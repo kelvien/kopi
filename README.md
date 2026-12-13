@@ -76,7 +76,7 @@ A customer can't place another order while one of theirs is received,
 preparing, or ready. Opening `/` with an order in progress goes straight to
 `/orders/`; if the order page is already open, it shows the order in progress
 and disables **Place order**. After pickup, `/orders/` shows a receipt with the
-order number, date, coffee and bean details, a `$Patience` total, and the time from order
+order number, date, coffee and bean details, a `$0.00 - Paid in patience` total, and the time from order
 to preparation and ready. Customers can edit an optional note on the receipt.
 **See you later** records completion in the order history and returns to `/`.
 The API rejects a new order with 409 until the previous one is picked up and its
