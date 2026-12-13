@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Alert, Button, Container, Divider, Group, Paper, Stack, Text, Textarea } from '@mantine/core';
+import { Alert, Button, Divider, Group, Paper, Stack, Text, Textarea } from '@mantine/core';
 import { saveCustomerOrderNote } from '../api-client';
 import { describeOrder } from './describe-order';
 import { formatDuration, formatOrderDate, getReceiptDurations } from './receipt-details';
@@ -15,7 +15,7 @@ function ReceiptLine({ label, children }) {
   );
 }
 
-export default function OrderReceipt({ phone, order, onOrderUpdated, onComplete, completing, completionError }) {
+export default function OrderReceipt({ phone, passcode, order, onOrderUpdated, completionError }) {
   const [note, setNote] = useState(order.customerNote ?? '');
   const [savedNote, setSavedNote] = useState(order.customerNote ?? '');
   const [saving, setSaving] = useState(false);
@@ -37,7 +37,7 @@ export default function OrderReceipt({ phone, order, onOrderUpdated, onComplete,
     setNoteNotice('');
     try {
       const customerNote = note.trim();
-      const updated = await saveCustomerOrderNote(phone, order.number, customerNote);
+      const updated = await saveCustomerOrderNote(phone, passcode, order.number, customerNote);
       setSavedNote(customerNote);
       setNoteNotice('Note saved.');
       onOrderUpdated(updated);
@@ -74,14 +74,14 @@ export default function OrderReceipt({ phone, order, onOrderUpdated, onComplete,
               {formatDuration(durations.total) ?? 'Timing unavailable'}
             </ReceiptLine>
             <Divider />
-            <ReceiptLine label="Total">$0.00 - Paid in patience</ReceiptLine>
+            <ReceiptLine label="Total">$0</ReceiptLine>
           </Stack>
         </Paper>
 
         <Paper component="form" withBorder p="md" onSubmit={saveNote}>
           <Stack gap="sm">
             <Textarea
-              label="Optional note"
+              label="Review (optional)"
               value={note}
               onChange={(event) => {
                 setNote(event.currentTarget.value);
@@ -102,14 +102,6 @@ export default function OrderReceipt({ phone, order, onOrderUpdated, onComplete,
         </Paper>
         {completionError && <Alert color="red" role="alert">{completionError}</Alert>}
       </Stack>
-
-      <footer className="order-footer">
-        <Container size="xs">
-          <Button type="button" fullWidth color="#795332" loading={completing} disabled={completing} onClick={onComplete}>
-            See you later
-          </Button>
-        </Container>
-      </footer>
     </>
   );
 }

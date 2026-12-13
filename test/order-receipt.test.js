@@ -28,3 +28,38 @@ test('formats receipt times and handles unavailable timestamps', () => {
   assert.equal(formatOrderDate('invalid'), 'Date unavailable');
   assert.notEqual(formatOrderDate('2026-12-13T10:00:00.000Z'), 'Date unavailable');
 });
+
+test('receipt requests preserve the customer order and include admin credentials', async (t) => {
+  const previousUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
+  const apiUrl = 'https://kopi.example/api';
+  process.env.NEXT_PUBLIC_API_BASE_URL = apiUrl;
+  t.after(() => {
+    if (previousUrl === undefined) delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    else process.env.NEXT_PUBLIC_API_BASE_URL = previousUrl;
+  });
+  const { completeAdminOrder, completeCustomerOrder, fetchActiveOrders, saveCustomerOrderNote } = await import('../app/api-client.js');
+  const phone = '+12345678901';
+  const passcode = 'promo-123';
+  const order = { number: 'K-001', status: 'picked-up', customerNote: 'Thank you' };
+  const queue = { orders: [], customerOrder: order };
+  let responseBody = queue;
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(responseBody)));
+
+  assert.deepEqual(await fetchActiveOrders(phone, passcode), queue);
+  responseBody = { order };
+  assert.deepEqual(await saveCustomerOrderNote(phone, passcode, order.number, order.customerNote), order);
+  responseBody = { completed: true };
+  assert.deepEqual(await completeCustomerOrder(phone, passcode, order.number), responseBody);
+  responseBody = { order };
+  assert.deepEqual(await completeAdminOrder({ phone, passcode }, 'order-id'), order);
+
+  const [queueCall, noteCall, completionCall, adminCall] = fetch.mock.calls.map(({ arguments: args }) => args);
+  assert.equal(queueCall[0], `${apiUrl}/orders/queue`);
+  assert.deepEqual(JSON.parse(queueCall[1].body), { phone, passcode });
+  assert.equal(noteCall[0], `${apiUrl}/orders/customer-note`);
+  assert.deepEqual(JSON.parse(noteCall[1].body), { phone, passcode, number: order.number, customerNote: order.customerNote });
+  assert.equal(completionCall[0], `${apiUrl}/orders/complete`);
+  assert.deepEqual(JSON.parse(completionCall[1].body), { phone, passcode, number: order.number });
+  assert.equal(adminCall[0], `${apiUrl}/manage/orders/order-id/complete`);
+  assert.deepEqual(adminCall[1].headers, { 'X-Admin-Phone': phone, 'X-Admin-Passcode': passcode });
+});

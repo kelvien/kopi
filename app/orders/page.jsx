@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Container, Group, Loader, Stack, Table, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { completeCustomerOrder, fetchActiveOrders } from '../api-client';
+import { checkPhone, completeCustomerOrder, fetchActiveOrders } from '../api-client';
 import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from '../coffee-overlay';
 import DevPhoneReset from '../dev-phone-reset';
 import OrderConfirmation from '../order-confirmation';
@@ -18,6 +18,8 @@ const statusColors = { received: 'gray', preparing: 'orange', ready: 'green' };
 
 export default function OrdersPage() {
   const [phone, setPhone] = useState(null);
+  const [passcode, setPasscode] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [orders, setOrders] = useState(null);
   const [customerOrder, setCustomerOrder] = useState(null);
   const [notice, setNotice] = useState('');
@@ -34,7 +36,22 @@ export default function OrdersPage() {
   useEffect(() => {
     const customer = getStoredCustomer();
     if (!customer) leave('/start/');
-    else setPhone(customer.phone);
+    else {
+      setPasscode(customer.passcode);
+      setPhone(customer.phone);
+      const controller = new AbortController();
+      checkPhone(customer.phone, customer.passcode, controller.signal).then(({ isAdmin: admin = false }) => {
+        if (!controller.signal.aborted) setIsAdmin(admin);
+      }).catch((checkError) => {
+        if (controller.signal.aborted) return;
+        if (checkError.status === 400 || checkError.status === 403) {
+          clearStoredPhone();
+          leave('/start/');
+        } else setError(checkError.message);
+      });
+      return () => controller.abort();
+    }
+    return undefined;
   }, [leave]);
 
   const ready = orders !== null || Boolean(error);
@@ -47,7 +64,7 @@ export default function OrdersPage() {
     if (!phone) return undefined;
     const controller = new AbortController();
     setLoading(true);
-    fetchActiveOrders(phone, controller.signal).then((current) => {
+    fetchActiveOrders(phone, passcode, controller.signal).then((current) => {
       if (controller.signal.aborted) return;
       if (!current.customerOrder) {
         leave('/');
@@ -69,14 +86,14 @@ export default function OrdersPage() {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [phone, attempt, leave]);
+  }, [phone, passcode, attempt, leave]);
 
   async function completeOrder() {
     if (!phone || !customerOrder) return;
     setCompleting(true);
     setCompletionError('');
     try {
-      await completeCustomerOrder(phone, customerOrder.number);
+      await completeCustomerOrder(phone, passcode, customerOrder.number);
       leave('/');
     } catch (completionRequestError) {
       setCompletionError(completionRequestError.message || 'Could not complete your order. Please try again.');
@@ -87,13 +104,15 @@ export default function OrdersPage() {
   }
 
   return (
-    <main>
-      <DevPhoneReset />
-      <Container size="sm" py="xl">
+    <main className="app-shell">
+      <DevPhoneReset isAdmin={isAdmin} />
+      <Container className="app-shell__main" size="sm" py="xl" w="100%">
         <Stack gap="lg">
           <header className="greeting">
             <h1 className="greeting__text">
-              {customerOrder?.status === 'picked-up' ? 'Pause and know that your cup overflows' : 'Brewing patience…'}
+              {customerOrder?.status === 'picked-up'
+                ? 'Your patience is strong. Your coffee will be, too.'
+                : 'Brewing patience…'}
             </h1>
           </header>
           {customerOrder?.status !== 'picked-up' && (
@@ -118,10 +137,9 @@ export default function OrdersPage() {
           ) : customerOrder?.status === 'picked-up' ? (
             <OrderReceipt
               phone={phone}
+              passcode={passcode}
               order={customerOrder}
               onOrderUpdated={setCustomerOrder}
-              onComplete={completeOrder}
-              completing={completing}
               completionError={completionError}
             />
           ) : (
@@ -155,6 +173,7 @@ export default function OrdersPage() {
                 <CancelOrder
                   key={`${order.number}-${order.createdAt}`}
                   phone={phone}
+                  passcode={passcode}
                   order={order}
                   onDone={(outcome) => {
                     if (outcome === 'cancelled') leave('/');
@@ -172,6 +191,23 @@ export default function OrdersPage() {
           )}
         </Stack>
       </Container>
+      {customerOrder?.status === 'picked-up' && (
+        <footer className="order-footer">
+          <Container size="xs">
+            <Button
+              type="button"
+              fullWidth
+              color={coffeeBrown}
+              loading={completing}
+              disabled={completing}
+              aria-busy={completing}
+              onClick={completeOrder}
+            >
+              See you latte
+            </Button>
+          </Container>
+        </footer>
+      )}
       {overlayStage !== 'hidden' && (
         <CoffeeOverlay
           stage={overlayStage}

@@ -68,9 +68,19 @@ test('adds and removes allowed phones with names', async () => {
   const menu = menuRepository();
   assert.equal((await addPhone({ phone: '123' }, menu)).status, 400);
   assert.equal((await addPhone({ phone: '+1 202 555 0123', name: 'Duplicate' }, menu)).status, 409);
+  assert.equal((await addPhone({ phone: '+18887776666', name: 'Bad Role', isAdmin: 'yes' }, menu)).status, 400);
   const added = await addPhone({ phone: '+1 (999) 888-7777', name: ' Alex Doe ' }, menu);
   assert.equal(added.status, 201);
   assert.deepEqual(await findCustomer('+19998887777', menu), { name: 'Alex Doe', phone: '+19998887777' });
+  assert.equal((await updatePhone('19998887777', { name: 'Alex Doe', isAdmin: true }, menu)).status, 200);
+  assert.deepEqual((await getMenu(menu)).jsonBody.phones.find(({ phone }) => phone === '+19998887777'), {
+    phone: '+19998887777', name: 'Alex Doe', isAdmin: true,
+  });
+  assert.equal((await updatePhone('19998887777', { name: 'Alex Smith' }, menu)).status, 200);
+  assert.equal((await getMenu(menu)).jsonBody.phones.find(({ phone }) => phone === '+19998887777').isAdmin, true);
+  assert.equal((await updatePhone('19998887777', { name: 'Alex Smith', isAdmin: 'yes' }, menu)).status, 400);
+  assert.equal((await updatePhone('19998887777', { name: 'Alex Smith', isAdmin: false }, menu)).status, 200);
+  assert.equal((await getMenu(menu)).jsonBody.phones.find(({ phone }) => phone === '+19998887777').isAdmin, false);
 
   assert.equal((await removePhone('19998887777', menu)).status, 200);
   assert.equal(await findCustomer('+19998887777', menu), null);

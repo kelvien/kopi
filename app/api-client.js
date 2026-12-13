@@ -27,47 +27,48 @@ export function submitOrder(order) {
   });
 }
 
-export async function fetchActiveOrders(phone, signal) {
+// passcode is the admin promo code from the phone cookie; admin numbers are rejected without it.
+export async function fetchActiveOrders(phone, passcode, signal) {
   const { orders, customerOrder } = await request('/orders/queue', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone }),
+    body: JSON.stringify({ phone, passcode: passcode || undefined }),
     signal,
   });
   return { orders, customerOrder };
 }
 
 // Cancels the caller's own in-progress order; number is the order number on their queue row (or null).
-export function cancelOrder(phone, number) {
+export function cancelOrder(phone, passcode, number) {
   return request('/orders/cancel', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone, number }),
+    body: JSON.stringify({ phone, passcode: passcode || undefined, number }),
   });
 }
 
-export async function saveCustomerOrderNote(phone, number, customerNote) {
+export async function saveCustomerOrderNote(phone, passcode, number, customerNote) {
   const { order } = await request('/orders/customer-note', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone, number, customerNote }),
+    body: JSON.stringify({ phone, passcode: passcode || undefined, number, customerNote }),
   });
   return order;
 }
 
-export function completeCustomerOrder(phone, number) {
+export function completeCustomerOrder(phone, passcode, number) {
   return request('/orders/complete', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone, number }),
+    body: JSON.stringify({ phone, passcode: passcode || undefined, number }),
   });
 }
 
-export function checkPhone(phone, signal) {
+export function checkPhone(phone, passcode, signal) {
   return request('/check-phone', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phone }),
+    body: JSON.stringify({ phone, passcode: passcode || undefined }),
     signal,
   });
 }
@@ -86,60 +87,61 @@ export async function savePushSubscription(orderId, subscription) {
   });
 }
 
-function adminHeaders(passcode, extra = {}) {
-  return { 'X-Admin-Passcode': passcode, ...extra };
+// admin is { phone, passcode } from the phone cookie.
+function adminHeaders(admin, extra = {}) {
+  return { 'X-Admin-Phone': admin.phone, 'X-Admin-Passcode': admin.passcode, ...extra };
 }
 
-export async function fetchAdminOrders(passcode, signal) {
-  const { orders } = await request('/manage/orders', { headers: adminHeaders(passcode), signal });
+export async function fetchAdminOrders(admin, signal) {
+  const { orders } = await request('/manage/orders', { headers: adminHeaders(admin), signal });
   return orders;
 }
 
 // from is the status the admin saw, so the change fails (409) if the order changed meanwhile.
-export async function updateAdminOrderStatus(passcode, id, status, from) {
+export async function updateAdminOrderStatus(admin, id, status, from) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ status, from }),
   });
   return order;
 }
 
-export async function completeAdminOrder(passcode, id) {
+export async function completeAdminOrder(admin, id) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/complete`, {
     method: 'POST',
-    headers: adminHeaders(passcode),
+    headers: adminHeaders(admin),
   });
   return order;
 }
 
-export async function updateAdminOrderNote(passcode, id, note) {
+export async function updateAdminOrderNote(admin, id, note) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/note`, {
     method: 'PUT',
-    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ note }),
   });
   return order;
 }
 
-export async function updateAdminHalfCaffGrind(passcode, id, halfCaffGrindSize) {
+export async function updateAdminHalfCaffGrind(admin, id, halfCaffGrindSize) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/half-caff-grind`, {
     method: 'PUT',
-    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ halfCaffGrindSize }),
   });
   return order;
 }
 
-export async function updateAdminOrderGrind(passcode, id, grindSize) {
-  return (await sendAdminJson(passcode, `/manage/orders/${encodeURIComponent(id)}/grind`, 'PUT', { grindSize })).order;
+export async function updateAdminOrderGrind(admin, id, grindSize) {
+  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/grind`, 'PUT', { grindSize })).order;
 }
 
 // photo is a JPEG Blob.
-export async function uploadAdminOrderPhoto(passcode, id, photo) {
+export async function uploadAdminOrderPhoto(admin, id, photo) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/photo`, {
     method: 'PUT',
-    headers: adminHeaders(passcode, { 'Content-Type': 'image/jpeg' }),
+    headers: adminHeaders(admin, { 'Content-Type': 'image/jpeg' }),
     body: photo,
   });
   return order;
@@ -147,46 +149,46 @@ export async function uploadAdminOrderPhoto(passcode, id, photo) {
 
 export const photoUrl = (photoId) => `${apiBaseUrl}/photos/${encodeURIComponent(photoId)}.jpg`;
 
-export async function setAdminHalfCaffBlend(passcode, caffeinatedBeanId, decafBeanId, grindSize) {
-  return (await sendAdminJson(passcode, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, grindSize })).blend;
+export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, grindSize) {
+  return (await sendAdminJson(admin, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, grindSize })).blend;
 }
 
-export function fetchAdminMenu(passcode, signal) {
-  return request('/manage/menu', { headers: adminHeaders(passcode), signal });
+export function fetchAdminMenu(admin, signal) {
+  return request('/manage/menu', { headers: adminHeaders(admin), signal });
 }
 
-function sendAdminJson(passcode, path, method, body) {
+function sendAdminJson(admin, path, method, body) {
   return request(path, {
     method,
-    headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
+    headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
     body: JSON.stringify(body),
   });
 }
 
-export async function createAdminBean(passcode, bean) {
-  return (await sendAdminJson(passcode, '/manage/beans', 'POST', bean)).bean;
+export async function createAdminBean(admin, bean) {
+  return (await sendAdminJson(admin, '/manage/beans', 'POST', bean)).bean;
 }
 
-export async function updateAdminBean(passcode, id, bean) {
-  return (await sendAdminJson(passcode, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
+export async function updateAdminBean(admin, id, bean) {
+  return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
 }
 
 // caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.
-export async function setAdminCurrentBean(passcode, caffeine, beanId) {
-  return (await sendAdminJson(passcode, '/manage/current-bean', 'PUT', { caffeine, beanId })).currentBeanIds;
+export async function setAdminCurrentBean(admin, caffeine, beanId) {
+  return (await sendAdminJson(admin, '/manage/current-bean', 'PUT', { caffeine, beanId })).currentBeanIds;
 }
 
-export async function addAdminPhone(passcode, phone, name) {
-  return (await sendAdminJson(passcode, '/manage/phones', 'POST', { phone, name })).phones;
+export async function addAdminPhone(admin, phone, name, isAdmin = false) {
+  return (await sendAdminJson(admin, '/manage/phones', 'POST', { phone, name, isAdmin })).phones;
 }
 
-export async function updateAdminPhone(passcode, phone, name) {
+export async function updateAdminPhone(admin, phone, name, isAdmin) {
   const digits = phone.replace(/\D/g, '');
-  return (await sendAdminJson(passcode, `/manage/phones/${digits}`, 'PUT', { name })).phones;
+  return (await sendAdminJson(admin, `/manage/phones/${digits}`, 'PUT', { name, isAdmin })).phones;
 }
 
-export async function removeAdminPhone(passcode, phone) {
+export async function removeAdminPhone(admin, phone) {
   const digits = phone.replace(/\D/g, '');
-  const { phones } = await request(`/manage/phones/${digits}`, { method: 'DELETE', headers: adminHeaders(passcode) });
+  const { phones } = await request(`/manage/phones/${digits}`, { method: 'DELETE', headers: adminHeaders(admin) });
   return phones;
 }

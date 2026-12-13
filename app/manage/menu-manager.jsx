@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Select, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Select, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
 import {
   addAdminPhone,
   createAdminBean,
@@ -199,15 +199,16 @@ function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
 }
 
 // section is 'menu' (coffee beans) or 'customers' (allowed phone numbers).
-export default function MenuManager({ section, passcode, onUnauthorized }) {
+export default function MenuManager({ section, admin, onUnauthorized }) {
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
   const [switching, setSwitching] = useState(null);
-  const [phoneDraft, setPhoneDraft] = useState({ phone: '', name: '' });
+  const [phoneDraft, setPhoneDraft] = useState({ phone: '', name: '', isAdmin: false });
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [editingPhone, setEditingPhone] = useState(null);
   const [nameDraft, setNameDraft] = useState('');
+  const [isAdminDraft, setIsAdminDraft] = useState(false);
   const [removing, setRemoving] = useState(null);
 
   // Runs an API call, reporting errors; returns whether it succeeded.
@@ -226,17 +227,17 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    run(async () => setMenu(await fetchAdminMenu(passcode, controller.signal)));
+    run(async () => setMenu(await fetchAdminMenu(admin, controller.signal)));
     return () => controller.abort();
-  }, [passcode, run]);
+  }, [admin, run]);
 
   const addBean = (draft) => run(async () => {
-    const bean = await createAdminBean(passcode, draft);
+    const bean = await createAdminBean(admin, draft);
     setMenu((current) => ({ ...current, beans: [...current.beans, bean].sort((a, b) => a.name.localeCompare(b.name)) }));
   });
 
   const saveBean = (id, draft) => run(async () => {
-    const bean = await updateAdminBean(passcode, id, draft);
+    const bean = await updateAdminBean(admin, id, draft);
     setMenu((current) => ({ ...current, beans: current.beans.map((item) => (item.id === id ? bean : item)) }));
     setEditing(null);
   });
@@ -245,7 +246,7 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
   async function setCurrent(caffeine, beanId, busyId) {
     setSwitching(busyId);
     await run(async () => {
-      const currentBeanIds = await setAdminCurrentBean(passcode, caffeine, beanId);
+      const currentBeanIds = await setAdminCurrentBean(admin, caffeine, beanId);
       setMenu((current) => ({ ...current, currentBeanIds }));
     });
     setSwitching(null);
@@ -255,10 +256,10 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
     event.preventDefault();
     setPhoneBusy(true);
     const ok = await run(async () => {
-      const phones = await addAdminPhone(passcode, phoneDraft.phone, phoneDraft.name);
+      const phones = await addAdminPhone(admin, phoneDraft.phone, phoneDraft.name, phoneDraft.isAdmin);
       setMenu((current) => ({ ...current, phones }));
     });
-    if (ok) setPhoneDraft({ phone: '', name: '' });
+    if (ok) setPhoneDraft({ phone: '', name: '', isAdmin: false });
     setPhoneBusy(false);
   }
 
@@ -266,7 +267,7 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
     if (!window.confirm(`Remove ${phone} from the allow-list?`)) return;
     setRemoving(phone);
     await run(async () => {
-      const phones = await removeAdminPhone(passcode, phone);
+      const phones = await removeAdminPhone(admin, phone);
       setMenu((current) => ({ ...current, phones }));
     });
     setRemoving(null);
@@ -276,7 +277,7 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
     event.preventDefault();
     setPhoneBusy(true);
     const ok = await run(async () => {
-      const phones = await updateAdminPhone(passcode, editingPhone, nameDraft);
+      const phones = await updateAdminPhone(admin, editingPhone, nameDraft, isAdminDraft);
       setMenu((current) => ({ ...current, phones }));
     });
     if (ok) setEditingPhone(null);
@@ -284,7 +285,7 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
   }
 
   const saveBlend = (caffeinatedBeanId, decafBeanId, grindSize) => run(async () => {
-    const blend = await setAdminHalfCaffBlend(passcode, caffeinatedBeanId, decafBeanId, grindSize || null);
+    const blend = await setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, grindSize || null);
     setMenu((current) => ({
       ...current,
       blends: [
@@ -425,7 +426,7 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
         <Stack gap="sm">
           <Title order={2}>Allowed phone numbers</Title>
           {menu.phones.length === 0 && <Text c="dimmed">No phone numbers are allowed yet.</Text>}
-          {menu.phones.map(({ phone, name }) => (
+          {menu.phones.map(({ phone, name, isAdmin }) => (
             <Group key={phone} justify="space-between" wrap="nowrap">
               {editingPhone === phone ? (
                 <form onSubmit={savePhone}>
@@ -440,15 +441,34 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
                       value={nameDraft}
                       onChange={(event) => setNameDraft(event.currentTarget.value)}
                     />
+                    <Switch
+                      label="Administrator access"
+                      checked={isAdminDraft}
+                      onChange={(event) => setIsAdminDraft(event.currentTarget.checked)}
+                    />
                     <Button type="submit" size="xs" color={coffeeBrown} loading={phoneBusy}>Save</Button>
                     <Button size="xs" variant="subtle" disabled={phoneBusy} onClick={() => setEditingPhone(null)}>Cancel</Button>
                   </Group>
                 </form>
               ) : (
                 <>
-                  <Text>{name || <Text span c="dimmed">(no name)</Text>} · {phone}</Text>
+                  <Text>
+                    {name || <Text span c="dimmed">(no name)</Text>} · {phone}
+                    {isAdmin && <Badge ml="xs" color={coffeeBrown}>Admin</Badge>}
+                  </Text>
                   <Group gap="xs" wrap="nowrap">
-                    <Button size="xs" variant="default" disabled={phoneBusy} onClick={() => { setEditingPhone(phone); setNameDraft(name); }}>Edit</Button>
+                    <Button
+                      size="xs"
+                      variant="default"
+                      disabled={phoneBusy}
+                      onClick={() => {
+                        setEditingPhone(phone);
+                        setNameDraft(name);
+                        setIsAdminDraft(isAdmin);
+                      }}
+                    >
+                      Edit
+                    </Button>
                     <Button size="xs" variant="light" color="red" disabled={phoneBusy} loading={removing === phone} onClick={() => removePhone(phone)}>
                       Remove
                     </Button>
@@ -480,6 +500,14 @@ export default function MenuManager({ section, passcode, onUnauthorized }) {
                 onChange={(event) => {
                   const { value } = event.currentTarget;
                   setPhoneDraft((current) => ({ ...current, name: value }));
+                }}
+              />
+              <Switch
+                label="Administrator access"
+                checked={phoneDraft.isAdmin}
+                onChange={(event) => {
+                  const isAdmin = event.currentTarget.checked;
+                  setPhoneDraft((current) => ({ ...current, isAdmin }));
                 }}
               />
               <Button type="submit" color={coffeeBrown} loading={phoneBusy} disabled={editingPhone !== null}>Add</Button>

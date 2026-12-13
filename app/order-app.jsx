@@ -91,7 +91,8 @@ function CoffeeIcon({ type, selected }) {
   );
 }
 
-export default function OrderApp({ phone, name }) {
+// passcode is the admin promo code from the phone cookie, or null.
+export default function OrderApp({ phone, passcode, name }) {
   const router = useRouter();
   const [coffee, setCoffee] = useState('latte');
   const [caffeine, setCaffeine] = useState(2);
@@ -117,9 +118,9 @@ export default function OrderApp({ phone, name }) {
     setGreeting(getGreeting());
   }, []);
 
-  const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, signal).then(({ customerOrder }) => {
+  const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, passcode, signal).then(({ customerOrder }) => {
     if (!signal?.aborted) setActiveOrder(customerOrder);
-  }, () => {}), [phone]);
+  }, () => {}), [phone, passcode]);
 
   // The API also rejects a second order, so a failed check only skips the early notice.
   useEffect(() => {
@@ -161,7 +162,7 @@ export default function OrderApp({ phone, name }) {
       setStage: setOrderStage,
       duration,
       minHoldMs: messageHoldMs,
-      task: () => submitOrder({ ...details, requestId }),
+      task: () => submitOrder({ ...details, passcode: passcode || undefined, requestId }),
     });
     if (result.status === 'rejected') {
       const error = result.reason;
@@ -188,11 +189,18 @@ export default function OrderApp({ phone, name }) {
               <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting} 👋</h1>
             </header>
             {(beans?.caffeinated || beans?.decaf) && (
-              <Text className="bean-origin">
-                Today&apos;s coffee beans are from{' '}
-                {beans.caffeinated && <>(caffeinated) <BeanName bean={beans.caffeinated} /></>}
-                {beans.caffeinated && beans.decaf && ' and '}
-                {beans.decaf && <><BeanName bean={beans.decaf} /> (decaffeinated)</>}
+              <Text component="div" className="bean-origin">
+                Today&apos;s coffee beans:{' '}
+                {beans.caffeinated && beans.decaf ? (
+                  <ul>
+                    <li><BeanName bean={beans.caffeinated} /> (Caffeinated)</li>
+                    <li><BeanName bean={beans.decaf} /> (Decaffeinated)</li>
+                  </ul>
+                ) : beans.caffeinated ? (
+                  <><BeanName bean={beans.caffeinated} /> (Caffeinated)</>
+                ) : (
+                  <><BeanName bean={beans.decaf} /> (Decaffeinated)</>
+                )}
               </Text>
             )}
             {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
@@ -206,7 +214,7 @@ export default function OrderApp({ phone, name }) {
                         : activeOrder.status === 'picked-up' ? 'picked up'
                           : 'ready for pickup'}.
                     {activeOrder.status === 'picked-up'
-                      ? 'Choose “See you later” on your receipt to place another order.'
+                      ? 'Choose “See you latte” on your receipt to place another order.'
                       : 'After pickup, complete your receipt to place another order.'}
                   </span>
                 </Stack>

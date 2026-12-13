@@ -14,6 +14,10 @@ html {
   width: 100%;
 }
 
+.entry-page__promo {
+  align-self: flex-start;
+}
+
 .orders-table__number {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -43,11 +47,13 @@ html {
   text-align: center;
 }
 
-.dev-phone-reset {
+.page-actions {
   position: fixed;
   top: calc(var(--mantine-spacing-sm) + env(safe-area-inset-top, 0px));
   right: calc(var(--mantine-spacing-sm) + env(safe-area-inset-right, 0px));
   z-index: 101;
+  display: flex;
+  gap: var(--mantine-spacing-xs);
 }
 
 .phone-check-overlay {
@@ -186,7 +192,7 @@ html {
   margin: 0;
   padding: 0.1em 0.35em 0.2em;
   font-family: var(--mantine-font-family);
-  font-size: clamp(2rem, 10vw, 3.5rem);
+  font-size: clamp(1.5rem, 8vw, 2.5rem);
   font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;
@@ -204,6 +210,13 @@ html {
 .bean-origin a {
   color: var(--mantine-color-dark-7);
   font-weight: 700;
+}
+
+.bean-origin ul {
+  width: fit-content;
+  margin: var(--mantine-spacing-xs) auto 0;
+  padding-inline-start: 1.25em;
+  text-align: left;
 }
 
 .coffee-option {

@@ -2,10 +2,10 @@ import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
-  completeOrder, isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
+  completeOrder, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
   updateOrderStatus,
 } from './admin.js';
-import { checkPhone, findCustomer } from './allowed-phones.js';
+import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowed-phones.js';
 import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import {
@@ -232,6 +232,8 @@ function repository(setting) {
 }
 
 const securityHeaders = { 'X-Content-Type-Options': 'nosniff' };
+// Admins sign in with their phone number plus one of these promo codes.
+const adminPasscodes = () => parsePasscodes(process.env.ADMIN_PASSCODES);
 
 // Coffee photos live in the Functions storage account (Azurite locally).
 let photoBlobs;
@@ -287,7 +289,7 @@ app.http('orders', {
       const response = await createOrder(
         body,
         repository('COSMOS_CONTAINER'),
-        (phone) => findCustomer(phone, menu),
+        (phone) => findCustomer(phone, menu, body?.passcode, adminPasscodes()),
         (caffeine) => loadOrderBeans(menu, caffeine),
         () => nextOrderNumber(menu),
         menu,
@@ -318,7 +320,7 @@ app.http('checkPhone', {
         if (!(error instanceof SyntaxError)) throw error;
         return { status: 400, headers, jsonBody: { error: 'The request body must be valid JSON.' } };
       }
-      return { ...(await checkPhone(body, repository('COSMOS_MENU_CONTAINER'))), headers };
+      return { ...(await checkPhone(body, repository('COSMOS_MENU_CONTAINER'), adminPasscodes())), headers };
     } catch (error) {
       context.error('Phone check failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Phone verification is temporarily unavailable. Please try again.' } };
@@ -340,7 +342,7 @@ app.http('activeOrders', {
         ...(await withJsonBody((_request, body) => listActiveOrders(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER')),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -365,7 +367,7 @@ app.http('cancelOrder', {
         ...(await withJsonBody((_request, body) => cancelOwnOrder(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER')),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -390,7 +392,7 @@ app.http('customerOrderNote', {
         ...(await withJsonBody((_request, body) => updateOwnCustomerNote(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER')),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -415,7 +417,7 @@ app.http('completeCustomerOrder', {
         ...(await withJsonBody((_request, body) => completeOwnOrder(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER')),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -478,10 +480,16 @@ app.http('beans', {
 function adminHandler(handle) {
   return async (request, context) => {
     const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
-    if (!isAdmin(request.headers.get('x-admin-passcode'), parsePasscodes(process.env.ADMIN_PASSCODES))) {
-      return { status: 401, headers, jsonBody: { error: 'Incorrect admin passcode.' } };
-    }
     try {
+      const admin = await isAdminPhone(
+        request.headers.get('x-admin-phone'),
+        request.headers.get('x-admin-passcode'),
+        repository('COSMOS_MENU_CONTAINER'),
+        adminPasscodes(),
+      );
+      if (!admin) {
+        return { status: 401, headers, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
+      }
       return { ...(await handle(request, context)), headers };
     } catch (error) {
       context.error('Admin request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });

@@ -31,7 +31,7 @@ if (!values.WEB_PUSH_PUBLIC_KEY?.trim() || !values.WEB_PUSH_PRIVATE_KEY?.trim())
 if (!values.WEB_PUSH_SUBJECT?.trim()) values.WEB_PUSH_SUBJECT = 'mailto:you@example.com';
 if (!values.ADMIN_PASSCODES?.trim()) {
   values.ADMIN_PASSCODES = devPasscode;
-  console.log(`Set the local admin passcode to ${devPasscode}.`);
+  console.log(`Set the local admin promo code to ${devPasscode}.`);
 }
 await writeFile(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
 
@@ -68,4 +68,4 @@ for (;;) {
 console.log(' ready.');
 
 await import('./seed-cosmos-emulator.js');
-console.log(`Done. Admin passcode: ${values.ADMIN_PASSCODES.split(',')[0]}. Restart the API and site to pick up changes.`);
+console.log(`Done. For admin access, enter +12345678901 on /start/ with promo code ${values.ADMIN_PASSCODES.split(',')[0]}. Restart the API and site to pick up changes.`);

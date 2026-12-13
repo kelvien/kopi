@@ -16,6 +16,9 @@ test('exports the phone entry page at /start/ and the gated order page at /', ()
   assert.equal((html.match(/<input\b[^>]*\btype="tel"/g) ?? []).length, 1);
   assert.match(html, /<input\b[^>]*\btype="tel"[^>]*\bautocomplete="tel"|<input\b[^>]*\bautocomplete="tel"[^>]*\btype="tel"/i);
   assert.match(html, />Continue</);
+  // Admins reveal the promo code field with this button; it isn't shown to begin with.
+  assert.match(html, /<button\b[^>]*\btype="button"[^>]*>(?:(?!<\/button>)[\s\S])*Promo code \(optional\)/);
+  assert.doesNotMatch(html, /<label\b[^>]*>Promo code \(optional\)<\/label>/);
   assert.doesNotMatch(html, /\bid="order-form"/);
   assert.doesNotMatch(html, /Public order queue|Recent orders/);
   const order = readFileSync(new URL('index.html', output), 'utf8');
@@ -70,11 +73,11 @@ test('exports the same slower coffee transition on every covered page', () => {
   }
 });
 
-test('exports a non-indexed admin page that asks for a passcode', () => {
+test('exports a non-indexed admin page that checks the saved phone for admin access', () => {
   const admin = readFileSync(new URL('manage/index.html', output), 'utf8');
   assert.match(admin, /<meta name="robots" content="noindex, nofollow"/);
-  assert.match(admin, /Admin passcode/);
-  assert.doesNotMatch(html, /Admin passcode/);
+  assert.match(admin, /Checking admin access/);
+  assert.doesNotMatch(admin, /passcode/i);
   assert.throws(() => statSync(new URL('admin/index.html', output)));
 });
 
