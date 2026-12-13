@@ -103,7 +103,6 @@ export default function CoffeeOverlay({ stage, duration, label, message }) {
       <div className="phone-check-overlay__fill" aria-hidden="true">
         <svg viewBox="0 0 120 24" preserveAspectRatio="none" focusable="false">
           <path className="phone-check-overlay__coffee" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V24H0Z" />
-          <path className="phone-check-overlay__crema" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V15q-7.5 2-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0Z" />
           <path className="phone-check-overlay__foam" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V11q-7.5 2-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0Z" />
         </svg>
       </div>

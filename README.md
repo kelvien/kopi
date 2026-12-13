@@ -11,10 +11,11 @@ customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
 redirect to `/`.
 While the API checks the number, a full-screen latte wave with a waving white
-foam layer fills halfway with "Something is brewing".
+foam layer directly on the coffee fills halfway with "Something is brewing".
 The message appears once the wave reaches halfway, rather than before the coffee rises.
 It drains on failure or fills completely before opening the order page on
-success. Reduced-motion preferences skip the animated movement.
+success, keeping the foamy wave visible at the top even when full.
+Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the phone field to continue to the order
 page. It formats the 11 digits as you type, for example `+1 (234) 567-8901`,
 and fits on one line on any screen width. Phone autofill and pasting a
