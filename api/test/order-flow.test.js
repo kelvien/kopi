@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkPhone, findCustomer } from '../src/allowed-phones.js';
-import { listOrders, updateOrderStatus } from '../src/admin.js';
+import { completeOrder, listOrders, updateOrderStatus } from '../src/admin.js';
 import { loadOrderBeans } from '../src/beans.js';
-import { cancelOwnOrder, createOrder, listActiveOrders } from '../src/orders.js';
+import {
+  cancelOwnOrder, completeOwnOrder, createOrder, listActiveOrders, updateOwnCustomerNote,
+} from '../src/orders.js';
 import { memoryRepositories, samplePhone } from './memory-repositories.js';
 
 test('checks the phone, then places, retries, and manages an order', async () => {
@@ -88,4 +90,96 @@ test('an order picked up before the cancellation lands stays picked up', async (
   };
   assert.equal((await cancelOwnOrder({ phone: samplePhone, number: null }, racing, allowed)).status, 409);
   assert.equal((await orders.read(id)).status, 'picked-up');
+});
+
+test('customers can view, edit, and complete their picked-up order receipt', async () => {
+  const { menu, orders } = memoryRepositories();
+  const allowed = (value) => findCustomer(value, menu);
+  const id = '00000000-0000-4000-8000-000000000004';
+  const body = { requestId: id, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null };
+  assert.equal((await createOrder(
+    body, orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), async () => 'K-004', menu,
+  )).status, 201);
+  await updateOrderStatus(id, { status: 'preparing' }, orders);
+  await updateOrderStatus(id, { status: 'ready' }, orders);
+  await updateOrderStatus(id, { status: 'picked-up' }, orders);
+
+  const queue = await listActiveOrders({ phone: samplePhone }, orders, allowed);
+  assert.deepEqual(queue.jsonBody.orders, []);
+  assert.equal(queue.jsonBody.customerOrder.status, 'picked-up');
+  assert.equal(queue.jsonBody.customerOrder.number, 'K-004');
+  assert.deepEqual(queue.jsonBody.customerOrder.beans, ['Local Test Roast']);
+  assert.deepEqual(queue.jsonBody.customerOrder.statusHistory.map(({ status }) => status), [
+    'received', 'preparing', 'ready', 'picked-up',
+  ]);
+  for (const privateValue of [id, samplePhone, 'Test Customer', 'grindSize']) {
+    assert.equal(JSON.stringify(queue).includes(privateValue), false);
+  }
+
+  const note = await updateOwnCustomerNote(
+    { phone: samplePhone, number: 'K-004', customerNote: 'A perfect morning coffee.' }, orders, allowed,
+  );
+  assert.equal(note.jsonBody.order.customerNote, 'A perfect morning coffee.');
+  assert.equal((await updateOwnCustomerNote(
+    { phone: '+12025550124', number: 'K-004', customerNote: 'Not this order.' }, orders, allowed,
+  )).status, 403);
+  assert.equal((await completeOwnOrder(
+    { phone: samplePhone, number: 'K-003' }, orders, allowed,
+  )).status, 409);
+
+  assert.equal((await completeOwnOrder({ phone: samplePhone, number: 'K-004' }, orders, allowed)).status, 200);
+  const completed = await orders.read(id);
+  assert.equal(completed.isCompleted, true);
+  assert.equal(completed.status, 'picked-up');
+  assert.equal(completed.statusHistory.at(-1).status, 'completed');
+  const adminReceipt = (await listOrders(orders)).jsonBody.orders[0];
+  assert.equal(adminReceipt.isCompleted, true);
+  assert.equal(adminReceipt.customerNote, 'A perfect morning coffee.');
+  assert.deepEqual((await listActiveOrders({ phone: samplePhone }, orders, allowed)).jsonBody, {
+    orders: [], customerOrder: null,
+  });
+
+  const nextId = '00000000-0000-4000-8000-000000000005';
+  assert.equal((await createOrder(
+    { ...body, requestId: nextId }, orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), undefined, menu,
+  )).status, 201);
+});
+
+test('admin completion frees the customer to reorder and wins a race with customer completion only once', async () => {
+  const { menu, orders } = memoryRepositories();
+  const allowed = (value) => findCustomer(value, menu);
+  const id = '00000000-0000-4000-8000-000000000006';
+  const nextId = '00000000-0000-4000-8000-000000000007';
+  const place = (requestId) => createOrder(
+    { requestId, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null },
+    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), async () => 'K-006', menu,
+  );
+  assert.equal((await place(id)).status, 201);
+  await updateOrderStatus(id, { status: 'picked-up' }, orders);
+  assert.equal((await place(nextId)).status, 409);
+
+  const now = new Date('2026-12-13T20:00:00Z');
+  const racing = {
+    ...orders,
+    async completeOrder(...args) {
+      assert.equal((await completeOrder(id, orders, now)).status, 200);
+      return orders.completeOrder(...args);
+    },
+  };
+  const receipt = { phone: samplePhone, number: 'K-006' };
+  assert.equal((await completeOwnOrder(receipt, racing, allowed)).status, 409);
+  const completed = await orders.read(id);
+  assert.equal(completed.isCompleted, true);
+  assert.equal(completed.status, 'picked-up');
+  assert.deepEqual(completed.statusHistory.filter(({ status }) => status === 'completed'), [
+    { status: 'completed', at: now.toISOString(), by: 'admin' },
+  ]);
+  assert.equal((await completeOrder(id, orders)).status, 409);
+  assert.equal((await updateOwnCustomerNote(
+    { ...receipt, customerNote: 'A stale edit' }, orders, allowed,
+  )).status, 409);
+  assert.deepEqual((await listActiveOrders({ phone: samplePhone }, orders, allowed)).jsonBody, {
+    orders: [], customerOrder: null,
+  });
+  assert.equal((await place(nextId)).status, 201);
 });

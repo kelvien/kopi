@@ -2,7 +2,7 @@ import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
-  listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
+  completeOrder, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
   updateOrderStatus,
 } from './admin.js';
 import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowed-phones.js';
@@ -12,7 +12,8 @@ import {
   addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
 } from './menu-admin.js';
 import {
-  cancelCondition, cancelOwnOrder, createOrder, listActiveOrders, nextOrderNumber,
+  cancelCondition, cancelOwnOrder, completeOwnOrder, createOrder, listActiveOrders, nextOrderNumber,
+  updateOwnCustomerNote,
 } from './orders.js';
 import { getPhoto, maxPhotoBytes, photoContainer, saveOrderPhoto } from './photos.js';
 import { notifyOrderStatus, pushConfig, pushSender, saveOrderSubscription } from './push.js';
@@ -76,10 +77,23 @@ function repository(setting) {
         .fetchAll();
       return resources;
     },
+    findCustomerOrder: async (phone, number) => {
+      const numberCondition = number === undefined ? ''
+        : number === null ? 'AND (IS_NULL(c.number) OR NOT IS_DEFINED(c.number))' : 'AND c.number = @number';
+      const parameters = [{ name: '@phone', value: phone }];
+      if (typeof number === 'string') parameters.push({ name: '@number', value: number });
+      const { resources } = await container.items
+        .query({
+          query: `SELECT TOP 1 * FROM c WHERE c.customer.phone = @phone AND (c.status IN ('received', 'preparing', 'ready') OR (c.status = 'picked-up' AND (NOT IS_DEFINED(c.isCompleted) OR c.isCompleted = false))) ${numberCondition} ORDER BY c.createdAt DESC`,
+          parameters,
+        })
+        .fetchAll();
+      return resources[0];
+    },
     hasActiveOrder: async (phone) => {
       const { resources } = await container.items
         .query({
-          query: "SELECT TOP 1 c.id FROM c WHERE c.customer.phone = @phone AND c.status IN ('received', 'preparing', 'ready')",
+          query: "SELECT TOP 1 c.id FROM c WHERE c.customer.phone = @phone AND (c.status IN ('received', 'preparing', 'ready') OR (c.status = 'picked-up' AND (NOT IS_DEFINED(c.isCompleted) OR c.isCompleted = false)))",
           parameters: [{ name: '@phone', value: phone }],
         })
         .fetchAll();
@@ -125,6 +139,38 @@ function repository(setting) {
         return resource;
       } catch (error) {
         if (error.code === 404 || error.code === 412) return undefined;
+        throw error;
+      }
+    },
+    setCustomerNote: async (id, phone, note, updatedAt) => {
+      try {
+        const { resource } = await container.item(id, id).patch({
+          condition: `FROM c WHERE c.customer.phone = '${phone}' AND c.status = 'picked-up' AND (NOT IS_DEFINED(c.isCompleted) OR c.isCompleted = false)`,
+          operations: [
+            { op: 'set', path: '/customerNote', value: note },
+            { op: 'set', path: '/updatedAt', value: updatedAt },
+          ],
+        });
+        return resource;
+      } catch (error) {
+        if (error.code === 404 || error.code === 412) return undefined;
+        throw error;
+      }
+    },
+    completeOrder: async (id, completedAt, by, phone) => {
+      const ownerCondition = by === 'customer' ? ` AND c.customer.phone = '${phone}'` : '';
+      try {
+        const { resource } = await container.item(id, id).patch({
+          condition: `FROM c WHERE c.status = 'picked-up' AND (NOT IS_DEFINED(c.isCompleted) OR c.isCompleted = false)${ownerCondition}`,
+          operations: [
+            { op: 'set', path: '/isCompleted', value: true },
+            { op: 'set', path: '/updatedAt', value: completedAt },
+            { op: 'add', path: '/statusHistory/-', value: { status: 'completed', at: completedAt, by } },
+          ],
+        });
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
         throw error;
       }
     },
@@ -332,6 +378,56 @@ app.http('cancelOrder', {
   },
 });
 
+app.http('customerOrderNote', {
+  route: 'orders/customer-note',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
+      }
+      return {
+        ...(await withJsonBody((_request, body) => updateOwnCustomerNote(
+          body,
+          repository('COSMOS_CONTAINER'),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+        ))(request, context)),
+        headers,
+      };
+    } catch (error) {
+      context.error('Customer order note update failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'The order note is temporarily unavailable. Please try again.' } };
+    }
+  },
+});
+
+app.http('completeCustomerOrder', {
+  route: 'orders/complete',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
+      }
+      return {
+        ...(await withJsonBody((_request, body) => completeOwnOrder(
+          body,
+          repository('COSMOS_CONTAINER'),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+        ))(request, context)),
+        headers,
+      };
+    } catch (error) {
+      context.error('Customer order completion failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'Completing the order is temporarily unavailable. Please try again.' } };
+    }
+  },
+});
+
 app.http('orderPushSubscription', {
   route: 'orders/{id}/push-subscription',
   methods: ['PUT'],
@@ -448,6 +544,13 @@ app.http('manageOrderNote', {
   handler: adminHandler(withJsonBody((request, body) => (
     setOrderNote(request.params.id, body, repository('COSMOS_CONTAINER'))
   ))),
+});
+
+app.http('manageOrderComplete', {
+  route: 'manage/orders/{id}/complete',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: adminHandler((request) => completeOrder(request.params.id, repository('COSMOS_CONTAINER'))),
 });
 
 app.http('manageOrderGrind', {

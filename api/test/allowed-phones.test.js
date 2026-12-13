@@ -96,7 +96,7 @@ test('grants admin API access only to admin numbers with the promo code', async 
   assert.equal(await isAdminPhone('+12345678901', passcode, repository(undefined), passcodes), false);
 });
 
-test('admin HTTP denials use the same club-membership error as phone checks', async (t) => {
+test('HTTP handlers enforce admin promo codes with the same club-membership error', async (t) => {
   const { app } = await import('@azure/functions');
   const { CosmosClient } = await import('@azure/cosmos');
   const previousEnv = process.env;
@@ -162,5 +162,26 @@ test('admin HTTP denials use the same club-membership error as phone checks', as
   assert.equal(authorized.status, 200);
   assert.deepEqual(authorized.jsonBody, { orders: [] });
   assert.equal(readOrders.mock.callCount(), 1);
+
+  for (const route of ['orders/customer-note', 'orders/complete']) {
+    for (const [phone, code, status] of [
+      ['+12345678901', undefined, 403],
+      ['+12345678901', '', 403],
+      ['+12345678901', 'wrong-code', 403],
+      ['+10000000000', passcode, 403],
+      ['+12345678901', passcode, 409],
+      ['+12345678900', undefined, 409],
+    ]) {
+      const readsBefore = readOrders.mock.callCount();
+      const response = await handlers.get(route)({
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        json: async () => ({ phone, passcode: code, number: 'K-001', customerNote: 'Thank you' }),
+      }, context);
+      assert.equal(response.status, status, route);
+      if (status === 403) assert.deepEqual(response.jsonBody, nonmember.jsonBody, route);
+      // Authorized requests reach the empty order store and return 409, not an auth error.
+      assert.equal(readOrders.mock.callCount(), readsBefore + (status === 409 ? 1 : 0), route);
+    }
+  }
   assert.equal(context.error.mock.callCount(), 0);
 });

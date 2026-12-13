@@ -1,6 +1,7 @@
 // Stops this checkout's site (port 5173) and Functions API (port 7071) so the dev servers can start again.
 // With --all (used by dev:reload) it also stops this checkout's Azurite, so the old dev:all terminal exits.
-// Processes started from another folder are left alone and reported instead.
+// Processes started from another existing folder are left alone and reported instead. Those whose folder was
+// deleted, such as a removed worktree, are stopped too, since nothing else can stop them.
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -25,6 +26,8 @@ function lsof(args) {
 const listeners = (port) => lsof(['-t', `-iTCP:${port}`, '-sTCP:LISTEN']).split('\n').filter(Boolean).map(Number);
 const cwdOf = (pid) => lsof(['-a', '-p', String(pid), '-d', 'cwd', '-Fn']).split('\n').find((line) => line.startsWith('n'))?.slice(1);
 const inCheckout = (path) => path === root || path?.startsWith(`${root}/`);
+// lsof may report a deleted folder by its old path or with a " (deleted)" suffix; neither exists.
+const deleted = (path) => typeof path === 'string' && !existsSync(path);
 
 if (process.platform === 'win32') {
   console.log('dev:stop needs lsof; stop the dev servers with Ctrl+C instead.');
@@ -36,14 +39,15 @@ let blocked = false;
 for (const [port, name] of [...Object.entries(ports), ...Object.entries(optionalPorts)]) {
   for (const pid of listeners(port)) {
     const cwd = cwdOf(pid);
-    if (!inCheckout(cwd) && port in optionalPorts) continue;
-    if (!inCheckout(cwd)) {
+    const orphaned = deleted(cwd);
+    if (!inCheckout(cwd) && !orphaned && port in optionalPorts) continue;
+    if (!inCheckout(cwd) && !orphaned) {
       console.error(`Port ${port} is used by process ${pid} from ${cwd ?? 'an unknown folder'}, not this checkout. Stop it first.`);
       blocked = true;
       continue;
     }
     process.kill(pid, 'SIGTERM');
-    stopped.push({ port, name, pid });
+    stopped.push({ port, name, pid, orphaned });
   }
 }
 
@@ -51,11 +55,11 @@ for (const [port, name] of [...Object.entries(ports), ...Object.entries(optional
 for (let attempt = 0; attempt < 50 && stopped.some(({ port }) => listeners(port).length); attempt += 1) {
   await sleep(100);
 }
-for (const { port, name, pid } of stopped) {
+for (const { port, name, pid, orphaned } of stopped) {
   if (listeners(port).length) {
     process.kill(pid, 'SIGKILL');
   }
-  console.log(`Stopped the ${name} on port ${port}.`);
+  console.log(`Stopped the ${name} on port ${port}${orphaned ? ' left running from a deleted folder' : ''}.`);
 }
 if (!stopped.length && !blocked) console.log('No Kopi dev servers were running.');
 process.exit(blocked ? 1 : 0);

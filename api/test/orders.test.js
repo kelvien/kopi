@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  businessDate, createOrder as placeOrder, listActiveOrders, nextOrderNumber, orderLockId, orderLockStaleMs, validateOrder,
+  businessDate, completeOwnOrder, createOrder as placeOrder, listActiveOrders, maxCustomerNoteLength,
+  nextOrderNumber, orderLockId, orderLockStaleMs, publicCustomerOrder, updateOwnCustomerNote, validateOrder,
 } from '../src/orders.js';
 import { memoryRepositories } from './memory-repositories.js';
 
@@ -25,8 +26,35 @@ function memoryRepository() {
     async read(id) { return documents.get(id); },
     async hasActiveOrder(phone) {
       return [...documents.values()].some((order) => (
-        order.customer.phone === phone && ['received', 'preparing', 'ready'].includes(order.status)
+        order.customer.phone === phone
+        && (['received', 'preparing', 'ready'].includes(order.status)
+          || (order.status === 'picked-up' && order.isCompleted !== true))
       ));
+    },
+    async findCustomerOrder(phone, number) {
+      return [...documents.values()].find((order) => order.customer.phone === phone
+        && (['received', 'preparing', 'ready'].includes(order.status)
+          || (order.status === 'picked-up' && order.isCompleted !== true))
+        && (number === undefined || (order.number ?? null) === number));
+    },
+    async setCustomerNote(id, phone, customerNote, updatedAt) {
+      const order = documents.get(id);
+      if (!order || order.customer.phone !== phone || order.status !== 'picked-up' || order.isCompleted === true) return undefined;
+      Object.assign(order, { customerNote, updatedAt });
+      return order;
+    },
+    async completeOrder(id, completedAt, by, phone) {
+      const order = documents.get(id);
+      if (!order) return undefined;
+      if ((by === 'customer' && order.customer.phone !== phone) || order.status !== 'picked-up' || order.isCompleted === true) {
+        throw Object.assign(new Error('Precondition failed.'), { code: 412 });
+      }
+      Object.assign(order, {
+        isCompleted: true,
+        updatedAt: completedAt,
+        statusHistory: [...order.statusHistory, { status: 'completed', at: completedAt, by }],
+      });
+      return order;
     },
   };
 }
@@ -43,6 +71,8 @@ test('stores customer details but never returns them in the order confirmation',
   assert.equal(result.status, 201);
   assert.equal(repository.documents.get(request.requestId).customer.name, 'Customer');
   assert.equal(repository.documents.get(request.requestId).status, 'received');
+  assert.equal(repository.documents.get(request.requestId).customerNote, null);
+  assert.equal(repository.documents.get(request.requestId).isCompleted, false);
   assert.deepEqual(repository.documents.get(request.requestId).statusHistory.map((entry) => entry.status), ['received']);
   assert.deepEqual(Object.keys(result.jsonBody.order).sort(), [
     'caffeine', 'coffee', 'creamer', 'createdAt', 'id', 'number', 'status',
@@ -162,13 +192,20 @@ test('queue returns every active order in FIFO order with drink details, masking
     ...(i > 0 && { customer: { name: 'Other Customer', phone: '+19998887777' } }),
   })).reverse();
   source.push({ ...base, status: 'cancelled' }, { ...base, status: 'picked-up' });
-  const repository = { listActive: async () => source };
+  const repository = {
+    listActive: async () => source,
+    findCustomerOrder: async (phone) => source.find((order) => order.customer?.phone === phone),
+  };
   const result = await listActiveOrders({ phone: '+1 (234) 567-8900' }, repository, allowAll);
   assert.equal(result.status, 200);
   assert.equal(result.jsonBody.orders.length, 205);
   assert.deepEqual(result.jsonBody.orders[0], {
     name: 'Test Customer', coffee: 'latte', caffeine: 2, creamer: { flavor: 'gingerbread', amount: 50 },
     status: 'received', createdAt: '2026-12-12T00:00:00.000Z', number: null, mine: true,
+  });
+  assert.deepEqual(result.jsonBody.customerOrder, {
+    number: null, coffee: 'latte', caffeine: 2, creamer: { flavor: 'gingerbread', amount: 50 },
+    status: 'received', createdAt: '2026-12-12T00:00:00.000Z', beans: [], statusHistory: [], customerNote: null,
   });
   assert.deepEqual(result.jsonBody.orders[1].name, '***********mer');
   assert.equal(result.jsonBody.orders[1].mine, false);
@@ -184,7 +221,10 @@ test('queue hides the last two characters of short names and keeps the suffix fo
   const order = (name, phone) => ({
     customer: { name, phone }, coffee: 'cortado', caffeine: 0, creamer: null, status: 'ready', createdAt: '2026-12-12T01:00:00Z',
   });
-  const repository = { listActive: async () => [order('Alex', request.phone), ...names.map((name) => order(name, '+19998887777'))] };
+  const repository = {
+    listActive: async () => [order('Alex', request.phone), ...names.map((name) => order(name, '+19998887777'))],
+    findCustomerOrder: async () => undefined,
+  };
   const result = await listActiveOrders({ phone: request.phone }, repository, allowAll);
   assert.deepEqual(result.jsonBody.orders.map((o) => o.name), [
     'Alex', '', '*', '**', 'S**', 'A\u{1F600}**', '**mie', '*********😀😁😂',
@@ -196,8 +236,8 @@ test('queue hides the last two characters of short names and keeps the suffix fo
 
 test('queue is empty for customers without an order in progress', async () => {
   const others = [{ customer: { name: 'Someone Else', phone: '+19998887777' }, coffee: 'latte', caffeine: 2, creamer: null, status: 'received', createdAt: '2026-12-12T01:00:00Z' }];
-  const repository = { listActive: async () => others };
-  assert.deepEqual((await listActiveOrders({ phone: request.phone }, repository, allowAll)).jsonBody, { orders: [] });
+  const repository = { listActive: async () => others, findCustomerOrder: async () => undefined };
+  assert.deepEqual((await listActiveOrders({ phone: request.phone }, repository, allowAll)).jsonBody, { orders: [], customerOrder: null });
   assert.equal((await listActiveOrders({ phone: '+19998887777' }, repository, allowAll)).jsonBody.orders.length, 1);
 });
 
@@ -236,8 +276,10 @@ test('blocks a new order while the customer has one in progress, but still answe
   assert.equal((await createOrder(otherCustomer, repository, allowAll, undefined, nextNumber)).status, 201);
   for (const [status, id] of [['picked-up', another.requestId], ['cancelled', '33333333-3333-4333-8333-333333333333']]) {
     repository.documents.get(request.requestId).status = status;
+    repository.documents.get(request.requestId).isCompleted = status === 'picked-up';
     assert.equal((await createOrder({ ...another, requestId: id }, repository, allowAll, undefined, nextNumber)).status, 201);
     repository.documents.get(id).status = 'picked-up';
+    repository.documents.get(id).isCompleted = true;
   }
 });
 
@@ -251,7 +293,9 @@ function slowRepository() {
   repository.hasActiveOrder = async (phone) => {
     await pause();
     return [...repository.documents.values()].some((order) => (
-      order.customer.phone === phone && ['received', 'preparing', 'ready'].includes(order.status)
+      order.customer.phone === phone
+      && (['received', 'preparing', 'ready'].includes(order.status)
+        || (order.status === 'picked-up' && order.isCompleted !== true))
     ));
   };
   return repository;
@@ -280,15 +324,58 @@ test('simultaneous retries of one request all return the same order, and other r
   assert.equal(repository.documents.size, 1);
 });
 
-test('the lock passes to a new order once the held order is picked up or cancelled', async () => {
+test('the lock passes to a new order once the held order is completed or cancelled', async () => {
   const repository = slowRepository();
   await createOrder(request, repository, allowAll);
   repository.documents.get(request.requestId).status = 'picked-up';
+  repository.documents.get(request.requestId).isCompleted = true;
   const results = await Promise.all(requestIds.map((requestId) => createOrder({ ...request, requestId }, repository, allowAll)));
   assert.equal(results.filter((result) => result.status === 201).length, 1);
   assert.equal(repository.documents.size, 2);
   assert.equal((await repository.locks.read(orderLockId(request.phone))).orderId,
     results.find((result) => result.status === 201).jsonBody.order.id);
+});
+
+test('a picked-up order stays locked until its customer completes the receipt', async () => {
+  const repository = memoryRepository();
+  const placed = await createOrder(request, repository, allowAll, undefined, async () => 'K-001');
+  const pickedUpAt = new Date().toISOString();
+  repository.documents.get(request.requestId).status = 'picked-up';
+  repository.documents.get(request.requestId).statusHistory.push({ status: 'picked-up', at: pickedUpAt });
+  const another = { ...request, requestId: requestIds[0] };
+  assert.equal((await createOrder(another, repository, allowAll)).status, 409);
+
+  const note = await updateOwnCustomerNote(
+    { phone: request.phone, number: 'K-001', customerNote: '  My pickup note  ' },
+    repository,
+    allowAll,
+    new Date('2026-12-13T18:00:00Z'),
+  );
+  assert.equal(note.status, 200);
+  assert.equal(note.jsonBody.order.customerNote, 'My pickup note');
+  assert.deepEqual(publicCustomerOrder(repository.documents.get(request.requestId)).beans, []);
+  assert.equal((await updateOwnCustomerNote(
+    { phone: '+19998887777', number: 'K-001', customerNote: 'private' }, repository, allowAll,
+  )).status, 409);
+  assert.equal((await updateOwnCustomerNote(
+    { phone: request.phone, number: 'K-001', customerNote: 'x'.repeat(maxCustomerNoteLength + 1) },
+    repository, allowAll,
+  )).status, 400);
+
+  const completed = await completeOwnOrder(
+    { phone: request.phone, number: 'K-001' },
+    repository,
+    allowAll,
+    new Date('2026-12-13T18:01:00Z'),
+  );
+  assert.deepEqual(completed, { status: 200, jsonBody: { completed: true } });
+  const saved = repository.documents.get(request.requestId);
+  assert.equal(saved.isCompleted, true);
+  assert.deepEqual(saved.statusHistory.at(-1), {
+    status: 'completed', at: '2026-12-13T18:01:00.000Z', by: 'customer',
+  });
+  assert.equal((await createOrder(another, repository, allowAll)).status, 201);
+  assert.equal(placed.jsonBody.order.number, 'K-001');
 });
 
 test('a lock for an order that was never saved blocks briefly, then frees up', async () => {

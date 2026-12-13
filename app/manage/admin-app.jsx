@@ -1,13 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Alert, Badge, Button, Card, Container, Group, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, checkPhone, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote,
-  updateAdminOrderStatus, uploadAdminOrderPhoto,
+  apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderGrind,
+  updateAdminOrderNote, updateAdminOrderStatus, uploadAdminOrderPhoto,
 } from '../api-client';
 import MenuManager from './menu-manager';
 import ReadyPhotoDialog from './ready-photo';
@@ -33,11 +33,18 @@ const actionLabelOf = (value) => value === 'ready'
   : statuses.find((option) => option.value === value)?.label ?? value;
 
 // Buttons for moving an order one step back or forward, or cancelling it.
-function actionsFor(status) {
+function actionsFor(order) {
+  const { status } = order;
   if (status === 'cancelled') return [{ status: 'received', label: 'Reopen', variant: 'default' }];
   const index = flow.indexOf(status);
   const actions = [];
-  if (index > 0) actions.push({ status: flow[index - 1], label: `← ${actionLabelOf(flow[index - 1])}`, variant: 'default' });
+  if (index > 0) {
+    const previous = flow[index - 1];
+    const keepPhoto = previous === 'ready' && !!order.photoId;
+    actions.push({
+      status: previous, label: `← ${keepPhoto ? 'Ready (keep photo)' : actionLabelOf(previous)}`, variant: 'default', keepPhoto,
+    });
+  }
   if (index >= 0 && index < flow.length - 1) {
     actions.push({ status: flow[index + 1], label: `${actionLabelOf(flow[index + 1])} →`, variant: 'filled', color: coffeeBrown });
   }
@@ -159,6 +166,9 @@ export default function AdminApp() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState({});
+  const savingOrder = Object.values(saving).some(Boolean);
+  // A late refresh must not overwrite a newer refresh or order save.
+  const loadRevision = useRef(0);
   const [tab, setTab] = useState('current');
   const [photoAction, setPhotoAction] = useState(null);
   const photoOrderId = photoAction?.id;
@@ -194,20 +204,26 @@ export default function AdminApp() {
   }, [router]);
 
   // Admin access was removed meanwhile; the order page rechecks the number.
-  const leaveAdmin = useCallback(() => router.replace('/'), [router]);
+  const leaveAdmin = useCallback(() => {
+    loadRevision.current += 1;
+    router.replace('/');
+  }, [router]);
 
   function signOut() {
+    loadRevision.current += 1;
     clearStoredPhone();
     router.replace('/start/');
   }
 
   const load = useCallback(async (credentials, signal) => {
+    const revision = ++loadRevision.current;
     setLoading(true);
     setError('');
     try {
-      setOrders(await fetchAdminOrders(credentials, signal));
+      const next = await fetchAdminOrders(credentials, signal);
+      if (revision === loadRevision.current && !signal?.aborted) setOrders(next);
     } catch (loadError) {
-      if (loadError.name === 'AbortError') return;
+      if (loadError.name === 'AbortError' || signal?.aborted || revision !== loadRevision.current) return;
       if (loadError.status === 401) leaveAdmin();
       else setError(loadError.message);
     } finally {
@@ -216,33 +232,35 @@ export default function AdminApp() {
   }, [leaveAdmin]);
 
   useEffect(() => {
-    if (!admin || !apiConfigured) return;
+    if (!admin || !apiConfigured || !orderTab || savingOrder || photoAction) return;
     const controller = new AbortController();
-    load(admin, controller.signal);
-    return () => controller.abort();
-  }, [admin, load]);
+    let pending = false;
+    const refresh = async () => {
+      if (document.visibilityState === 'hidden' || pending) return;
+      pending = true;
+      await load(admin, controller.signal);
+      pending = false;
+    };
+    refresh();
+    const interval = tab === 'past' ? setInterval(refresh, 5000) : undefined;
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [admin, load, tab, orderTab, savingOrder, photoAction]);
 
   async function changeStatus(id, status) {
-    setSaving((current) => ({ ...current, [id]: true }));
-    setError('');
     const from = orders?.find((order) => order.id === id)?.status;
-    try {
-      const updated = await updateAdminOrderStatus(admin, id, status, from);
-      setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
-    } catch (saveError) {
-      if (saveError.status === 401) leaveAdmin();
-      else if (saveError.status === 409) {
-        // The order changed meanwhile, for example the customer cancelled it; show its current status.
-        await load(admin);
-        setError(saveError.message);
-      } else setError(saveError.message);
-    } finally {
-      setSaving((current) => ({ ...current, [id]: false }));
-    }
+    return saveOrder(id, () => updateAdminOrderStatus(admin, id, status, from));
   }
 
   // Errors are shown in the photo dialog; returns false if admin access was removed.
   async function uploadPhoto(photo) {
+    loadRevision.current += 1;
     const id = photoOrderId;
     try {
       const updated = await uploadAdminOrderPhoto(admin, id, photo);
@@ -262,8 +280,9 @@ export default function AdminApp() {
     await changeStatus(id, 'ready');
   }
 
-  // Saves a note or grind size; returns whether it was saved.
+  // Saves an order change; returns whether it was saved.
   async function saveOrder(id, update) {
+    loadRevision.current += 1;
     setSaving((current) => ({ ...current, [id]: true }));
     setError('');
     try {
@@ -272,7 +291,10 @@ export default function AdminApp() {
       return true;
     } catch (saveError) {
       if (saveError.status === 401) leaveAdmin();
-      else setError(saveError.message);
+      else if (saveError.status === 409) {
+        await load(admin);
+        setError(saveError.message);
+      } else setError(saveError.message);
       return false;
     } finally {
       setSaving((current) => ({ ...current, [id]: false }));
@@ -288,7 +310,7 @@ export default function AdminApp() {
           {admin && (
             <Group gap="xs">
               {orderTab && (
-                <Button variant="light" color={coffeeBrown} loading={loading} onClick={() => load(admin)}>Refresh</Button>
+                <Button variant="light" color={coffeeBrown} loading={loading} disabled={savingOrder || !!photoAction} onClick={() => load(admin)}>Refresh</Button>
               )}
               <Button variant="subtle" color="gray" onClick={signOut}>Sign out</Button>
             </Group>
@@ -328,6 +350,7 @@ export default function AdminApp() {
                               {order.number && <Text fw={700} c={coffeeBrown}>{order.number}</Text>}
                               <Text fw={600}>{order.name}</Text>
                               <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
+                              {order.isCompleted && <Badge color="green" variant="light">Completed</Badge>}
                             </Group>
                             <Text size="sm">{describe(order)}</Text>
                             {order.beans.map((bean) => (
@@ -397,21 +420,37 @@ export default function AdminApp() {
                           saving={!!saving[order.id]}
                           onSave={(note) => saveOrder(order.id, () => updateAdminOrderNote(admin, order.id, note))}
                         />
+                        {tab === 'past' && order.customerNote && (
+                          <Stack gap={2}>
+                            <Text size="sm" fw={600}>Customer note</Text>
+                            <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{order.customerNote}</Text>
+                          </Stack>
+                        )}
                         <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
-                          {actionsFor(order.status).map((action) => (
+                          {actionsFor(order).map((action) => (
                             <Button
                               key={action.status}
                               size="xs"
                               variant={action.variant}
                               color={action.color}
                               disabled={saving[order.id]}
-                              onClick={() => (action.status === 'ready'
+                              onClick={() => (action.status === 'ready' && !action.keepPhoto
                                 ? setPhotoAction({ id: order.id, ready: true })
                                 : changeStatus(order.id, action.status))}
                             >
                               {action.label}
                             </Button>
                           ))}
+                          {order.status === 'picked-up' && order.isCompleted === false && (
+                            <Button
+                              size="xs"
+                              color={coffeeBrown}
+                              disabled={saving[order.id]}
+                              onClick={() => saveOrder(order.id, () => completeAdminOrder(admin, order.id))}
+                            >
+                              Complete order
+                            </Button>
+                          )}
                         </Group>
                       </Stack>
                     </Card>

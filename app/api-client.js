@@ -29,18 +29,35 @@ export function submitOrder(order) {
 
 // passcode is the admin promo code from the phone cookie; admin numbers are rejected without it.
 export async function fetchActiveOrders(phone, passcode, signal) {
-  const { orders } = await request('/orders/queue', {
+  const { orders, customerOrder } = await request('/orders/queue', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone, passcode: passcode || undefined }),
     signal,
   });
-  return orders;
+  return { orders, customerOrder };
 }
 
 // Cancels the caller's own in-progress order; number is the order number on their queue row (or null).
 export function cancelOrder(phone, passcode, number) {
   return request('/orders/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, passcode: passcode || undefined, number }),
+  });
+}
+
+export async function saveCustomerOrderNote(phone, passcode, number, customerNote) {
+  const { order } = await request('/orders/customer-note', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, passcode: passcode || undefined, number, customerNote }),
+  });
+  return order;
+}
+
+export function completeCustomerOrder(phone, passcode, number) {
+  return request('/orders/complete', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone, passcode: passcode || undefined, number }),
@@ -86,6 +103,14 @@ export async function updateAdminOrderStatus(admin, id, status, from) {
     method: 'PATCH',
     headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ status, from }),
+  });
+  return order;
+}
+
+export async function completeAdminOrder(admin, id) {
+  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/complete`, {
+    method: 'POST',
+    headers: adminHeaders(admin),
   });
   return order;
 }
