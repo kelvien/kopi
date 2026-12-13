@@ -12,6 +12,7 @@ away. Old `/order/` links, notifications, and Home Screen installs
 redirect to `/`.
 While the API checks the number, a full-screen latte wave with a waving white
 foam layer fills halfway with "Something is brewing".
+The message appears once the wave reaches halfway, rather than before the coffee rises.
 It drains on failure or fills completely before opening the order page on
 success. Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the phone field to continue to the order
