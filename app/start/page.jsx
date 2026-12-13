@@ -97,7 +97,7 @@ export default function Page() {
           </header>
           <TextInput
             ref={input}
-            label="WhatsApp phone number"
+            label="Phone number"
             description="11 digits including the country code"
             placeholder="+1 (234) 567-8901"
             type="tel"
