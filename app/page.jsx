@@ -34,11 +34,12 @@ export default function OrderPage() {
     checkPhone(stored.phone, controller.signal).then(async ({ name = null }) => {
       if (controller.signal.aborted) return;
       const current = name === stored.name ? stored : storeCustomer(stored.phone, name);
-      // Customers with an order in progress go straight to the queue. If the check fails, show the
-      // form anyway: the API still rejects a second order.
-      const orders = await fetchActiveOrders(current.phone, controller.signal).catch(() => []);
+      // Customers with an active order or uncompleted pickup receipt go straight to /orders/.
+      // If the check fails, show the form anyway: the API still rejects a second order.
+      const { customerOrder } = await fetchActiveOrders(current.phone, controller.signal)
+        .catch(() => ({ customerOrder: null }));
       if (controller.signal.aborted) return;
-      if (orders.some((order) => order.mine)) {
+      if (customerOrder) {
         leave('/orders/');
         return;
       }

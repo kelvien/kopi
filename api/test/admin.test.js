@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isAdmin, listOrders, maxNoteLength, parsePasscodes, prepDurationMs, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, updateOrderStatus,
+  completeOrder, isAdmin, listOrders, maxNoteLength, parsePasscodes, prepDurationMs, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, updateOrderStatus,
 } from '../src/admin.js';
 import { publicOrder } from '../src/orders.js';
+import { memoryRepositories } from './memory-repositories.js';
 
 const passcodeA = 'a'.repeat(8);
 const passcodeB = 'b'.repeat(40);
@@ -100,6 +101,57 @@ test('a stale status change cannot revive a cancelled order, but an explicit reo
   assert.equal(reopened.status, 200);
   assert.equal(reopened.jsonBody.order.status, 'received');
   assert.equal((await updateOrderStatus(id, { status: 'preparing', from: 'received' }, repository)).status, 200);
+});
+
+test('admins complete picked-up receipts, including legacy orders, without changing status or notes', async () => {
+  for (const completion of [{ isCompleted: false }, {}]) {
+    const { orders } = memoryRepositories();
+    const pickedUp = {
+      ...order,
+      ...completion,
+      status: 'picked-up',
+      statusHistory: [{ status: 'picked-up', at: order.createdAt }],
+      note: 'Admin note',
+      customerNote: 'Customer note',
+    };
+    await orders.create(pickedUp);
+    assert.equal((await listOrders(orders)).jsonBody.orders[0].isCompleted, false);
+
+    const now = new Date('2026-12-13T20:00:00Z');
+    const result = await completeOrder(id.toUpperCase(), orders, now);
+    assert.equal(result.status, 200);
+    assert.equal(result.jsonBody.order.isCompleted, true);
+    assert.equal(result.jsonBody.order.status, 'picked-up');
+    assert.equal(result.jsonBody.order.customerNote, 'Customer note');
+    assert.equal(result.jsonBody.order.note, 'Admin note');
+    assert.deepEqual(await orders.read(id), {
+      ...pickedUp,
+      isCompleted: true,
+      updatedAt: now.toISOString(),
+      statusHistory: [...pickedUp.statusHistory, { status: 'completed', at: now.toISOString(), by: 'admin' }],
+    });
+    assert.equal((await listOrders(orders)).jsonBody.orders[0].isCompleted, true);
+  }
+});
+
+test('admin completion rejects unfinished, cancelled, missing, and already completed orders', async () => {
+  for (const state of [
+    { status: 'received' }, { status: 'preparing' }, { status: 'ready' },
+    { status: 'cancelled' }, { status: 'picked-up', isCompleted: true },
+  ]) {
+    const { orders } = memoryRepositories();
+    const existing = { ...order, ...state };
+    await orders.create(existing);
+    assert.equal((await completeOrder(id, orders)).status, 409);
+    assert.deepEqual(await orders.read(id), existing);
+  }
+  const { orders } = memoryRepositories();
+  for (const missing of ['bad', null, id]) {
+    assert.equal((await completeOrder(missing, orders)).status, 404);
+  }
+  await assert.rejects(completeOrder(id, {
+    completeOrder: async () => { throw new Error('Database unavailable'); },
+  }), /Database unavailable/);
 });
 
 test('offers every saved status change for notification, and a failed notification still saves the status', async () => {

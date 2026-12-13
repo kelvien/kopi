@@ -102,7 +102,7 @@ export default function OrderApp({ phone, name }) {
   const [greeting, setGreeting] = useState('Good Morning');
   const [beans, setBeans] = useState(null);
   const [orderError, setOrderError] = useState('');
-  // The customer's own received, preparing, or ready order; another can't be placed until it's picked up.
+  // The customer's own active order or uncompleted pickup receipt blocks another order.
   const [activeOrder, setActiveOrder] = useState(null);
   const pendingRequest = useRef(null);
   const submitting = useRef(false);
@@ -117,8 +117,8 @@ export default function OrderApp({ phone, name }) {
     setGreeting(getGreeting());
   }, []);
 
-  const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, signal).then((orders) => {
-    if (!signal?.aborted) setActiveOrder(orders.find((order) => order.mine) ?? null);
+  const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, signal).then(({ customerOrder }) => {
+    if (!signal?.aborted) setActiveOrder(customerOrder);
   }, () => {}), [phone]);
 
   // The API also rejects a second order, so a failed check only skips the early notice.
@@ -201,8 +201,13 @@ export default function OrderApp({ phone, name }) {
                 <Stack gap="xs" align="flex-start">
                   <span>
                     Your order {activeOrder.number && <strong>{activeOrder.number}</strong>} is{' '}
-                    {activeOrder.status === 'received' ? 'received' : activeOrder.status === 'preparing' ? 'being prepared' : 'ready for pickup'}.
-                    You can place another order once it has been picked up.
+                    {activeOrder.status === 'received' ? 'received'
+                      : activeOrder.status === 'preparing' ? 'being prepared'
+                        : activeOrder.status === 'picked-up' ? 'picked up'
+                          : 'ready for pickup'}.
+                    {activeOrder.status === 'picked-up'
+                      ? 'Choose “See you later” on your receipt to place another order.'
+                      : 'After pickup, complete your receipt to place another order.'}
                   </span>
                 </Stack>
               </Alert>

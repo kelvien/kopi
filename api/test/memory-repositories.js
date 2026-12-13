@@ -64,8 +64,16 @@ export function memoryRepositories() {
       listActive: async () => [...orders.values()]
         .filter((order) => ['received', 'preparing', 'ready'].includes(order.status))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      findCustomerOrder: async (phone, number) => [...orders.values()]
+        .filter((order) => order.customer.phone === phone
+          && (['received', 'preparing', 'ready'].includes(order.status)
+            || (order.status === 'picked-up' && order.isCompleted !== true))
+          && (number === undefined || (order.number ?? null) === number))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0],
       hasActiveOrder: async (phone) => [...orders.values()]
-        .some((order) => order.customer.phone === phone && ['received', 'preparing', 'ready'].includes(order.status)),
+        .some((order) => order.customer.phone === phone
+          && (['received', 'preparing', 'ready'].includes(order.status)
+            || (order.status === 'picked-up' && order.isCompleted !== true))),
       async updateStatus(id, status, updatedAt, from) {
         const order = orders.get(id);
         if (!order) return undefined;
@@ -95,6 +103,28 @@ export function memoryRepositories() {
         const order = orders.get(id);
         if (!order) return undefined;
         const updated = { ...order, note };
+        orders.set(id, updated);
+        return updated;
+      },
+      async setCustomerNote(id, phone, customerNote, updatedAt) {
+        const order = orders.get(id);
+        if (!order || order.customer.phone !== phone || order.status !== 'picked-up' || order.isCompleted === true) return undefined;
+        const updated = { ...order, customerNote, updatedAt };
+        orders.set(id, updated);
+        return updated;
+      },
+      async completeOrder(id, completedAt, by, phone) {
+        const order = orders.get(id);
+        if (!order) return undefined;
+        if ((by === 'customer' && order.customer.phone !== phone) || order.status !== 'picked-up' || order.isCompleted === true) {
+          throw Object.assign(new Error('Precondition failed.'), { code: 412 });
+        }
+        const updated = {
+          ...order,
+          isCompleted: true,
+          updatedAt: completedAt,
+          statusHistory: [...order.statusHistory, { status: 'completed', at: completedAt, by }],
+        };
         orders.set(id, updated);
         return updated;
       },

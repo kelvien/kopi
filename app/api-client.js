@@ -28,18 +28,35 @@ export function submitOrder(order) {
 }
 
 export async function fetchActiveOrders(phone, signal) {
-  const { orders } = await request('/orders/queue', {
+  const { orders, customerOrder } = await request('/orders/queue', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone }),
     signal,
   });
-  return orders;
+  return { orders, customerOrder };
 }
 
 // Cancels the caller's own in-progress order; number is the order number on their queue row (or null).
 export function cancelOrder(phone, number) {
   return request('/orders/cancel', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, number }),
+  });
+}
+
+export async function saveCustomerOrderNote(phone, number, customerNote) {
+  const { order } = await request('/orders/customer-note', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, number, customerNote }),
+  });
+  return order;
+}
+
+export function completeCustomerOrder(phone, number) {
+  return request('/orders/complete', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone, number }),
@@ -84,6 +101,14 @@ export async function updateAdminOrderStatus(passcode, id, status, from) {
     method: 'PATCH',
     headers: adminHeaders(passcode, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ status, from }),
+  });
+  return order;
+}
+
+export async function completeAdminOrder(passcode, id) {
+  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/complete`, {
+    method: 'POST',
+    headers: adminHeaders(passcode),
   });
   return order;
 }

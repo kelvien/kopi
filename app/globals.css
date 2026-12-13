@@ -33,6 +33,16 @@ html {
   background-color: #f6e7d4;
 }
 
+.order-receipt {
+  border-style: dashed;
+  border-color: #795332;
+  background-color: #fffaf3;
+}
+
+.order-receipt__header {
+  text-align: center;
+}
+
 .dev-phone-reset {
   position: fixed;
   top: calc(var(--mantine-spacing-sm) + env(safe-area-inset-top, 0px));

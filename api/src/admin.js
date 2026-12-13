@@ -5,6 +5,10 @@ export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'ca
 export const minPasscodeLength = 8;
 export const maxNoteLength = 500;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const orderChanged = {
+  status: 409,
+  jsonBody: { error: 'This order changed since you loaded it. Refresh and try again.' },
+};
 
 // ADMIN_PASSCODES holds one passcode per admin, separated by commas.
 export function parsePasscodes(setting) {
@@ -84,6 +88,7 @@ export function adminOrder(order) {
     name: order.customer?.name ?? '',
     phone: order.customer?.phone ?? '',
     status: order.status,
+    isCompleted: order.isCompleted === true,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
@@ -91,6 +96,7 @@ export function adminOrder(order) {
     // Some earlier half-caff orders saved the grind as beans.halfCaffGrindSize.
     halfCaffGrindSize: order.caffeine === 1 ? order.halfCaffBlend?.grindSize ?? order.beans?.halfCaffGrindSize ?? null : null,
     note: typeof order.note === 'string' && order.note ? order.note : null,
+    customerNote: typeof order.customerNote === 'string' && order.customerNote ? order.customerNote : null,
     photoId: order.photo?.id ?? null,
   };
 }
@@ -127,7 +133,7 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
     order = await repository.updateStatus(id.toLowerCase(), body.status, new Date().toISOString(), body.from);
   } catch (error) {
     if (error.code !== 412) throw error;
-    return { status: 409, jsonBody: { error: 'This order changed since you loaded it. Refresh and try again.' } };
+    return orderChanged;
   }
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   // The status change is already saved, so a failed notification must not fail the request.
@@ -136,6 +142,21 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   } catch {
     // notifyCustomer reports its own failures.
   }
+  return { status: 200, jsonBody: { order: adminOrder(order) } };
+}
+
+export async function completeOrder(id, repository, now = new Date()) {
+  if (typeof id !== 'string' || !uuid.test(id)) {
+    return { status: 404, jsonBody: { error: 'Order not found.' } };
+  }
+  let order;
+  try {
+    order = await repository.completeOrder(id.toLowerCase(), now.toISOString(), 'admin');
+  } catch (error) {
+    if (error.code !== 412) throw error;
+    return orderChanged;
+  }
+  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
 
