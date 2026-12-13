@@ -9,9 +9,9 @@ import CoffeeOverlay, { brewingMessage, carryCoffeeOver, runCoffeeWave } from '.
 import { rememberOrder } from './order-confirmation';
 
 const coffeeBrown = '#795332';
-const fillDurationMs = 700;
+const fillDurationMs = 400;
 // Extra time the half-full wave stays up so the brewing message can be read.
-const messageHoldMs = 1000;
+const messageHoldMs = 400;
 
 const coffeeOptions = [
   { value: 'latte', label: 'Latte', composition: '1 cup of milk + espresso' },

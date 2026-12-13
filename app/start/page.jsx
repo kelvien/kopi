@@ -11,8 +11,8 @@ import CoffeeOverlay, {
 import { getStoredCustomer, storeCustomer } from '../phone-cookie';
 import { editPhone, formatPhone, pastedPhone } from '../phone-input';
 
-const fillDurationMs = 700;
-const carryOverDrainMs = 1100;
+const fillDurationMs = 400;
+const carryOverDrainMs = 400;
 export default function Page() {
   const router = useRouter();
   const [digits, setDigits] = useState('');

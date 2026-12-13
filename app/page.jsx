@@ -9,7 +9,7 @@ import DevPhoneReset from './dev-phone-reset';
 import OrderApp from './order-app';
 import { clearStoredPhone, getStoredCustomer, storeCustomer } from './phone-cookie';
 
-const drainDurationMs = 700;
+const drainDurationMs = 400;
 
 export default function OrderPage() {
   const [customer, setCustomer] = useState(null);

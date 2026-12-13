@@ -8,7 +8,7 @@ let carryOver = false;
 
 export const brewingMessage = 'Something is brewing';
 // How long the full coffee stays up before draining, so the brewing message can be read.
-export const brewingHoldMs = 1000;
+export const brewingHoldMs = 400;
 export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 // Two frames ensure the empty state is painted before the fill transition starts.
 export const nextPaint = () => new Promise((resolve) => {
@@ -45,8 +45,9 @@ export function useCoffeeCover(duration) {
 
   useEffect(() => {
     mountedAt.current = Date.now();
-    carriedRef.current = carriedCoffeeOver();
+    carriedRef.current = carriedRef.current || carriedCoffeeOver();
     clearCoffeeCarryOver();
+    uncovering.current = false;
     const pending = timers.current;
     return () => pending.forEach(clearTimeout);
   }, []);
@@ -65,8 +66,13 @@ export function useCoffeeCover(duration) {
   const leave = useCallback(async (path) => {
     if (leaving.current) return;
     leaving.current = true;
+    if (stageRef.current === 'hidden') {
+      setStage('empty');
+      await nextPaint();
+    }
     if (stageRef.current !== 'full') {
       setStage('full');
+      await nextPaint();
       await wait(duration);
     }
     carryCoffeeOver();
@@ -86,6 +92,7 @@ export async function runCoffeeWave({ setStage, duration, task, minHoldMs = 0 })
   setStage('checking');
   const [result] = await Promise.allSettled([task(), wait(duration + minHoldMs)]);
   setStage(result.status === 'fulfilled' ? 'success' : 'failure');
+  await nextPaint();
   await wait(duration);
   return result;
 }
