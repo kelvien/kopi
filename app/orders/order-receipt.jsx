@@ -81,7 +81,7 @@ export default function OrderReceipt({ phone, passcode, order, onOrderUpdated, o
         <Paper component="form" withBorder p="md" onSubmit={saveNote}>
           <Stack gap="sm">
             <Textarea
-              label="Optional note"
+              label="Review (optional)"
               value={note}
               onChange={(event) => {
                 setNote(event.currentTarget.value);
