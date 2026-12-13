@@ -189,11 +189,18 @@ export default function OrderApp({ phone, passcode, name }) {
               <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting} 👋</h1>
             </header>
             {(beans?.caffeinated || beans?.decaf) && (
-              <Text className="bean-origin">
-                Today&apos;s coffee beans are from{' '}
-                {beans.caffeinated && <>(caffeinated) <BeanName bean={beans.caffeinated} /></>}
-                {beans.caffeinated && beans.decaf && ' and '}
-                {beans.decaf && <><BeanName bean={beans.decaf} /> (decaffeinated)</>}
+              <Text component="div" className="bean-origin">
+                Today&apos;s coffee beans:{' '}
+                {beans.caffeinated && beans.decaf ? (
+                  <ul>
+                    <li><BeanName bean={beans.caffeinated} /> (Caffeinated)</li>
+                    <li><BeanName bean={beans.decaf} /> (Decaffeinated)</li>
+                  </ul>
+                ) : beans.caffeinated ? (
+                  <><BeanName bean={beans.caffeinated} /> (Caffeinated)</>
+                ) : (
+                  <><BeanName bean={beans.decaf} /> (Decaffeinated)</>
+                )}
               </Text>
             )}
             {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}

@@ -139,8 +139,9 @@ rebuilding the site.
 Beans live in the Cosmos DB `menu` container. Each bean is either
 **caffeinated** or **decaf**, and the menu has up to one current bean of each
 type: a current caffeinated bean, a current decaf bean, or both. The order page
-shows them, for example "Today's coffee beans are from Peru and Swiss Water
-(decaf)".
+shows "Today's coffee beans:" followed by a list when both are available, such
+as "Peru (Caffeinated)" and "Swiss Water (Decaffeinated)". With only one bean,
+its name and type appear inline without a list.
 
 The easiest way to manage beans is the **Menu** tab on the
 [admin page](#admin-page): add a bean, choose its type, edit its name, link,

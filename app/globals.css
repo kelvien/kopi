@@ -212,6 +212,13 @@ html {
   font-weight: 700;
 }
 
+.bean-origin ul {
+  width: fit-content;
+  margin: var(--mantine-spacing-xs) auto 0;
+  padding-inline-start: 1.25em;
+  text-align: left;
+}
+
 .coffee-option {
   display: inline-flex;
   align-items: center;
