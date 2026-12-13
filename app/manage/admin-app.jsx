@@ -5,7 +5,7 @@ import {
   Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderNote, updateAdminOrderStatus,
+  apiConfigured, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus,
   uploadAdminOrderPhoto,
 } from '../api-client';
 import MenuManager from './menu-manager';
@@ -64,13 +64,12 @@ function describe(order) {
   return parts.join(' · ');
 }
 
-// Half-caff orders mix both beans, so the admin enters one grind size for the mix.
-function HalfCaffGrind({ order, saving, onSave }) {
+function OrderGrind({ label, value, saving, onSave }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
 
   function edit() {
-    setText(order.halfCaffGrindSize == null ? '' : String(order.halfCaffGrindSize));
+    setText(value == null ? '' : String(value));
     setEditing(true);
   }
 
@@ -83,7 +82,7 @@ function HalfCaffGrind({ order, saving, onSave }) {
     return (
       <form onSubmit={save}>
         <Group gap="xs" align="flex-end">
-          <TextInput label="Half-caff grind" size="xs" maxLength={40} value={text} onChange={(event) => setText(event.currentTarget.value)} data-autofocus />
+          <TextInput label={label} size="xs" maxLength={40} value={text} onChange={(event) => setText(event.currentTarget.value)} data-autofocus />
           <Button type="submit" size="xs" color={coffeeBrown} loading={saving}>Save</Button>
           <Button size="xs" variant="subtle" color="gray" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
         </Group>
@@ -93,9 +92,9 @@ function HalfCaffGrind({ order, saving, onSave }) {
 
   return (
     <Group gap="xs">
-      <Text size="sm">Half-caff grind {order.halfCaffGrindSize == null ? <Text span c="dimmed">not set</Text> : <b>{order.halfCaffGrindSize}</b>}</Text>
+      <Text size="sm">{label} {value == null ? <Text span c="dimmed">not set</Text> : <b>{value}</b>}</Text>
       <Button size="compact-xs" variant="subtle" color={coffeeBrown} disabled={saving} onClick={edit}>
-        {order.halfCaffGrindSize == null ? 'Set' : 'Edit'}
+        {value == null ? 'Set' : 'Edit'}
       </Button>
     </Group>
   );
@@ -158,8 +157,8 @@ export default function AdminApp() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState({});
   const [tab, setTab] = useState('current');
-  // The order whose "Ready" photo dialog is open.
-  const [photoOrderId, setPhotoOrderId] = useState(null);
+  const [photoAction, setPhotoAction] = useState(null);
+  const photoOrderId = photoAction?.id;
   const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
   const orderTab = orderTabs[tab];
   // Current orders are served oldest first (the API's order); past orders show the most recent first.
@@ -239,7 +238,7 @@ export default function AdminApp() {
       return true;
     } catch (uploadError) {
       if (uploadError.status !== 401) throw uploadError;
-      setPhotoOrderId(null);
+      setPhotoAction(null);
       signOut(uploadError.message);
       return false;
     }
@@ -247,11 +246,11 @@ export default function AdminApp() {
 
   async function markPhotoOrderReady() {
     const id = photoOrderId;
-    setPhotoOrderId(null);
+    setPhotoAction(null);
     await changeStatus(id, 'ready');
   }
 
-  // Saves a note or half-caff grind size; returns whether it was saved.
+  // Saves a note or grind size; returns whether it was saved.
   async function saveOrder(id, update) {
     setSaving((current) => ({ ...current, [id]: true }));
     setError('');
@@ -333,7 +332,7 @@ export default function AdminApp() {
                             {order.beans.map((bean) => (
                               <Text key={bean.type} size="sm">
                                 {bean.name}{bean.type === 'decaf' && ' (decaf)'}
-                                {bean.grindSize != null && <> · Grind <b>{bean.grindSize}</b></>}
+                                {bean.grindSize != null && !(tab === 'current' && order.caffeine !== 1) && <> · Grind <b>{bean.grindSize}</b></>}
                               </Text>
                             ))}
                             {order.prepMs != null && (
@@ -364,9 +363,30 @@ export default function AdminApp() {
                             View photo
                           </Button>
                         )}
+                        {tab === 'past' && (
+                          <Button
+                            size="xs"
+                            variant="light"
+                            color={coffeeBrown}
+                            disabled={saving[order.id]}
+                            style={{ alignSelf: 'flex-start' }}
+                            onClick={() => setPhotoAction({ id: order.id, ready: false })}
+                          >
+                            {order.photoId ? 'Replace photo' : 'Add photo'}
+                          </Button>
+                        )}
+                        {tab === 'current' && order.caffeine !== 1 && order.beans.length > 0 && (
+                          <OrderGrind
+                            label="Grind"
+                            value={order.beans[0].grindSize}
+                            saving={!!saving[order.id]}
+                            onSave={(size) => saveOrder(order.id, () => updateAdminOrderGrind(passcode, order.id, size || null))}
+                          />
+                        )}
                         {order.caffeine === 1 && (
-                          <HalfCaffGrind
-                            order={order}
+                          <OrderGrind
+                            label="Half-caff grind"
+                            value={order.halfCaffGrindSize}
                             saving={!!saving[order.id]}
                             onSave={(size) => saveOrder(order.id, () => updateAdminHalfCaffGrind(passcode, order.id, size || null))}
                           />
@@ -385,7 +405,7 @@ export default function AdminApp() {
                               color={action.color}
                               disabled={saving[order.id]}
                               onClick={() => (action.status === 'ready'
-                                ? setPhotoOrderId(order.id)
+                                ? setPhotoAction({ id: order.id, ready: true })
                                 : changeStatus(order.id, action.status))}
                             >
                               {action.label}
@@ -403,9 +423,9 @@ export default function AdminApp() {
       </Stack>
       <ReadyPhotoDialog
         order={photoOrder}
-        onClose={() => setPhotoOrderId(null)}
+        onClose={() => setPhotoAction(null)}
         onUpload={uploadPhoto}
-        onReady={markPhotoOrderReady}
+        onReady={photoAction?.ready ? markPhotoOrderReady : undefined}
       />
     </Container>
   );

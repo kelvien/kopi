@@ -2,7 +2,8 @@ import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
-  isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderNote, statusChangeCondition, updateOrderStatus,
+  isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
+  updateOrderStatus,
 } from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
 import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
@@ -124,6 +125,15 @@ function repository(setting) {
         return resource;
       } catch (error) {
         if (error.code === 404 || error.code === 412) return undefined;
+        throw error;
+      }
+    },
+    setGrindSize: async (id, path, size) => {
+      try {
+        const { resource } = await container.item(id, id).patch([{ op: 'set', path, value: size }]);
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
         throw error;
       }
     },
@@ -429,6 +439,15 @@ app.http('manageOrderNote', {
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
     setOrderNote(request.params.id, body, repository('COSMOS_CONTAINER'))
+  ))),
+});
+
+app.http('manageOrderGrind', {
+  route: 'manage/orders/{id}/grind',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => (
+    setOrderGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'))
   ))),
 });
 

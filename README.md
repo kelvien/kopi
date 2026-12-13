@@ -91,7 +91,7 @@ number, the customer's name, drink, caffeine level, creamer and sweetness
 highlighted. Other names of up to four characters have their last two
 characters replaced by `*` (`Alex` becomes `Al**`); longer names show only
 their last three characters (`Christoph` becomes `******oph`). The bold sans-serif
-greeting reads "Patience is virtue". The page opens fully covered by the coffee
+greeting reads "Brewing patience…". The page opens fully covered by the coffee
 overlay ("Something is brewing") and only drains once the customer's order is
 confirmed; any redirect away refills it first, so the list never flashes on
 screen. The list loads once when the page opens
@@ -231,7 +231,9 @@ orders (`grindSize` is `null` if that blend has no grind size yet):
 Later bean edits don't change past orders, and you can still group orders by
 bean. The admin page lists each order's beans with their grind sizes ("Grind
 12"), and half-caff orders show **Half-caff grind** with
-**Set**/**Edit** to change it for that order only.
+**Set**/**Edit** to change it for that order only. On the **Current order** tab,
+decaf and full-caff orders also show **Grind** with **Set**/**Edit**. Saving
+changes only that order's bean snapshot, not the menu bean; an empty value clears it.
 
 ## Admin page
 
@@ -259,12 +261,16 @@ search engines not to index it.
 ### Coffee photos
 
 Choosing **Ready (optional photo)** on an order opens **Snap the coffee**
-before the status changes. **Add photo** opens the camera on a phone, or a
-file picker on a computer. Choose
+before the status changes. **Take photo** opens the camera on a phone (or a
+file picker on a computer); **Upload photo** opens a picker for an existing image
+without requesting the camera. Choose
 **Save photo & mark ready**, or **Mark ready without photo** to skip the photo.
 The browser converts photos (including iPhone HEIC) to JPEG at up to 1600 pixels.
 On the order card, click **View photo** to open the full-size photo in a new tab.
-**Retake photo** replaces the order's photo.
+**Retake photo** or **Upload photo** replaces the order's photo.
+On the **Past orders** tab, **Add photo** (or **Replace photo**) opens the same
+photo choices with a **Save photo** action. This adds or replaces the photo
+without changing the order's status or sending a status notification.
 
 Photos are stored as `{photoId}.jpg` in the `coffee-photos` Blob container in
 the Functions storage account (Azurite locally). Unlike orders, they never
@@ -739,6 +745,10 @@ sets a pair's half-caff grind.
 `PUT /api/manage/orders/{id}/half-caff-grind` with `{ "halfCaffGrindSize": 13 }`
 sets the order's `halfCaffBlend.grindSize` without changing the menu blend
 (`null` clears it; non-half-caff orders return 400).
+`PUT /api/manage/orders/{id}/grind` with `{ "grindSize": 12 }` sets the
+decaf or full-caff order's saved bean grind without changing menu settings
+(`null` or an empty string clears it; half-caff orders and orders without
+a saved bean return 400). Both grind endpoints accept numbers or text up to 40 characters.
 `GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones }`, where
 `currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces

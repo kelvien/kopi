@@ -72,7 +72,7 @@ export default function OrdersPage() {
       <Container size="sm" py="xl">
         <Stack gap="lg">
           <header className="greeting">
-            <h1 className="greeting__text">Patience is virtue</h1>
+            <h1 className="greeting__text">Brewing patience…</h1>
           </header>
           <OrderConfirmation
             phone={phone}

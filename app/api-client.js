@@ -106,6 +106,10 @@ export async function updateAdminHalfCaffGrind(passcode, id, halfCaffGrindSize) 
   return order;
 }
 
+export async function updateAdminOrderGrind(passcode, id, grindSize) {
+  return (await sendAdminJson(passcode, `/manage/orders/${encodeURIComponent(id)}/grind`, 'PUT', { grindSize })).order;
+}
+
 // photo is a JPEG Blob.
 export async function uploadAdminOrderPhoto(passcode, id, photo) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/photo`, {
