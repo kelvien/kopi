@@ -269,6 +269,11 @@ tab closes the customer's receipt and allows them to order again, just like
 **See you later** on the receipt. The order keeps its `picked-up` status,
 gains a **Completed** badge, and records the completion time with `by: "admin"`
 in `statusHistory`. Orders completed by the customer show the same badge.
+The completion button disappears for either kind of completion. **Past orders**
+refreshes every five seconds while visible, and order lists refresh when the
+window regains focus or you switch between order tabs. Refreshing pauses during
+an order save or while the photo dialog is open. Customer receipt notes appear
+read-only under **Customer note**, separate from the editable admin-only note.
 
 ### Coffee photos
 
@@ -280,6 +285,10 @@ without requesting the camera. Choose
 The browser converts photos (including iPhone HEIC) to JPEG at up to 1600 pixels.
 On the order card, click **View photo** to open the full-size photo in a new tab.
 **Retake photo** or **Upload photo** replaces the order's photo.
+For a picked-up order with a saved photo, **Ready (keep photo)** moves it back
+to Ready directly without opening the photo dialog or uploading a photo.
+When the photo dialog is open with an existing photo, **Keep photo & mark ready**
+also leaves the saved photo untouched.
 On the **Past orders** tab, **Add photo** (or **Replace photo**) opens the same
 photo choices with a **Save photo** action. This adds or replaces the photo
 without changing the order's status or sending a status notification.
@@ -770,6 +779,8 @@ history entry with `by: "admin"` without changing the `picked-up` status or
 the customer's note. It returns 404 for a missing order and 409 if the order
 is not picked up or is already completed. Admin order responses include
 `isCompleted`, which defaults to `false` for older orders.
+Admin order responses also include `customerNote` (or `null` when absent);
+the admin-only `note` remains separate.
 `PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
 admin-only note (an empty string or `null` clears it).
 `PUT /api/manage/half-caff-blends` with

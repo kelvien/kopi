@@ -122,6 +122,8 @@ test('admins complete picked-up receipts, including legacy orders, without chang
     assert.equal(result.status, 200);
     assert.equal(result.jsonBody.order.isCompleted, true);
     assert.equal(result.jsonBody.order.status, 'picked-up');
+    assert.equal(result.jsonBody.order.customerNote, 'Customer note');
+    assert.equal(result.jsonBody.order.note, 'Admin note');
     assert.deepEqual(await orders.read(id), {
       ...pickedUp,
       isCompleted: true,

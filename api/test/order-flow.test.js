@@ -132,6 +132,9 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
   assert.equal(completed.isCompleted, true);
   assert.equal(completed.status, 'picked-up');
   assert.equal(completed.statusHistory.at(-1).status, 'completed');
+  const adminReceipt = (await listOrders(orders)).jsonBody.orders[0];
+  assert.equal(adminReceipt.isCompleted, true);
+  assert.equal(adminReceipt.customerNote, 'A perfect morning coffee.');
   assert.deepEqual((await listActiveOrders({ phone: samplePhone }, orders, allowed)).jsonBody, {
     orders: [], customerOrder: null,
   });

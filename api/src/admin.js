@@ -96,6 +96,7 @@ export function adminOrder(order) {
     // Some earlier half-caff orders saved the grind as beans.halfCaffGrindSize.
     halfCaffGrindSize: order.caffeine === 1 ? order.halfCaffBlend?.grindSize ?? order.beans?.halfCaffGrindSize ?? null : null,
     note: typeof order.note === 'string' && order.note ? order.note : null,
+    customerNote: typeof order.customerNote === 'string' && order.customerNote ? order.customerNote : null,
     photoId: order.photo?.id ?? null,
   };
 }

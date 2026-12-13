@@ -112,7 +112,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) 
         <Group justify="flex-end" gap="xs">
           <Button variant="subtle" color="gray" disabled={busy} onClick={onClose}>Cancel</Button>
           <Button color={coffeeBrown} loading={busy} disabled={!onReady && !photo} onClick={save}>
-            {onReady ? photo ? 'Save photo & mark ready' : shown ? 'Mark ready' : 'Mark ready without photo' : 'Save photo'}
+            {onReady ? photo ? 'Save photo & mark ready' : shown ? 'Keep photo & mark ready' : 'Mark ready without photo' : 'Save photo'}
           </Button>
         </Group>
       </Stack>
