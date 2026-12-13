@@ -36,7 +36,7 @@ test('loads the current coffee bean at runtime instead of baking it into the HTM
   assert.doesNotMatch(html, /coffee beans are from|Mt\. Comfort/);
 });
 
-test('exports a gated order queue headed by the calligraphic greeting', () => {
+test('exports a gated order queue headed by the greeting', () => {
   const orders = readFileSync(new URL('orders/index.html', output), 'utf8');
   assert.match(orders, /Checking your access and loading orders/);
   assert.match(orders, /<h1 class="greeting__text">Patience is virtue<\/h1>/);
@@ -45,7 +45,7 @@ test('exports a gated order queue headed by the calligraphic greeting', () => {
   assert.match(orders, /class="phone-check-overlay"[^>]*data-stage="full"/);
 });
 
-test('prerenders cursive greetings as readable text instead of pen strokes', () => {
+test('prerenders greetings as readable heading text', () => {
   for (const [page, text] of [[html, 'Welcome'], [
     readFileSync(new URL('orders/index.html', output), 'utf8'), 'Patience is virtue',
   ]]) {

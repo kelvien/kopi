@@ -5,7 +5,7 @@ DB persistence. An order is only shown as received after the API confirms it was
 stored.
 
 The order page is the site's front page (`/`). Visitors without a saved phone
-number are sent to `/start/`, which shows a cursive "Welcome" above the
+number are sent to `/start/`, which shows a bold sans-serif "Welcome" above the
 phone input. `/start/` opens covered by the coffee overlay so a returning
 customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
@@ -29,12 +29,11 @@ Clearing browser cookies signs the visitor out. The number is rechecked when
 opening the order page and when placing an order. The customer's name comes
 from the allow-list, not from the order form.
 
-A time-based greeting writes itself in cursive at the top: "Good Morning",
+A time-based greeting appears in bold sans-serif at the top: "Good Morning",
 "Good Afternoon", or "Good Evening", depending on the local time when the page
 opens. If the visitor has a nonempty name, the greeting includes it, for example
-"Good Morning, Alex". A soft reveal sweeps across the cursive text, including
-the welcome and queue greetings. Greetings appear immediately when reduced motion
-is requested.
+"Good Morning, Alex". All greetings, including the welcome and queue headings,
+use plain text color and appear immediately without a handwriting animation.
 Below it, the page shows today's coffee beans, loaded from Cosmos DB (see
 [Today's coffee beans](#todays-coffee-beans)).
 Latte is selected initially; use a mouse, touch, or keyboard to select a
@@ -86,7 +85,7 @@ number, the customer's name, drink, caffeine level, creamer and sweetness
 (if any), and current status. The customer's own name is shown in full and their order is
 highlighted. Other names of up to four characters have their last two
 characters replaced by `*` (`Alex` becomes `Al**`); longer names show only
-their last three characters (`Christoph` becomes `******oph`). The calligraphic
+their last three characters (`Christoph` becomes `******oph`). The bold sans-serif
 greeting reads "Patience is virtue". The page opens fully covered by the coffee
 overlay ("Something is brewing") and only drains once the customer's order is
 confirmed; any redirect away refills it first, so the list never flashes on
