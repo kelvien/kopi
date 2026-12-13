@@ -205,6 +205,28 @@ export async function updateBean(id, body, repository) {
   return { status: 200, jsonBody: { bean: adminBean(updated) } };
 }
 
+export async function setBeanGrindSize(id, body, repository) {
+  const existing = typeof id === 'string' && !reservedIds.has(id) ? await repository.read(id) : undefined;
+  if (existing?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
+  if (!beanCaffeineTypes.includes(body?.caffeine) || body.caffeine !== beanCaffeine(existing)) {
+    return { status: 400, jsonBody: { error: "This bean doesn't match the order's caffeine type." } };
+  }
+  const { value: grindSize, error } = parseGrindSize(body.grindSize);
+  if (error || grindSize == null) {
+    return { status: 400, jsonBody: { error: error ?? 'A grind size is required.' } };
+  }
+  const { _rid, _self, _etag, _attachments, _ts, decafBeanTypeId, ...rest } = existing;
+  for (const key of legacyGrindKeys) delete rest[key];
+  const updated = { ...rest, grindSize };
+  try {
+    await repository.replace(updated, existing._etag);
+  } catch (saveError) {
+    if (saveError.code === 412) return conflict;
+    throw saveError;
+  }
+  return { status: 200, jsonBody: { bean: adminBean(updated) } };
+}
+
 // Sets or clears (beanId null) the current bean of one type: { caffeine: 'decaf', beanId: 'swiss-decaf' }.
 export async function setCurrentBean(body, repository) {
   const caffeine = body?.caffeine;

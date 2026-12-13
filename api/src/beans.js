@@ -79,7 +79,12 @@ export function orderBeans(current, caffeine) {
   for (const type of beanTypesForLevel[caffeine]) {
     const bean = publicBean(current[type]);
     if (!bean) continue;
-    beans[type] = { id: current[type].id, ...bean, ...(caffeine !== 1 && { grindSize: grindSize(beanGrindSize(current[type])) }) };
+    beans[type] = {
+      id: current[type].id,
+      ...bean,
+      ...(caffeine !== 1 && { grindSize: grindSize(beanGrindSize(current[type])) }),
+      experimental: false,
+    };
   }
   return beans;
 }
@@ -94,6 +99,7 @@ export function orderHalfCaffBlend(current, blend) {
     caffeinatedBeanId,
     decafBeanId,
     grindSize: grindSize(blend?.type === blendType ? blend.grindSize : null),
+    experimental: false,
   };
 }
 

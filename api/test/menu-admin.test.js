@@ -4,6 +4,7 @@ import { findCustomer } from '../src/allowed-phones.js';
 import { loadOrderBeans } from '../src/beans.js';
 import {
   addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
+  setBeanGrindSize,
 } from '../src/menu-admin.js';
 import { memoryRepositories } from './memory-repositories.js';
 
@@ -27,6 +28,17 @@ test('adds and edits typed beans with one grind size', async () => {
   assert.equal(updated.jsonBody.bean.url, null);
   assert.equal(updated.jsonBody.bean.grindSize, 'fine');
   assert.equal((await updateBean('current-beans', { name: 'X', caffeine: 'decaf' }, menu)).status, 404);
+});
+
+test('finalizes a bean grind size for future orders of the matching caffeine type', async () => {
+  const menu = menuRepository();
+  const result = await setBeanGrindSize('local-test-bean', { caffeine: 'caffeinated', grindSize: '13' }, menu);
+  assert.equal(result.status, 200);
+  assert.equal((await menu.read('local-test-bean')).grindSize, 13);
+  assert.equal((await loadOrderBeans(menu, 2)).beans.caffeinated.grindSize, 13);
+  assert.equal((await setBeanGrindSize('local-test-bean', { caffeine: 'decaf', grindSize: 13 }, menu)).status, 400);
+  assert.equal((await setBeanGrindSize('local-test-bean', { caffeine: 'caffeinated', grindSize: null }, menu)).status, 400);
+  assert.equal((await setBeanGrindSize('missing', { caffeine: 'caffeinated', grindSize: 13 }, menu)).status, 404);
 });
 
 test('beans saved before types show no type and drop the old half-caff decaf link and grind when edited', async () => {

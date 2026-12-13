@@ -39,6 +39,7 @@ function adminBeans(order) {
         type,
         id: bean.id ?? null,
         name: bean.name,
+        experimental: bean.experimental === true,
         // Half-caff orders have one grind size for the mix (halfCaffGrindSize) instead of one per bean.
         // Some earlier orders named the bean's grind by level.
         grindSize: order.caffeine === 1 ? null : bean.grindSize !== undefined
@@ -51,10 +52,17 @@ function adminBeans(order) {
     type: 'caffeinated',
     id: order.bean.id ?? null,
     name: order.bean.name,
+    experimental: order.bean.experimental === true,
     grindSize: order.bean[legacyGrindKeys[order.caffeine]] ?? null,
   }];
   if (order.caffeine === 1 && order.bean.decafBean) {
-    beans.push({ type: 'decaf', id: order.bean.decafBean.id ?? null, name: order.bean.decafBean.name, grindSize: null });
+    beans.push({
+      type: 'decaf',
+      id: order.bean.decafBean.id ?? null,
+      name: order.bean.decafBean.name,
+      experimental: order.bean.decafBean.experimental === true,
+      grindSize: null,
+    });
   }
   return beans;
 }
@@ -76,6 +84,9 @@ export function adminOrder(order) {
     beans: adminBeans(order),
     // Some earlier half-caff orders saved the grind as beans.halfCaffGrindSize.
     halfCaffGrindSize: order.caffeine === 1 ? order.halfCaffBlend?.grindSize ?? order.beans?.halfCaffGrindSize ?? null : null,
+    halfCaffExperimental: order.caffeine === 1
+      ? order.halfCaffBlend?.experimental === true || order.beans?.halfCaffExperimental === true
+      : false,
     note: typeof order.note === 'string' && order.note ? order.note : null,
     customerNote: typeof order.customerNote === 'string' && order.customerNote ? order.customerNote : null,
     photoId: order.photo?.id ?? null,
@@ -168,6 +179,9 @@ export async function setOrderGrindSize(id, body, repository) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
   }
+  if (body?.experimental !== undefined && typeof body.experimental !== 'boolean') {
+    return { status: 400, jsonBody: { error: 'Experimental must be true or false.' } };
+  }
   const value = body?.grindSize;
   const size = orderGrindSize(value);
   if (value === undefined || (size === null && value !== null && value !== '')) {
@@ -184,7 +198,9 @@ export async function setOrderGrindSize(id, body, repository) {
   if (!path) {
     return { status: 400, jsonBody: { error: 'This order has no saved bean to update.' } };
   }
-  const order = await repository.setGrindSize(existing.id, path, size);
+  const experimentalPath = existing.beans?.[type] ? `/beans/${type}/experimental`
+    : !existing.beans && existing.bean ? '/bean/experimental' : null;
+  const order = await repository.setGrindSize(existing.id, path, size, experimentalPath, body.experimental);
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
@@ -199,6 +215,9 @@ export async function setHalfCaffGrindSize(id, body, repository) {
   if (!body || typeof body !== 'object' || value === undefined || (size === null && value !== null && value !== '')) {
     return { status: 400, jsonBody: { error: 'The grind size must be a number or text of at most 40 characters.' } };
   }
+  if (body.experimental !== undefined && typeof body.experimental !== 'boolean') {
+    return { status: 400, jsonBody: { error: 'Experimental must be true or false.' } };
+  }
   const existing = await repository.read(id.toLowerCase());
   if (!existing) return { status: 404, jsonBody: { error: 'Order not found.' } };
   if (existing.caffeine !== 1) {
@@ -207,7 +226,11 @@ export async function setHalfCaffGrindSize(id, body, repository) {
   const blend = existing.halfCaffBlend && typeof existing.halfCaffBlend === 'object'
     ? existing.halfCaffBlend
     : { id: null, caffeinatedBeanId: existing.beans?.caffeinated?.id ?? null, decafBeanId: existing.beans?.decaf?.id ?? null };
-  const order = await repository.setHalfCaffBlend(existing.id, { ...blend, grindSize: size });
+  const order = await repository.setHalfCaffBlend(existing.id, {
+    ...blend,
+    grindSize: size,
+    ...(body.experimental !== undefined && { experimental: body.experimental }),
+  });
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }

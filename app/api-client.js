@@ -140,17 +140,17 @@ export async function updateAdminOrderNote(admin, id, note) {
   return order;
 }
 
-export async function updateAdminHalfCaffGrind(admin, id, halfCaffGrindSize) {
+export async function updateAdminHalfCaffGrind(admin, id, halfCaffGrindSize, experimental) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/half-caff-grind`, {
     method: 'PUT',
     headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ halfCaffGrindSize }),
+    body: JSON.stringify({ halfCaffGrindSize, experimental }),
   });
   return order;
 }
 
-export async function updateAdminOrderGrind(admin, id, grindSize) {
-  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/grind`, 'PUT', { grindSize })).order;
+export async function updateAdminOrderGrind(admin, id, grindSize, experimental) {
+  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/grind`, 'PUT', { grindSize, experimental })).order;
 }
 
 // photo is a JPEG Blob.
@@ -187,6 +187,10 @@ export async function createAdminBean(admin, bean) {
 
 export async function updateAdminBean(admin, id, bean) {
   return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
+}
+
+export async function setAdminBeanGrind(admin, id, caffeine, grindSize) {
+  return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}/grind`, 'PUT', { caffeine, grindSize })).bean;
 }
 
 // caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.

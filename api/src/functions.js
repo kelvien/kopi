@@ -11,7 +11,7 @@ import { getEmulatorOptions } from './cosmos-emulator.js';
 import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
 import {
   addPhone, createBean, createCreamer, getMenu, removePhone, setCreamerAvailability, setCurrentBean, setHalfCaffBlend,
-  updateBean, updateCreamer, updatePhone,
+  setBeanGrindSize, updateBean, updateCreamer, updatePhone,
 } from './menu-admin.js';
 import {
   cancelCondition, cancelOwnOrder, completeOwnOrder, createOrder, listActiveOrders, nextOrderNumber,
@@ -177,9 +177,11 @@ function repository(setting) {
         throw error;
       }
     },
-    setGrindSize: async (id, path, size) => {
+    setGrindSize: async (id, path, size, experimentalPath, experimental) => {
+      const operations = [{ op: 'set', path, value: size }];
+      if (experimental !== undefined) operations.push({ op: 'set', path: experimentalPath, value: experimental });
       try {
-        const { resource } = await container.item(id, id).patch([{ op: 'set', path, value: size }]);
+        const { resource } = await container.item(id, id).patch(operations);
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
@@ -667,6 +669,15 @@ app.http('manageBean', {
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
     updateBean(request.params.id, body, repository('COSMOS_MENU_CONTAINER'))
+  ))),
+});
+
+app.http('manageBeanGrind', {
+  route: 'manage/beans/{id}/grind',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => (
+    setBeanGrindSize(request.params.id, body, repository('COSMOS_MENU_CONTAINER'))
   ))),
 });
 

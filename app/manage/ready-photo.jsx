@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Group, Image, Modal, Stack, Text } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, Image, Modal, Stack, Text } from '@mantine/core';
 import { photoUrl } from '../api-client';
 
 const coffeeBrown = '#795332';
@@ -35,17 +35,19 @@ async function toJpeg(file) {
 }
 
 // Without onReady, this only saves a photo and leaves the order's status alone.
-export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) {
+export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, canFinalize = false, saveError = '' }) {
   const cameraInput = useRef(null);
   const uploadInput = useRef(null);
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [finalize, setFinalize] = useState(false);
 
   useEffect(() => {
     setPhoto(null);
     setError('');
+    setFinalize(false);
   }, [order?.id]);
 
   useEffect(() => {
@@ -79,7 +81,9 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) 
     try {
       if (photo && !(await onUpload(photo))) return;
       setPhoto(null);
-      if (onReady) await onReady();
+      if (onReady) {
+        if (await onReady(finalize) === false) return;
+      }
       else onClose();
     } catch (uploadError) {
       setError(uploadError.message);
@@ -97,8 +101,16 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) 
         <Text size="sm">
           You can add a photo of {order?.name ? `${order.name}'s` : 'this'} coffee{onReady ? ' before marking it ready.' : ' without changing the order status.'}
         </Text>
+        {canFinalize && (
+          <Checkbox
+            label="Use this grind for future orders with this bean or blend"
+            checked={finalize}
+            disabled={busy}
+            onChange={(event) => setFinalize(event.currentTarget.checked)}
+          />
+        )}
         {shown && <Image src={shown} alt="Photo of the finished coffee" radius="md" mah={360} fit="contain" />}
-        {error && <Alert color="red" role="alert">{error}</Alert>}
+        {(error || saveError) && <Alert color="red" role="alert">{error || saveError}</Alert>}
         <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={choose} />
         <input ref={uploadInput} type="file" accept="image/*" hidden onChange={choose} />
         <Group grow>
@@ -112,7 +124,9 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) 
         <Group justify="flex-end" gap="xs">
           <Button variant="subtle" color="gray" disabled={busy} onClick={onClose}>Cancel</Button>
           <Button color={coffeeBrown} loading={busy} disabled={!onReady && !photo} onClick={save}>
-            {onReady ? photo ? 'Save photo & mark ready' : shown ? 'Keep photo & mark ready' : 'Mark ready without photo' : 'Save photo'}
+            {onReady
+              ? finalize ? 'Finalize grind & mark ready' : photo ? 'Save photo & mark ready' : shown ? 'Keep photo & mark ready' : 'Mark ready without photo'
+              : 'Save photo'}
           </Button>
         </Group>
       </Stack>
