@@ -60,7 +60,7 @@ export default function OrderPage() {
   return (
     <>
       <DevPhoneReset />
-      {customer ? <OrderApp phone={customer.phone} name={customer.name} /> : (
+      {customer ? <OrderApp phone={customer.phone} name={customer.name} ready={overlayStage === 'hidden'} /> : (
         <main className="entry-page">
           <Container size="xs" className="entry-page__form">
             {error ? (
