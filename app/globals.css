@@ -87,7 +87,8 @@ html {
 
 .phone-check-overlay[data-stage='success'] .phone-check-overlay__fill,
 .phone-check-overlay[data-stage='full'] .phone-check-overlay__fill {
-  transform: translateY(0);
+  /* Leave room for the wave crest, which sits above the fill. */
+  transform: translateY(var(--latte-surface-height));
 }
 
 /* Reveal the page underneath as the coffee drains. */
@@ -116,7 +117,7 @@ html {
 
 .phone-check-overlay[data-stage='success'] .phone-check-overlay__message,
 .phone-check-overlay[data-stage='full'] .phone-check-overlay__message {
-  top: 50%;
+  top: calc(50% - var(--latte-surface-height) / 2);
 }
 
 @keyframes brewing-pulse {
