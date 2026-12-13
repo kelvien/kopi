@@ -318,12 +318,14 @@ export default function OrderApp({ phone, passcode, name }) {
               )}
             </Stack>
             <Stack gap="sm">
-              <Checkbox
-                disabled={locked || (!withCreamer && (flavorsLoading || !!flavorsError || flavors.length === 0))}
-                label="Make it sweet?"
-                checked={withCreamer}
-                onChange={(event) => setWithCreamer(event.currentTarget.checked)}
-              />
+              {(withCreamer || flavorsLoading || flavorsError || flavors.length > 0) && (
+                <Checkbox
+                  disabled={locked || (!withCreamer && (flavorsLoading || !!flavorsError))}
+                  label="Make it sweet?"
+                  checked={withCreamer}
+                  onChange={(event) => setWithCreamer(event.currentTarget.checked)}
+                />
+              )}
               {flavorsError ? (
                 <Alert color="red" role="alert">
                   <Stack gap="xs" align="flex-start">
