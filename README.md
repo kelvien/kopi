@@ -84,7 +84,8 @@ preparing, or ready. Opening `/` with an order in progress goes straight to
 and disables **Place order**. After pickup, `/orders/` shows a receipt with the
 order number, date, coffee and bean details, a `$0.00 - Paid in patience` total, and the time from order
 to preparation and ready. Customers can edit an optional note on the receipt.
-**See you later** records completion in the order history and returns to `/`.
+The pinned **See you latte** button records completion in the order history
+and returns to `/`.
 The API rejects a new order with 409 until the previous one is picked up and its
 receipt is completed, or the order is cancelled. Retrying the same request still
 returns the original order. The rule holds even for simultaneous submissions: each customer
@@ -273,7 +274,7 @@ search engines not to index it.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
-**See you later** on the receipt. The order keeps its `picked-up` status,
+**See you latte** on the receipt. The order keeps its `picked-up` status,
 gains a **Completed** badge, and records the completion time with `by: "admin"`
 in `statusHistory`. Orders completed by the customer show the same badge.
 The completion button disappears for either kind of completion. **Past orders**
@@ -497,7 +498,7 @@ current. It also adds one sample order from Developer, `K-001` (a preparing
 half-caff latte with gingerbread creamer), and sets
 the order counter so the next order that day is `K-002`. Because Developer has an
 order in progress, opening `/` as Developer goes to `/orders/`; mark the order
-picked up on the admin page, then choose **See you later** on the receipt (or
+picked up on the admin page, then choose **See you latte** on the receipt (or
 cancel it) to place another.
 
 `npm run dev:all` in any terminal starts the Cosmos emulator container, Azurite (data in

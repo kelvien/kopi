@@ -104,9 +104,9 @@ export default function OrdersPage() {
   }
 
   return (
-    <main>
+    <main className="app-shell">
       <DevPhoneReset isAdmin={isAdmin} />
-      <Container size="sm" py="xl">
+      <Container className="app-shell__main" size="sm" py="xl" w="100%">
         <Stack gap="lg">
           <header className="greeting">
             <h1 className="greeting__text">
@@ -138,8 +138,6 @@ export default function OrdersPage() {
               passcode={passcode}
               order={customerOrder}
               onOrderUpdated={setCustomerOrder}
-              onComplete={completeOrder}
-              completing={completing}
               completionError={completionError}
             />
           ) : (
@@ -191,6 +189,23 @@ export default function OrdersPage() {
           )}
         </Stack>
       </Container>
+      {customerOrder?.status === 'picked-up' && (
+        <footer className="order-footer">
+          <Container size="xs">
+            <Button
+              type="button"
+              fullWidth
+              color={coffeeBrown}
+              loading={completing}
+              disabled={completing}
+              aria-busy={completing}
+              onClick={completeOrder}
+            >
+              See you latte
+            </Button>
+          </Container>
+        </footer>
+      )}
       {overlayStage !== 'hidden' && (
         <CoffeeOverlay
           stage={overlayStage}
