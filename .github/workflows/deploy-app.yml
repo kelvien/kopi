@@ -13,14 +13,16 @@ on:
       - 'next.config.*'
       - '.env.example'
       - '.github/workflows/deploy-app.yml'
+      - '!**/*.md'
+      - '!**/*.markdown'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: azure-production
-  cancel-in-progress: false
+  group: azure-production-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   AZURE_RESOURCE_GROUP: kopi
@@ -29,6 +31,10 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: azure-production
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
