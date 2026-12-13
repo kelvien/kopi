@@ -469,11 +469,12 @@ terminal; press Ctrl+C to stop them all. It switches to the Node.js version in
 in `api/` runs Core Tools v4 through `npx`, so no global install is needed.
 
 Starting again restarts: it first stops the site (port 5173) and Functions API
-(port 7071) if they were started from this checkout, and reports anything else
+(port 7071) if they were started from this checkout or from a folder that has
+since been deleted (such as a removed worktree), and reports anything else
 holding those ports instead of stopping it. If Azurite is already listening on
 port 10000, it is reused. `npm run dev:reload`
-also stops this checkout's Azurite, so an earlier `dev:all` terminal exits, then
-starts everything again.
+also stops Azurite started from this checkout or a deleted folder, so an earlier
+`dev:all` terminal exits, then starts everything again.
 Use it after changing API code, which the Functions host doesn't reload on its
 own. `npm run dev:stop` stops
 the site and API without starting them again; Azurite and the Cosmos emulator
