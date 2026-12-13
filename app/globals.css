@@ -115,6 +115,14 @@ html {
 /* Sit the message inside the half-full coffee. */
 .phone-check-overlay[data-stage='checking'] .phone-check-overlay__message {
   transform: translateY(25vh);
+  animation:
+    brewing-reveal var(--phone-check-duration, 700ms) step-end both,
+    brewing-pulse 1.8s ease-in-out var(--phone-check-duration, 700ms) infinite;
+}
+
+@keyframes brewing-reveal {
+  from { visibility: hidden; }
+  to { visibility: visible; }
 }
 
 @keyframes brewing-pulse {
@@ -133,7 +141,8 @@ html {
   }
 
   .phone-check-overlay__fill svg,
-  .phone-check-overlay__message {
+  .phone-check-overlay__message,
+  .phone-check-overlay[data-stage='checking'] .phone-check-overlay__message {
     animation: none;
   }
 }
