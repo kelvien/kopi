@@ -53,7 +53,8 @@ function adminBeans(order) {
         name: bean.name,
         // Half-caff orders have one grind size for the mix (halfCaffGrindSize) instead of one per bean.
         // Some earlier orders named the bean's grind by level.
-        grindSize: order.caffeine === 1 ? null : bean.grindSize ?? bean.fullCaffGrindSize ?? bean.decafGrindSize ?? null,
+        grindSize: order.caffeine === 1 ? null : bean.grindSize !== undefined
+          ? bean.grindSize : bean.fullCaffGrindSize ?? bean.decafGrindSize ?? null,
       };
     });
   }
@@ -155,14 +156,44 @@ export async function setOrderNote(id, body, repository) {
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
 
+function orderGrindSize(value) {
+  const size = value === null || value === '' ? null : grindSize(value);
+  return typeof size === 'string' && /^-?\d+(\.\d+)?$/.test(size) ? Number(size) : size;
+}
+
+// Changes only the single-bean snapshot on this order, including older snapshot formats.
+export async function setOrderGrindSize(id, body, repository) {
+  if (typeof id !== 'string' || !uuid.test(id)) {
+    return { status: 404, jsonBody: { error: 'Order not found.' } };
+  }
+  const value = body?.grindSize;
+  const size = orderGrindSize(value);
+  if (value === undefined || (size === null && value !== null && value !== '')) {
+    return { status: 400, jsonBody: { error: 'The grind size must be a number or text of at most 40 characters.' } };
+  }
+  const existing = await repository.read(id.toLowerCase());
+  if (!existing) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  if (![0, 2].includes(existing.caffeine)) {
+    return { status: 400, jsonBody: { error: 'Use the half-caff grind size for half-caff orders.' } };
+  }
+  const type = existing.caffeine === 0 ? 'decaf' : 'caffeinated';
+  const path = existing.beans?.[type] ? `/beans/${type}/grindSize`
+    : !existing.beans && existing.bean ? `/bean/${legacyGrindKeys[existing.caffeine]}` : null;
+  if (!path) {
+    return { status: 400, jsonBody: { error: 'This order has no saved bean to update.' } };
+  }
+  const order = await repository.setGrindSize(existing.id, path, size);
+  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  return { status: 200, jsonBody: { order: adminOrder(order) } };
+}
+
 // Changes the grind size in a half-caff order's halfCaffBlend snapshot, for that order only.
 export async function setHalfCaffGrindSize(id, body, repository) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
   }
   const value = body?.halfCaffGrindSize;
-  let size = value === null || value === '' ? null : grindSize(value);
-  if (typeof size === 'string' && /^-?\d+(\.\d+)?$/.test(size)) size = Number(size);
+  const size = orderGrindSize(value);
   if (!body || typeof body !== 'object' || value === undefined || (size === null && value !== null && value !== '')) {
     return { status: 400, jsonBody: { error: 'The grind size must be a number or text of at most 40 characters.' } };
   }

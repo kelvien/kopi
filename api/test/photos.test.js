@@ -57,6 +57,25 @@ test('rejects photos that are not JPEGs, too large, or for unknown orders', asyn
   assert.equal(blobs.size, 0);
 });
 
+test('adds and replaces past-order photos without changing status or its history', async () => {
+  for (const status of ['picked-up', 'cancelled']) {
+    const original = {
+      id, status, creamer: null, caffeine: 0,
+      updatedAt: '2026-12-11T00:00:00.000Z',
+      statusHistory: [{ status, at: '2026-12-11T00:00:00.000Z' }],
+    };
+    const { documents, orders, photos } = stores(structuredClone(original));
+    for (let upload = 0; upload < 2; upload += 1) {
+      const result = await saveOrderPhoto(id, 'image/jpeg', jpeg, orders, photos);
+      assert.equal(result.status, 200);
+      assert.ok(result.jsonBody.order.photoId);
+      const { photo, ...unchanged } = documents.get(id);
+      assert.ok(photo.id);
+      assert.deepEqual(unchanged, original);
+    }
+  }
+});
+
 test('serves saved photos by their unguessable name only', async () => {
   const { orders, photos } = stores({ id, status: 'preparing', creamer: null });
   const { photoId } = (await saveOrderPhoto(id, 'image/jpeg', jpeg, orders, photos)).jsonBody.order;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isAdmin, listOrders, maxNoteLength, parsePasscodes, prepDurationMs, setHalfCaffGrindSize, setOrderNote, updateOrderStatus,
+  isAdmin, listOrders, maxNoteLength, parsePasscodes, prepDurationMs, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, updateOrderStatus,
 } from '../src/admin.js';
 import { publicOrder } from '../src/orders.js';
 
@@ -35,6 +35,14 @@ function memoryRepository() {
       return existing;
     },
     async read(orderId) { return documents.get(orderId); },
+    async setGrindSize(orderId, path, size) {
+      const existing = documents.get(orderId);
+      if (!existing) return undefined;
+      const keys = path.slice(1).split('/');
+      const parent = keys.slice(0, -1).reduce((value, key) => value[key], existing);
+      parent[keys.at(-1)] = size;
+      return existing;
+    },
     async setHalfCaffBlend(orderId, blend) {
       const existing = documents.get(orderId);
       if (!existing) return undefined;
@@ -210,4 +218,59 @@ test('admins set one half-caff grind size on half-caff orders only', async () =>
   assert.equal((await setHalfCaffGrindSize(id.replace('0123', '9999'), { halfCaffGrindSize: 9 }, repository)).status, 404);
   repository.documents.get(id).caffeine = 2;
   assert.equal((await setHalfCaffGrindSize(id, { halfCaffGrindSize: 9 }, repository)).status, 400);
+});
+
+test('admins change and clear decaf and full-caff order snapshots without changing menu beans or status', async () => {
+  for (const [caffeine, type] of [[0, 'decaf'], [2, 'caffeinated']]) {
+    const repository = memoryRepository();
+    const menuBean = { id: 'bean', name: 'Coffee', url: 'https://example.com', grindSize: 12 };
+    const existing = repository.documents.get(id);
+    Object.assign(existing, { caffeine, beans: { [type]: { ...menuBean } }, statusHistory: [{ status: 'received', at: order.createdAt }] });
+    const original = structuredClone(existing);
+
+    const saved = await setOrderGrindSize(id.toUpperCase(), { grindSize: ' 9.5 ' }, repository);
+    assert.equal(saved.status, 200);
+    assert.equal(saved.jsonBody.order.beans[0].grindSize, 9.5);
+    assert.deepEqual(existing, { ...original, beans: { [type]: { ...menuBean, grindSize: 9.5 } } });
+    assert.equal(menuBean.grindSize, 12);
+    assert.equal((await setOrderGrindSize(id, { grindSize: ' fine ' }, repository)).jsonBody.order.beans[0].grindSize, 'fine');
+    assert.equal((await setOrderGrindSize(id, { grindSize: '' }, repository)).jsonBody.order.beans[0].grindSize, null);
+    assert.equal((await setOrderGrindSize(id, { grindSize: null }, repository)).jsonBody.order.beans[0].grindSize, null);
+  }
+});
+
+test('single-bean grind edits support legacy snapshots and clearing older named grind sizes', async () => {
+  for (const [caffeine, key] of [[0, 'decafGrindSize'], [2, 'fullCaffGrindSize']]) {
+    const repository = memoryRepository();
+    const existing = repository.documents.get(id);
+    Object.assign(existing, { caffeine, bean: { id: 'legacy', name: 'Legacy', [key]: 16 } });
+    assert.equal((await setOrderGrindSize(id, { grindSize: 14 }, repository)).jsonBody.order.beans[0].grindSize, 14);
+    assert.equal(existing.bean[key], 14);
+    assert.equal((await setOrderGrindSize(id, { grindSize: null }, repository)).jsonBody.order.beans[0].grindSize, null);
+
+    const type = caffeine === 0 ? 'decaf' : 'caffeinated';
+    existing.beans = { [type]: { id: 'earlier', name: 'Earlier', [key]: 16 } };
+    assert.equal((await setOrderGrindSize(id, { grindSize: 11 }, repository)).jsonBody.order.beans[0].grindSize, 11);
+    assert.equal((await setOrderGrindSize(id, { grindSize: null }, repository)).jsonBody.order.beans[0].grindSize, null);
+  }
+});
+
+test('single-bean grind edits reject invalid sizes, missing snapshots, and half-caff orders', async () => {
+  const repository = memoryRepository();
+  for (const value of [undefined, true, {}, [], 'x'.repeat(41), '   ', Infinity]) {
+    assert.equal((await setOrderGrindSize(id, { grindSize: value }, repository)).status, 400);
+  }
+  assert.equal((await setOrderGrindSize(id, null, repository)).status, 400);
+  assert.equal((await setOrderGrindSize('bad', { grindSize: 9 }, repository)).status, 404);
+  assert.equal((await setOrderGrindSize(id.replace('0123', '9999'), { grindSize: 9 }, repository)).status, 404);
+  assert.equal((await setOrderGrindSize(id, { grindSize: 9 }, repository)).status, 400);
+  const existing = repository.documents.get(id);
+  Object.assign(existing, {
+    caffeine: 1,
+    beans: { caffeinated: { id: 'peru', name: 'Peru' }, decaf: { id: 'swiss', name: 'Swiss' } },
+    halfCaffBlend: { grindSize: 13 },
+  });
+  const original = structuredClone(existing);
+  assert.equal((await setOrderGrindSize(id, { grindSize: 9 }, repository)).status, 400);
+  assert.deepEqual(existing, original);
 });

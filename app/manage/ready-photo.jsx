@@ -34,9 +34,10 @@ async function toJpeg(file) {
   }
 }
 
-// Asks for a photo of the finished coffee before marking the order ready. The photo is optional.
+// Without onReady, this only saves a photo and leaves the order's status alone.
 export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) {
-  const input = useRef(null);
+  const cameraInput = useRef(null);
+  const uploadInput = useRef(null);
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
   const [error, setError] = useState('');
@@ -72,13 +73,14 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) 
     }
   }
 
-  async function markReady() {
+  async function save() {
     setBusy(true);
     setError('');
     try {
       if (photo && !(await onUpload(photo))) return;
       setPhoto(null);
-      await onReady();
+      if (onReady) await onReady();
+      else onClose();
     } catch (uploadError) {
       setError(uploadError.message);
     } finally {
@@ -92,17 +94,25 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady }) 
   return (
     <Modal opened={!!order} onClose={busy ? () => {} : onClose} title="Snap the coffee" centered>
       <Stack gap="sm">
-        <Text size="sm">You can add a photo of {order?.name ? `${order.name}'s` : 'this'} coffee before marking it ready.</Text>
+        <Text size="sm">
+          You can add a photo of {order?.name ? `${order.name}'s` : 'this'} coffee{onReady ? ' before marking it ready.' : ' without changing the order status.'}
+        </Text>
         {shown && <Image src={shown} alt="Photo of the finished coffee" radius="md" mah={360} fit="contain" />}
         {error && <Alert color="red" role="alert">{error}</Alert>}
-        <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={choose} />
-        <Button variant="light" color={coffeeBrown} disabled={busy} onClick={() => input.current?.click()}>
-          {shown ? 'Retake photo' : 'Add photo'}
-        </Button>
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={choose} />
+        <input ref={uploadInput} type="file" accept="image/*" hidden onChange={choose} />
+        <Group grow>
+          <Button variant="light" color={coffeeBrown} disabled={busy} onClick={() => cameraInput.current?.click()}>
+            {shown ? 'Retake photo' : 'Take photo'}
+          </Button>
+          <Button variant="light" color={coffeeBrown} disabled={busy} onClick={() => uploadInput.current?.click()}>
+            Upload photo
+          </Button>
+        </Group>
         <Group justify="flex-end" gap="xs">
           <Button variant="subtle" color="gray" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button color={coffeeBrown} loading={busy} onClick={markReady}>
-            {photo ? 'Save photo & mark ready' : shown ? 'Mark ready' : 'Mark ready without photo'}
+          <Button color={coffeeBrown} loading={busy} disabled={!onReady && !photo} onClick={save}>
+            {onReady ? photo ? 'Save photo & mark ready' : shown ? 'Mark ready' : 'Mark ready without photo' : 'Save photo'}
           </Button>
         </Group>
       </Stack>
