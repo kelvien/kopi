@@ -41,7 +41,7 @@
     },
     {
       "label": "Kopi: setup",
-      "detail": "Fills in missing local config, then deletes and reseeds local Cosmos orders and menu data. Keeps Azurite photos.",
+      "detail": "Installs npm dependencies, fills in missing local config, then deletes and reseeds local Cosmos orders and menu data. Keeps Azurite photos.",
       "type": "shell",
       "command": "${workspaceFolder}/scripts/with-node.sh npm run setup",
       "problemMatcher": []

@@ -387,11 +387,12 @@ npm --prefix api ci
 ```
 
 Create the Cosmos emulator container below, then run `npm run setup` (or the
-VS Code task **Kopi: setup**). Setup preserves existing configuration: it
-creates `.env` and `api/local.settings.json` from the examples if missing,
-generates local web push keys and copies the public key into `.env`, sets the
-admin passcode to `12345678` if none is set, starts the emulator container,
-waits until it's ready, and reseeds the sample menu and orders.
+VS Code task **Kopi: setup**). Setup runs `npm install` for the site and the
+API, then preserves existing configuration: it creates `.env` and
+`api/local.settings.json` from the examples if missing, generates local web
+push keys and copies the public key into `.env`, sets the admin passcode to
+`12345678` if none is set, starts the emulator container, waits until it's
+ready, and reseeds the sample menu and orders.
 
 **Every seed run deletes all existing orders and menu data (including beans,
 blends, and the customer allow-list) in the configured local Cosmos emulator
