@@ -7,7 +7,8 @@ const html = readFileSync(new URL('start/index.html', output), 'utf8');
 
 test('exports the phone entry page at /start/ and the gated order page at /', () => {
   assert.match(html, /<input\b[^>]*\bname="phone"/);
-  assert.match(html, /WhatsApp phone number/);
+  assert.match(html, /<label\b[^>]*>Phone number<\/label>/);
+  assert.doesNotMatch(html, /WhatsApp phone number/);
   // One phone field instead of a box per digit, so it fits narrow screens.
   assert.equal((html.match(/<input\b[^>]*\btype="tel"/g) ?? []).length, 1);
   assert.match(html, /<input\b[^>]*\btype="tel"[^>]*\bautocomplete="tel"|<input\b[^>]*\bautocomplete="tel"[^>]*\btype="tel"/i);
@@ -20,13 +21,13 @@ test('exports the phone entry page at /start/ and the gated order page at /', ()
   assert.doesNotMatch(order, /Clear phone cookie/);
   // /order/ only redirects old links and installs to the order page.
   const legacy = readFileSync(new URL('order/index.html', output), 'utf8');
-  assert.doesNotMatch(legacy, /WhatsApp phone number|Checking phone number/);
+  assert.doesNotMatch(legacy, /Phone number|Checking phone number/);
   const manifest = JSON.parse(readFileSync(new URL('manifest.webmanifest', output), 'utf8'));
   assert.equal(manifest.start_url, '/');
 });
 
-test('shows a Welcome heading above the WhatsApp phone input', () => {
-  assert.match(html, /<h1\b[^>]*aria-label="Welcome"[^>]*>[\s\S]*<\/h1>[\s\S]*<label\b[^>]*>WhatsApp phone number<\/label>/);
+test('shows a Welcome heading above the phone input', () => {
+  assert.match(html, /<h1\b[^>]*aria-label="Welcome"[^>]*>[\s\S]*<\/h1>[\s\S]*<label\b[^>]*>Phone number<\/label>/);
   // Starts covered so returning customers don't see the form before going to the order page.
   assert.match(html, /class="phone-check-overlay"[^>]*data-stage="full"/);
 });

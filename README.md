@@ -5,7 +5,7 @@ DB persistence. An order is only shown as received after the API confirms it was
 stored.
 
 The order page is the site's front page (`/`). Visitors without a saved phone
-number are sent to `/start/`, which shows a cursive "Welcome" above the WhatsApp
+number are sent to `/start/`, which shows a cursive "Welcome" above the
 phone input. `/start/` opens covered by the coffee overlay so a returning
 customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
@@ -456,7 +456,7 @@ Next.js development runs at `http://localhost:5173`, matching local Functions
 CORS. The example frontend configuration calls `http://localhost:7071/api`.
 If you change the development port, update local CORS.
 In `npm run dev`, use the cookie icon in the top-right corner of the order
-page to clear the saved number and return to the WhatsApp number entry screen.
+page to clear the saved number and return to the phone number entry screen.
 To try the admin page at `/manage/`, use the passcode `12345678` from the
 example `api/local.settings.json`. It is for local development only; deployed
 admin passcodes come from the `ADMIN_PASSCODES` repository secret.
