@@ -416,7 +416,8 @@ npm --prefix api ci
 ```
 
 Create the Cosmos emulator container below, then run `npm run setup` (or the
-VS Code task **Kopi: setup**). Setup preserves existing configuration: it
+VS Code task **Kopi: seed**; **Kopi: setup** also runs both installs above and
+starts everything). Setup preserves existing configuration: it
 creates `.env` and `api/local.settings.json` from the examples if missing,
 generates local web push keys and copies the public key into `.env`, sets the
 admin passcode to `12345678` if none is set, starts the emulator container,
@@ -454,8 +455,7 @@ the order counter so the next order that day is `K-002`. Because Developer has a
 order in progress, opening `/` as Developer goes to `/orders/`; mark the order picked
 up or cancelled on the admin page to place another.
 
-`npm run dev:all` in any terminal, or **Terminal > Run Task > Kopi: dev** (or
-Shift+Cmd+B) in VS Code, starts the Cosmos emulator container, Azurite (data in
+`npm run dev:all` in any terminal starts the Cosmos emulator container, Azurite (data in
 `.azurite/`), the Functions API, and the site with labeled output in one
 terminal; press Ctrl+C to stop them all. It switches to the Node.js version in
 `.nvmrc` when nvm is installed, even if your default is older, and `npm start`
@@ -464,13 +464,24 @@ in `api/` runs Core Tools v4 through `npx`, so no global install is needed.
 Starting again restarts: it first stops the site (port 5173) and Functions API
 (port 7071) if they were started from this checkout, and reports anything else
 holding those ports instead of stopping it. If Azurite is already listening on
-port 10000, it is reused. `npm run dev:reload` (or the **Kopi: reload** task)
+port 10000, it is reused. `npm run dev:reload`
 also stops this checkout's Azurite, so an earlier `dev:all` terminal exits, then
-starts everything again; running the task again restarts it without a prompt.
+starts everything again.
 Use it after changing API code, which the Functions host doesn't reload on its
-own. `npm run dev:stop` (or the **Kopi: stop** task) stops
+own. `npm run dev:stop` stops
 the site and API without starting them again; Azurite and the Cosmos emulator
 keep running.
+
+In VS Code, use **Terminal > Run Task**:
+
+- **Kopi: setup**: first run or a clean slate. Stops everything, runs both
+  installs, runs `npm run setup` (config and reseed), then starts all services.
+- **Kopi: dev** (Shift+Cmd+B): `npm run dev:reload`, restarting all services
+  without reinstalling or reseeding. Run it after API changes; Next.js reloads
+  on its own.
+- **Kopi: seed**: `npm run setup` only, to reseed local data.
+
+Running **Kopi: setup** or **Kopi: dev** again restarts it without a prompt.
 
 Or start Azurite separately, then start the API and frontend in separate terminals:
 
