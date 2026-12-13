@@ -9,6 +9,7 @@ import {
   apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderGrind,
   updateAdminOrderNote, updateAdminOrderStatus, uploadAdminOrderPhoto,
 } from '../api-client';
+import CancelOrderDialog from '../cancel-order-dialog';
 import MenuManager from './menu-manager';
 import ReadyPhotoDialog from './ready-photo';
 import DevPhoneReset from '../dev-phone-reset';
@@ -170,6 +171,7 @@ export default function AdminApp() {
   // A late refresh must not overwrite a newer refresh or order save.
   const loadRevision = useRef(0);
   const [tab, setTab] = useState('current');
+  const [orderToCancel, setOrderToCancel] = useState(null);
   const [photoAction, setPhotoAction] = useState(null);
   const photoOrderId = photoAction?.id;
   const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
@@ -232,30 +234,20 @@ export default function AdminApp() {
   }, [leaveAdmin]);
 
   useEffect(() => {
-    if (!admin || !apiConfigured || !orderTab || savingOrder || photoAction) return;
+    if (!admin) return;
     const controller = new AbortController();
-    let pending = false;
-    const refresh = async () => {
-      if (document.visibilityState === 'hidden' || pending) return;
-      pending = true;
-      await load(admin, controller.signal);
-      pending = false;
-    };
-    refresh();
-    const interval = tab === 'past' ? setInterval(refresh, 5000) : undefined;
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      controller.abort();
-      clearInterval(interval);
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, [admin, load, tab, orderTab, savingOrder, photoAction]);
+    load(admin, controller.signal);
+    return () => controller.abort();
+  }, [admin, load]);
 
-  async function changeStatus(id, status) {
-    const from = orders?.find((order) => order.id === id)?.status;
+  async function changeStatus(id, status, from = orders?.find((order) => order.id === id)?.status) {
     return saveOrder(id, () => updateAdminOrderStatus(admin, id, status, from));
+  }
+
+  function confirmCancellation() {
+    if (!orderToCancel) return;
+    setOrderToCancel(null);
+    changeStatus(orderToCancel.id, 'cancelled', orderToCancel.status);
   }
 
   // Errors are shown in the photo dialog; returns false if admin access was removed.
@@ -302,7 +294,7 @@ export default function AdminApp() {
   }
 
   return (
-    <Container size="sm" py="xl">
+    <Container className="manage-page" size="sm" py="xl">
       <DevPhoneReset isAdmin={Boolean(admin)} manage />
       <Stack gap="lg">
         <Group justify="space-between">
@@ -434,9 +426,11 @@ export default function AdminApp() {
                               variant={action.variant}
                               color={action.color}
                               disabled={saving[order.id]}
-                              onClick={() => (action.status === 'ready' && !action.keepPhoto
-                                ? setPhotoAction({ id: order.id, ready: true })
-                                : changeStatus(order.id, action.status))}
+                              onClick={() => {
+                                if (action.status === 'cancelled') setOrderToCancel(order);
+                                else if (action.status === 'ready' && !action.keepPhoto) setPhotoAction({ id: order.id, ready: true });
+                                else changeStatus(order.id, action.status);
+                              }}
                             >
                               {action.label}
                             </Button>
@@ -461,6 +455,14 @@ export default function AdminApp() {
           )
         )}
       </Stack>
+      <CancelOrderDialog
+        opened={!!orderToCancel}
+        title="Cancel this order?"
+        onClose={() => setOrderToCancel(null)}
+        onConfirm={confirmCancellation}
+      >
+        {orderToCancel && `Cancel ${orderToCancel.number ? `order ${orderToCancel.number}` : 'the order'} for ${orderToCancel.name}?`}
+      </CancelOrderDialog>
       <ReadyPhotoDialog
         order={photoOrder}
         onClose={() => setPhotoAction(null)}

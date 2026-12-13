@@ -15,7 +15,7 @@ export default function DevPhoneReset({ isAdmin = false, manage = false }) {
         <ActionIcon
           type="button"
           variant="default"
-          size={44}
+          size="var(--page-action-size)"
           aria-label={manage ? 'Order coffee' : 'Manage'}
           title={manage ? 'Order coffee' : 'Manage'}
           onClick={() => router.push(manage ? '/' : '/manage/')}
@@ -36,7 +36,7 @@ export default function DevPhoneReset({ isAdmin = false, manage = false }) {
         <ActionIcon
           type="button"
           variant="default"
-          size={44}
+          size="var(--page-action-size)"
           aria-label="Clear phone cookie (dev)"
           title="Clear phone cookie (dev)"
           onClick={() => {

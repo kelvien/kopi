@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Alert, Button, Group, Modal, Stack, Text } from '@mantine/core';
+import { Button, Group } from '@mantine/core';
 import { cancelOrder } from '../api-client';
+import CancelOrderDialog from '../cancel-order-dialog';
 
 // Cancels the customer's own order after they confirm. order is the caller's own queue row.
 // onDone(outcome) runs with 'cancelled', 'changed' (it can no longer be cancelled), or 'signed-out' (phone rejected).
@@ -43,16 +44,17 @@ export default function CancelOrder({ phone, passcode, order, onDone }) {
       <Group justify="flex-end">
         <Button variant="subtle" color="red" onClick={open}>Cancel my order</Button>
       </Group>
-      <Modal opened={opened} onClose={() => !busy && setOpened(false)} title="Cancel your order?" centered>
-        <Stack gap="md">
-          <Text>Are you sure you want to cancel {label}? You can order again afterwards.</Text>
-          {error && <Alert color="red" role="alert">{error}</Alert>}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={() => setOpened(false)} disabled={busy}>Keep my order</Button>
-            <Button color="red" onClick={confirm} loading={busy}>Cancel order</Button>
-          </Group>
-        </Stack>
-      </Modal>
+      <CancelOrderDialog
+        opened={opened}
+        title="Cancel your order?"
+        onClose={() => setOpened(false)}
+        onConfirm={confirm}
+        keepLabel="Keep my order"
+        busy={busy}
+        error={error}
+      >
+        Are you sure you want to cancel {label}? You can order again afterwards.
+      </CancelOrderDialog>
     </>
   );
 }

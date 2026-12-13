@@ -32,7 +32,7 @@ HTTPS, `Secure`.
 Allowed phone entries can set `isAdmin: true`. Admins press **Promo code (optional)**
 below the phone number and enter an admin passcode; they are then sent to
 `/manage/`, and the cookie also keeps the passcode. Admins can switch between
-the ordering page and `/manage/` with the top-right briefcase and coffee
+the ordering page and `/manage/` with the bottom-right briefcase and coffee
 buttons. Without the right passcode, an admin's number is turned away like a
 number that isn't in the club (see [Admin page](#admin-page)).
 Clearing browser cookies signs the visitor out. The number is rechecked when
@@ -258,8 +258,9 @@ number, and moves each order through `received` → `preparing` → `ready` → 
 The **Current order** tab lists received, preparing, and ready orders oldest
 first (first in, first out); the **Past orders** tab lists picked-up and
 cancelled orders, most recent first. Each tab shows its order count. Each order
-shows buttons for the next and previous step, plus Cancel; a cancelled order can
-be reopened as `received`. Each status change only applies if the order still
+shows buttons for the next and previous step, plus **Cancel**, which asks for
+confirmation before changing the order. A cancelled order can be reopened
+as `received`. Each status change only applies if the order still
 has the status shown on the page; if it changed meanwhile (for example, the
 customer cancelled it), the page reloads the orders and says so instead of
 reviving a cancelled order. Every status change is recorded with
@@ -279,11 +280,10 @@ tab closes the customer's receipt and allows them to order again, just like
 **See you latte** on the receipt. The order keeps its `picked-up` status,
 gains a **Completed** badge, and records the completion time with `by: "admin"`
 in `statusHistory`. Orders completed by the customer show the same badge.
-The completion button disappears for either kind of completion. **Past orders**
-refreshes every five seconds while visible, and order lists refresh when the
-window regains focus or you switch between order tabs. Refreshing pauses during
-an order save or while the photo dialog is open. Customer receipt notes appear
-read-only under **Customer note**, separate from the editable admin-only note.
+The completion button disappears for either kind of completion. Both order
+lists load when you open Manage. Use **Refresh** to check for new orders or
+changes made elsewhere. Customer receipt notes appear read-only under
+**Customer note**, separate from the editable admin-only note.
 
 ### Coffee photos
 
