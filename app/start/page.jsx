@@ -19,6 +19,9 @@ export default function Page() {
   const input = useRef(null);
   const pendingCaret = useRef(null);
   const [error, setError] = useState('');
+  // Admins also enter one of the admin passcodes as a promo code; without it their number is rejected.
+  const [showPromo, setShowPromo] = useState(false);
+  const [promoCode, setPromoCode] = useState('');
   // idle (no overlay) → empty → checking (half) → success (full) or failure (drained).
   const [checkStage, setCheckStage] = useState('idle');
   const submitting = useRef(false);
@@ -72,14 +75,20 @@ export default function Page() {
     }
     submitting.current = true;
     setError('');
+    const passcode = promoCode.trim() || null;
     const result = await runCoffeeWave({
       setStage: setCheckStage,
       duration,
       minHoldMs: 1000,
-      task: () => checkPhone(phone).then(({ name }) => storeCustomer(phone, name)),
+      task: async () => {
+        const customer = await checkPhone(phone, passcode);
+        // Only admins need the promo code again, so nobody else keeps it.
+        storeCustomer(phone, customer.name, customer.isAdmin ? passcode : null);
+        return customer;
+      },
     });
     if (result.status === 'fulfilled') {
-      router.push('/');
+      router.push(result.value.isAdmin ? '/manage/' : '/');
       return;
     }
     setError(result.reason.message);
@@ -112,6 +121,33 @@ export default function Page() {
             onPaste={pastePhone}
           />
           <input type="hidden" name="phone" value={phone} />
+          {showPromo ? (
+            <TextInput
+              label="Promo code (optional)"
+              type="password"
+              size="md"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+              value={promoCode}
+              disabled={loading}
+              onChange={(event) => setPromoCode(event.currentTarget.value)}
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="subtle"
+              color="#795332"
+              size="compact-sm"
+              className="entry-page__promo"
+              disabled={loading}
+              onClick={() => setShowPromo(true)}
+            >
+              Promo code (optional)
+            </Button>
+          )}
           {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
           {error && <Alert color="red" role="alert">{error}</Alert>}
           <Button type="submit" color="#795332" loading={loading} disabled={!apiConfigured}>Continue</Button>

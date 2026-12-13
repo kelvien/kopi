@@ -91,7 +91,8 @@ function CoffeeIcon({ type, selected }) {
   );
 }
 
-export default function OrderApp({ phone, name }) {
+// passcode is the admin promo code from the phone cookie, or null.
+export default function OrderApp({ phone, passcode, name }) {
   const router = useRouter();
   const [coffee, setCoffee] = useState('latte');
   const [caffeine, setCaffeine] = useState(2);
@@ -117,9 +118,9 @@ export default function OrderApp({ phone, name }) {
     setGreeting(getGreeting());
   }, []);
 
-  const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, signal).then((orders) => {
+  const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, passcode, signal).then((orders) => {
     if (!signal?.aborted) setActiveOrder(orders.find((order) => order.mine) ?? null);
-  }, () => {}), [phone]);
+  }, () => {}), [phone, passcode]);
 
   // The API also rejects a second order, so a failed check only skips the early notice.
   useEffect(() => {
@@ -161,7 +162,7 @@ export default function OrderApp({ phone, name }) {
       setStage: setOrderStage,
       duration,
       minHoldMs: messageHoldMs,
-      task: () => submitOrder({ ...details, requestId }),
+      task: () => submitOrder({ ...details, passcode: passcode || undefined, requestId }),
     });
     if (result.status === 'rejected') {
       const error = result.reason;

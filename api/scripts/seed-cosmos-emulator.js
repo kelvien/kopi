@@ -29,7 +29,10 @@ const sampleBlend = {
   grindSize: 13,
 };
 const sampleMenu = [
-  { id: allowedPhonesId, phones: [{ phone: '+12345678901', name: 'Developer' }] },
+  { id: allowedPhonesId, phones: [
+    { phone: '+12345678901', name: 'Admin', isAdmin: true },
+    { phone: '+12345678901', name: 'Developer', isAdmin: false },
+  ] },
   { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
   sampleBean,
   sampleDecafBean,
@@ -37,7 +40,7 @@ const sampleMenu = [
 ];
 
 // One sample order from Developer, placed minutes before the seed runs.
-const devCustomer = { phone: '+12345678901', name: 'Developer' };
+const devCustomer = { phone: '+12345678900', name: 'Developer' };
 const sampleOrders = [
   {
     n: 1,

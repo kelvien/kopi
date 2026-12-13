@@ -1,18 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
-  Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Tabs, Text, Textarea, TextInput, Title,
+  Alert, Badge, Button, Card, Container, Group, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus,
-  uploadAdminOrderPhoto,
+  apiConfigured, checkPhone, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote,
+  updateAdminOrderStatus, uploadAdminOrderPhoto,
 } from '../api-client';
 import MenuManager from './menu-manager';
 import ReadyPhotoDialog from './ready-photo';
+import DevPhoneReset from '../dev-phone-reset';
+import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 
 const coffeeBrown = '#795332';
-const passcodeKey = 'kopi-admin-passcode';
 const statuses = [
   { value: 'received', label: 'Received', color: 'gray' },
   { value: 'preparing', label: 'Preparing', color: 'orange' },
@@ -150,8 +152,9 @@ function OrderNote({ order, saving, onSave }) {
 }
 
 export default function AdminApp() {
-  const [passcode, setPasscode] = useState('');
-  const [draft, setDraft] = useState('');
+  const router = useRouter();
+  // The visitor's saved { phone, passcode }, set once the API confirms it has admin access.
+  const [admin, setAdmin] = useState(null);
   const [orders, setOrders] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -167,61 +170,70 @@ export default function AdminApp() {
     return orderTab.newestFirst ? matching.reverse() : matching;
   })();
 
-  // Keep the passcode only for this browser tab session.
+  // Visitors without a saved number enter it first; customers who aren't admins go to the order page.
   useEffect(() => {
-    setPasscode(sessionStorage.getItem(passcodeKey) ?? '');
-  }, []);
+    const stored = getStoredCustomer();
+    if (!stored) {
+      router.replace('/start/');
+      return undefined;
+    }
+    if (!apiConfigured) return undefined;
+    const controller = new AbortController();
+    checkPhone(stored.phone, stored.passcode, controller.signal).then(({ isAdmin }) => {
+      if (controller.signal.aborted) return;
+      if (isAdmin) setAdmin({ phone: stored.phone, passcode: stored.passcode });
+      else router.replace('/');
+    }, (checkError) => {
+      if (controller.signal.aborted) return;
+      if (checkError.status === 400 || checkError.status === 403) {
+        clearStoredPhone();
+        router.replace('/start/');
+      } else setError(checkError.message);
+    });
+    return () => controller.abort();
+  }, [router]);
 
-  const signOut = useCallback((message = '') => {
-    sessionStorage.removeItem(passcodeKey);
-    setPasscode('');
-    setOrders(null);
-    setError(message);
-  }, []);
+  // Admin access was removed meanwhile; the order page rechecks the number.
+  const leaveAdmin = useCallback(() => router.replace('/'), [router]);
 
-  const load = useCallback(async (code, signal) => {
+  function signOut() {
+    clearStoredPhone();
+    router.replace('/start/');
+  }
+
+  const load = useCallback(async (credentials, signal) => {
     setLoading(true);
     setError('');
     try {
-      setOrders(await fetchAdminOrders(code, signal));
+      setOrders(await fetchAdminOrders(credentials, signal));
     } catch (loadError) {
       if (loadError.name === 'AbortError') return;
-      if (loadError.status === 401) signOut(loadError.message);
+      if (loadError.status === 401) leaveAdmin();
       else setError(loadError.message);
     } finally {
       setLoading(false);
     }
-  }, [signOut]);
+  }, [leaveAdmin]);
 
   useEffect(() => {
-    if (!passcode || !apiConfigured) return;
+    if (!admin || !apiConfigured) return;
     const controller = new AbortController();
-    load(passcode, controller.signal);
+    load(admin, controller.signal);
     return () => controller.abort();
-  }, [passcode, load]);
-
-  function signIn(event) {
-    event.preventDefault();
-    const code = draft.trim();
-    if (!code) return;
-    sessionStorage.setItem(passcodeKey, code);
-    setDraft('');
-    setError('');
-    setPasscode(code);
-  }
+  }, [admin, load]);
 
   async function changeStatus(id, status) {
     setSaving((current) => ({ ...current, [id]: true }));
     setError('');
     const from = orders?.find((order) => order.id === id)?.status;
     try {
-      const updated = await updateAdminOrderStatus(passcode, id, status, from);
+      const updated = await updateAdminOrderStatus(admin, id, status, from);
       setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
     } catch (saveError) {
-      if (saveError.status === 401) signOut(saveError.message);
+      if (saveError.status === 401) leaveAdmin();
       else if (saveError.status === 409) {
         // The order changed meanwhile, for example the customer cancelled it; show its current status.
-        await load(passcode);
+        await load(admin);
         setError(saveError.message);
       } else setError(saveError.message);
     } finally {
@@ -229,17 +241,17 @@ export default function AdminApp() {
     }
   }
 
-  // Errors are shown in the photo dialog; returns false if the admin was signed out.
+  // Errors are shown in the photo dialog; returns false if admin access was removed.
   async function uploadPhoto(photo) {
     const id = photoOrderId;
     try {
-      const updated = await uploadAdminOrderPhoto(passcode, id, photo);
+      const updated = await uploadAdminOrderPhoto(admin, id, photo);
       setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
       return true;
     } catch (uploadError) {
       if (uploadError.status !== 401) throw uploadError;
       setPhotoAction(null);
-      signOut(uploadError.message);
+      leaveAdmin();
       return false;
     }
   }
@@ -259,7 +271,7 @@ export default function AdminApp() {
       setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
       return true;
     } catch (saveError) {
-      if (saveError.status === 401) signOut(saveError.message);
+      if (saveError.status === 401) leaveAdmin();
       else setError(saveError.message);
       return false;
     } finally {
@@ -269,21 +281,22 @@ export default function AdminApp() {
 
   return (
     <Container size="sm" py="xl">
+      <DevPhoneReset isAdmin={Boolean(admin)} manage />
       <Stack gap="lg">
         <Group justify="space-between">
           <Title order={1}>Manage</Title>
-          {passcode && (
+          {admin && (
             <Group gap="xs">
               {orderTab && (
-                <Button variant="light" color={coffeeBrown} loading={loading} onClick={() => load(passcode)}>Refresh</Button>
+                <Button variant="light" color={coffeeBrown} loading={loading} onClick={() => load(admin)}>Refresh</Button>
               )}
-              <Button variant="subtle" color="gray" onClick={() => signOut()}>Sign out</Button>
+              <Button variant="subtle" color="gray" onClick={signOut}>Sign out</Button>
             </Group>
           )}
         </Group>
         {!apiConfigured && <Alert color="yellow">The API is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
         {error && <Alert color="red" role="alert">{error}</Alert>}
-        {passcode && (
+        {admin && (
           <Tabs value={tab} onChange={setTab} color={coffeeBrown}>
             <Tabs.List>
               {Object.entries(orderTabs).map(([value, { label, statuses: tabStatuses }]) => (
@@ -296,22 +309,10 @@ export default function AdminApp() {
             </Tabs.List>
           </Tabs>
         )}
-        {passcode && !orderTab ? (
-          <MenuManager key={tab} section={tab} passcode={passcode} onUnauthorized={signOut} />
-        ) : !passcode ? (
-          <form onSubmit={signIn}>
-            <Stack gap="sm">
-              <PasswordInput
-                label="Admin passcode"
-                name="passcode"
-                autoComplete="current-password"
-                required
-                value={draft}
-                onChange={(event) => setDraft(event.currentTarget.value)}
-              />
-              <Button type="submit" color={coffeeBrown}>Sign in</Button>
-            </Stack>
-          </form>
+        {admin && !orderTab ? (
+          <MenuManager key={tab} section={tab} admin={admin} onUnauthorized={leaveAdmin} />
+        ) : !admin ? (
+          !error && <Text c="dimmed">Checking admin access...</Text>
         ) : orders && (
           visibleOrders.length === 0 ? <Text c="dimmed">{orderTab.empty}</Text> : (
             <>
@@ -380,7 +381,7 @@ export default function AdminApp() {
                             label="Grind"
                             value={order.beans[0].grindSize}
                             saving={!!saving[order.id]}
-                            onSave={(size) => saveOrder(order.id, () => updateAdminOrderGrind(passcode, order.id, size || null))}
+                            onSave={(size) => saveOrder(order.id, () => updateAdminOrderGrind(admin, order.id, size || null))}
                           />
                         )}
                         {order.caffeine === 1 && (
@@ -388,13 +389,13 @@ export default function AdminApp() {
                             label="Half-caff grind"
                             value={order.halfCaffGrindSize}
                             saving={!!saving[order.id]}
-                            onSave={(size) => saveOrder(order.id, () => updateAdminHalfCaffGrind(passcode, order.id, size || null))}
+                            onSave={(size) => saveOrder(order.id, () => updateAdminHalfCaffGrind(admin, order.id, size || null))}
                           />
                         )}
                         <OrderNote
                           order={order}
                           saving={!!saving[order.id]}
-                          onSave={(note) => saveOrder(order.id, () => updateAdminOrderNote(passcode, order.id, note))}
+                          onSave={(note) => saveOrder(order.id, () => updateAdminOrderNote(admin, order.id, note))}
                         />
                         <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
                           {actionsFor(order.status).map((action) => (

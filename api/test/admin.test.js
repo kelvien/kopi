@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isAdmin, listOrders, maxNoteLength, parsePasscodes, prepDurationMs, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, updateOrderStatus,
+  listOrders, maxNoteLength, prepDurationMs, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, updateOrderStatus,
 } from '../src/admin.js';
 import { publicOrder } from '../src/orders.js';
 
-const passcodeA = 'a'.repeat(8);
-const passcodeB = 'b'.repeat(40);
 const id = '01234567-89ab-4cde-8f01-23456789abcd';
 const order = {
   id,
@@ -57,16 +55,6 @@ function memoryRepository() {
     },
   };
 }
-
-test('accepts only configured passcodes of at least 8 characters', () => {
-  const passcodes = parsePasscodes(` ${passcodeA} , seven77, ${passcodeB}`);
-  assert.deepEqual(passcodes, [passcodeA, passcodeB]);
-  assert.equal(isAdmin(passcodeA, passcodes), true);
-  assert.equal(isAdmin(passcodeB, passcodes), true);
-  assert.equal(isAdmin('seven77', passcodes), false);
-  assert.equal(isAdmin(undefined, passcodes), false);
-  assert.equal(isAdmin(passcodeA, parsePasscodes(undefined)), false);
-});
 
 test('lists orders with customer details but without database metadata', async () => {
   const result = await listOrders(memoryRepository());

@@ -23,7 +23,11 @@ function adminPhones(document) {
   if (!Array.isArray(document?.phones)) return [];
   return document.phones
     .filter((entry) => entry && typeof entry === 'object' && typeof entry.phone === 'string')
-    .map((entry) => ({ phone: entry.phone, name: typeof entry.name === 'string' ? entry.name : '' }));
+    .map((entry) => ({
+      phone: entry.phone,
+      name: typeof entry.name === 'string' ? entry.name : '',
+      isAdmin: entry.isAdmin === true,
+    }));
 }
 
 export function slugify(name) {
@@ -186,6 +190,9 @@ export async function addPhone(body, repository) {
   if (!phone) {
     return { status: 400, jsonBody: { error: 'Enter + followed by 11 digits, e.g. +12345678900.' } };
   }
+  if (body?.isAdmin !== undefined && typeof body.isAdmin !== 'boolean') {
+    return { status: 400, jsonBody: { error: 'Admin access must be true or false.' } };
+  }
   const { name, error } = parseCustomerName(body?.name);
   if (error) return { status: 400, jsonBody: { error } };
   const existing = await repository.read(allowedPhonesId);
@@ -193,21 +200,27 @@ export async function addPhone(body, repository) {
   if (phones.some((entry) => normalizePhone(typeof entry === 'string' ? entry : entry?.phone) === phone)) {
     return { status: 409, jsonBody: { error: 'This phone number is already allowed.' } };
   }
-  const next = [...phones, { phone, name }];
+  const next = [...phones, { phone, name, isAdmin: body.isAdmin === true }];
   if (!(await savePhones(repository, existing, next))) return conflict;
   return { status: 201, jsonBody: { phones: adminPhones({ phones: next }) } };
 }
 
 export async function updatePhone(digits, body, repository) {
   const phone = normalizePhone(`+${digits}`);
+  if (body?.isAdmin !== undefined && typeof body.isAdmin !== 'boolean') {
+    return { status: 400, jsonBody: { error: 'Admin access must be true or false.' } };
+  }
   const { name, error } = parseCustomerName(body?.name);
   if (error) return { status: 400, jsonBody: { error } };
   const existing = await repository.read(allowedPhonesId);
   const phones = Array.isArray(existing?.phones) ? existing.phones : [];
-  if (!phone || !phones.some((entry) => normalizePhone(entry?.phone) === phone)) {
+  const current = phones.find((entry) => normalizePhone(entry?.phone) === phone);
+  if (!phone || !current) {
     return { status: 404, jsonBody: { error: 'Phone number not found.' } };
   }
-  const next = phones.map((entry) => (normalizePhone(entry?.phone) === phone ? { phone, name } : entry));
+  const next = phones.map((entry) => (normalizePhone(entry?.phone) === phone
+    ? { phone, name, isAdmin: body.isAdmin ?? (entry.isAdmin === true) }
+    : entry));
   if (!(await savePhones(repository, existing, next))) return conflict;
   return { status: 200, jsonBody: { phones: adminPhones({ phones: next }) } };
 }

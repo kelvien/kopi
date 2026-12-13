@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Container, Group, Loader, Stack, Table, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { fetchActiveOrders } from '../api-client';
+import { checkPhone, fetchActiveOrders } from '../api-client';
 import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from '../coffee-overlay';
 import DevPhoneReset from '../dev-phone-reset';
 import OrderConfirmation from '../order-confirmation';
@@ -17,6 +17,8 @@ const statusColors = { received: 'gray', preparing: 'orange', ready: 'green' };
 
 export default function OrdersPage() {
   const [phone, setPhone] = useState(null);
+  const [passcode, setPasscode] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [orders, setOrders] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -30,7 +32,22 @@ export default function OrdersPage() {
   useEffect(() => {
     const customer = getStoredCustomer();
     if (!customer) leave('/start/');
-    else setPhone(customer.phone);
+    else {
+      setPasscode(customer.passcode);
+      setPhone(customer.phone);
+      const controller = new AbortController();
+      checkPhone(customer.phone, customer.passcode, controller.signal).then(({ isAdmin: admin = false }) => {
+        if (!controller.signal.aborted) setIsAdmin(admin);
+      }).catch((checkError) => {
+        if (controller.signal.aborted) return;
+        if (checkError.status === 400 || checkError.status === 403) {
+          clearStoredPhone();
+          leave('/start/');
+        } else setError(checkError.message);
+      });
+      return () => controller.abort();
+    }
+    return undefined;
   }, [leave]);
 
   const ready = orders !== null || Boolean(error);
@@ -43,7 +60,7 @@ export default function OrdersPage() {
     if (!phone) return undefined;
     const controller = new AbortController();
     setLoading(true);
-    fetchActiveOrders(phone, controller.signal).then((current) => {
+    fetchActiveOrders(phone, passcode, controller.signal).then((current) => {
       if (controller.signal.aborted) return;
       // The queue is only for customers with an order in progress.
       if (!current.some((order) => order.mine)) {
@@ -64,11 +81,11 @@ export default function OrdersPage() {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [phone, attempt, leave]);
+  }, [phone, passcode, attempt, leave]);
 
   return (
     <main>
-      <DevPhoneReset />
+      <DevPhoneReset isAdmin={isAdmin} />
       <Container size="sm" py="xl">
         <Stack gap="lg">
           <header className="greeting">
@@ -122,6 +139,7 @@ export default function OrdersPage() {
                 <CancelOrder
                   key={`${order.number}-${order.createdAt}`}
                   phone={phone}
+                  passcode={passcode}
                   order={order}
                   onDone={(outcome) => {
                     if (outcome === 'cancelled') leave('/');

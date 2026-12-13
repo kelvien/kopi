@@ -6,7 +6,7 @@ import { cancelOrder } from '../api-client';
 
 // Cancels the customer's own order after they confirm. order is the caller's own queue row.
 // onDone(outcome) runs with 'cancelled', 'changed' (it can no longer be cancelled), or 'signed-out' (phone rejected).
-export default function CancelOrder({ phone, order, onDone }) {
+export default function CancelOrder({ phone, passcode, order, onDone }) {
   const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -21,7 +21,7 @@ export default function CancelOrder({ phone, order, onDone }) {
     setBusy(true);
     setError('');
     try {
-      await cancelOrder(phone, order.number ?? null);
+      await cancelOrder(phone, passcode, order.number ?? null);
       setOpened(false);
       onDone('cancelled');
     } catch (requestError) {

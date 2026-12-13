@@ -14,6 +14,10 @@ html {
   width: 100%;
 }
 
+.entry-page__promo {
+  align-self: flex-start;
+}
+
 .orders-table__number {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -33,11 +37,13 @@ html {
   background-color: #f6e7d4;
 }
 
-.dev-phone-reset {
+.page-actions {
   position: fixed;
   top: calc(var(--mantine-spacing-sm) + env(safe-area-inset-top, 0px));
   right: calc(var(--mantine-spacing-sm) + env(safe-area-inset-right, 0px));
   z-index: 101;
+  display: flex;
+  gap: var(--mantine-spacing-xs);
 }
 
 .phone-check-overlay {

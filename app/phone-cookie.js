@@ -11,7 +11,7 @@ export function getStoredCustomer() {
   const cookie = document.cookie.split('; ').find((part) => part.startsWith(`${cookieName}=`));
   const value = cookie?.slice(cookieName.length + 1);
   if (!value) return null;
-  if (phonePattern.test(value)) return { phone: value, name: null };
+  if (phonePattern.test(value)) return { phone: value, name: null, passcode: null };
   let customer;
   try {
     customer = JSON.parse(decodeURIComponent(value));
@@ -20,20 +20,22 @@ export function getStoredCustomer() {
     return null;
   }
   if (typeof customer?.phone !== 'string' || !phonePattern.test(customer.phone)) return null;
-  return { phone: customer.phone, name: normalizeName(customer.name) };
+  const passcode = typeof customer.passcode === 'string' && customer.passcode ? customer.passcode : null;
+  return { phone: customer.phone, name: normalizeName(customer.name), passcode };
 }
 
 export function clearStoredPhone() {
   document.cookie = `${cookieName}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
-export function storeCustomer(phone, name) {
+// passcode is the admin promo code. Admin numbers need it on every request, so it's kept with the phone.
+export function storeCustomer(phone, name, passcode = null) {
   const publicName = normalizeName(name);
-  const value = encodeURIComponent(JSON.stringify({ phone, name: publicName }));
+  const value = encodeURIComponent(JSON.stringify(passcode ? { phone, name: publicName, passcode } : { phone, name: publicName }));
   const secure = window.location.protocol === 'https:' ? '; Secure' : '';
   document.cookie = `${cookieName}=${value}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
   const stored = getStoredCustomer();
-  if (!stored || stored.phone !== phone || stored.name !== publicName) {
+  if (!stored || stored.phone !== phone || stored.name !== publicName || stored.passcode !== (passcode || null)) {
     throw new Error('Unable to save your phone number. Enable cookies and try again.');
   }
   return stored;

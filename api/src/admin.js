@@ -1,25 +1,8 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { grindSize } from './beans.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
-export const minPasscodeLength = 8;
 export const maxNoteLength = 500;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-// ADMIN_PASSCODES holds one passcode per admin, separated by commas.
-export function parsePasscodes(setting) {
-  if (typeof setting !== 'string') return [];
-  return setting.split(',').map((value) => value.trim()).filter((value) => value.length >= minPasscodeLength);
-}
-
-const digest = (value) => createHash('sha256').update(value).digest();
-
-export function isAdmin(provided, passcodes) {
-  if (typeof provided !== 'string' || !provided) return false;
-  const candidate = digest(provided);
-  // Compare against every passcode so timing doesn't reveal which one matched.
-  return passcodes.reduce((match, passcode) => timingSafeEqual(candidate, digest(passcode)) || match, false);
-}
 
 // Time from the most recent move into "preparing" to the "ready" that followed it.
 export function prepDurationMs(order) {

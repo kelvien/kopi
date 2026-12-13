@@ -31,18 +31,18 @@ export default function OrderPage() {
     }
     const controller = new AbortController();
     setError('');
-    checkPhone(stored.phone, controller.signal).then(async ({ name = null }) => {
+    checkPhone(stored.phone, stored.passcode, controller.signal).then(async ({ name = null, isAdmin = false }) => {
       if (controller.signal.aborted) return;
-      const current = name === stored.name ? stored : storeCustomer(stored.phone, name);
+      const current = name === stored.name ? stored : storeCustomer(stored.phone, name, stored.passcode);
       // Customers with an order in progress go straight to the queue. If the check fails, show the
       // form anyway: the API still rejects a second order.
-      const orders = await fetchActiveOrders(current.phone, controller.signal).catch(() => []);
+      const orders = await fetchActiveOrders(current.phone, current.passcode, controller.signal).catch(() => []);
       if (controller.signal.aborted) return;
       if (orders.some((order) => order.mine)) {
         leave('/orders/');
         return;
       }
-      setCustomer(current);
+      setCustomer({ ...current, isAdmin });
     }).catch((err) => {
       if (controller.signal.aborted) return;
       if (err.status === 400 || err.status === 403) {
@@ -57,8 +57,8 @@ export default function OrderPage() {
 
   return (
     <>
-      <DevPhoneReset />
-      {customer ? <OrderApp phone={customer.phone} name={customer.name} /> : (
+      <DevPhoneReset isAdmin={customer?.isAdmin} />
+      {customer ? <OrderApp phone={customer.phone} passcode={customer.passcode} name={customer.name} /> : (
         <main className="entry-page">
           <Container size="xs" className="entry-page__form">
             {error ? (

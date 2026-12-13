@@ -21,7 +21,7 @@ export const samplePhone = '+12025550123';
 export function memoryRepositories() {
   let etag = 0;
   const menu = new Map([
-    { id: allowedPhonesId, phones: [{ phone: samplePhone, name: 'Test Customer' }] },
+    { id: allowedPhonesId, phones: [{ phone: samplePhone, name: 'Test Customer', isAdmin: false }] },
     { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
     sampleBean,
     sampleDecafBean,

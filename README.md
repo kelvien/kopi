@@ -29,6 +29,12 @@ A cookie keeps the phone number and name for 30 days so
 returning visitors can enter without typing the number
 again. It is sent to the website on requests and uses `SameSite=Lax` and, on
 HTTPS, `Secure`.
+Allowed phone entries can set `isAdmin: true`. Admins press **Promo code (optional)**
+below the phone number and enter an admin passcode; they are then sent to
+`/manage/`, and the cookie also keeps the passcode. Admins can switch between
+the ordering page and `/manage/` with the top-right briefcase and coffee
+buttons. Without the right passcode, an admin's number is turned away like a
+number that isn't in the club (see [Admin page](#admin-page)).
 Clearing browser cookies signs the visitor out. The number is rechecked when
 opening the order page and when placing an order. The customer's name comes
 from the allow-list, not from the order form.
@@ -276,25 +282,39 @@ Photos are stored as `{photoId}.jpg` in the `coffee-photos` Blob container in
 the Functions storage account (Azurite locally). Unlike orders, they never
 expire. Each blob's metadata records the coffee, caffeine level, and time taken,
 but not customer details. The order saves `photo: { id, takenAt }`. The API
-serves photos at `/api/photos/{photoId}.jpg` without a passcode, so anyone with
+serves photos at `/api/photos/{photoId}.jpg` without admin access, so anyone with
 a photo's random URL can view it. The container itself stays private.
 Run **Deploy Azure infrastructure** once to create the container and raise the
 API request limit to 1 MiB for uploads.
 
-Admins sign in with a passcode. Each admin gets their own passcode of at least
-8 characters; shorter passcodes are ignored. Longer random passcodes are much
-harder to guess, because the admin API has no lockout or rate limit. To generate
-one:
+Admins sign in on `/start/` with their phone number plus an admin passcode,
+entered after pressing **Promo code (optional)**, and are sent to `/manage/`. A number is
+an admin's when its `allowed-phones` entry has `"isAdmin": true`, set with
+**Administrator access** on the **Customers** tab or in Data Explorer (see
+[Allowed phone numbers](#allowed-phone-numbers)). An admin's number without a
+valid passcode, or with a wrong one, gets the same 403 "not part of the Kopi
+club" answer as a number that isn't on the list, everywhere: phone checks,
+ordering, the queue, and cancelling. Other numbers don't need a passcode, and
+entering one doesn't make them admins.
+
+Passcodes must be at least 8 characters; shorter ones are ignored. Longer
+random passcodes are much harder to guess, because the API has no lockout or
+rate limit. To generate one:
 
 ```sh
 openssl rand -base64 12
 ```
 
 Save them, comma-separated, as the `ADMIN_PASSCODES` repository secret, then
-run **Deploy Azure infrastructure** (the
-infrastructure workflow fails if the secret is missing). To revoke an admin,
-remove their passcode from the secret and run the workflow again. The passcode
-is kept only for the current browser tab session.
+run **Deploy Azure infrastructure** (the infrastructure workflow fails if the
+secret is missing). Any admin can use any of the passcodes. After sign-in the
+phone cookie keeps the passcode for 30 days, and the admin page sends the
+number and passcode in `X-Admin-Phone` and `X-Admin-Passcode` headers, checked
+on every request. To revoke one admin, turn off **Administrator access** or
+remove the number; changing `ADMIN_PASSCODES` signs out every admin still
+using an old passcode. Entries saved before admin flags existed have none, so
+set `"isAdmin": true` on your own entry in Data Explorer to get into `/manage/`
+the first time, or if no admin remains.
 
 ## Order notifications
 
@@ -382,14 +402,15 @@ or remove numbers and names on the admin page's **Customers** tab, or in
 {
   "id": "allowed-phones",
   "phones": [
-    { "phone": "+12345678900", "name": "Alex" },
+    { "phone": "+12345678900", "name": "Alex", "isAdmin": true },
     { "phone": "+19998887777", "name": "" }
   ]
 }
 ```
 
 Each number is `+` followed by 11 digits; spaces, dashes, and parentheses in
-the list are ignored. New or edited customer names in Manage must contain
+the list are ignored. `isAdmin` is optional; only `true` grants admin access,
+and only together with an admin passcode. New or edited customer names in Manage must contain
 3 to 80 characters after trimming. Existing data may still use shorter names
 or `""` for a generic greeting. Each
 number must occur only once. **Replace existing string-only entries with
@@ -448,9 +469,10 @@ repository root:
 node api/scripts/seed-cosmos-emulator.js
 ```
 
-The sample menu allows `+12345678901` (named Developer) and sets a sample caffeinated
-bean and a sample decaf bean as current. It also adds one sample order from
-Developer, `K-001` (a preparing half-caff latte with gingerbread creamer), and sets
+The sample menu allows admin `+12345678901` and non-admin Developer
+`+12345678900`, and sets a sample caffeinated bean and a sample decaf bean as
+current. It also adds one sample order from Developer, `K-001` (a preparing
+half-caff latte with gingerbread creamer), and sets
 the order counter so the next order that day is `K-002`. Because Developer has an
 order in progress, opening `/` as Developer goes to `/orders/`; mark the order picked
 up or cancelled on the admin page to place another.
@@ -499,8 +521,10 @@ CORS. The example frontend configuration calls `http://localhost:7071/api`.
 If you change the development port, update local CORS.
 In `npm run dev`, use the cookie icon in the top-right corner of the order
 page to clear the saved number and return to the phone number entry screen.
-To try the admin page at `/manage/`, use the passcode `12345678` from the
-example `api/local.settings.json`. It is for local development only; deployed
+The emulator seed includes admin `+12345678901` and non-admin Developer
+`+12345678900`. To open `/manage/`, enter the admin number on `/start/` with
+the promo code `12345678` from the example `api/local.settings.json`; enter the
+Developer number to order. The local passcode is for development only; deployed
 admin passcodes come from the `ADMIN_PASSCODES` repository secret.
 
 The example Functions settings set `KOPI_COSMOS_EMULATOR` to `"true"` with an
@@ -727,9 +751,16 @@ daily `number` (such as `"K-001"`). The name is
 resolved from the allow-list, ignoring any name supplied by the caller. Phone
 numbers not on the allow-list return 403 and nothing is stored.
 
-`POST /api/check-phone` accepts `{ "phone": "+12345678900" }` and returns
-`{ "allowed": true }` for an approved number, with `name` included when it is
-nonempty. Invalid input returns 400 and an unapproved number returns 403.
+The order above and every endpoint below that takes a `phone` in the JSON body
+also accept an optional `passcode`. Admin numbers need a valid admin passcode
+there; without one they get the same 403 as numbers not on the allow-list.
+Other numbers ignore it.
+
+`POST /api/check-phone` accepts `{ "phone": "+12345678900", "passcode": "..." }`
+(`passcode` optional) and returns `{ "allowed": true, "isAdmin": false }` for an
+approved number, with `name` included when it is nonempty. `isAdmin` is true
+only for an admin entry with a valid passcode. Invalid input returns 400 and an
+unapproved number, or an admin's number without a valid passcode, returns 403.
 
 `POST /api/orders/queue` accepts the same `{ "phone": "+12345678900" }`.
 After checking the allow-list, it returns `{ "orders": [] }` unless the caller
@@ -742,7 +773,11 @@ Invalid input returns 400 and unapproved numbers return 403.
 Responses use `Cache-Control: no-store`; the phone is sent in the JSON body,
 not the URL.
 
-Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
+Admin endpoints require an `X-Admin-Phone` header with an allow-listed number
+whose entry has `"isAdmin": true` and an `X-Admin-Passcode` header with one of
+the `ADMIN_PASSCODES`. Otherwise they return 401 with
+"Your phone number is not part of the Kopi club yet.", the same error message
+as a rejected phone check:
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready", "from": "preparing" }`
 updates one. `from` is optional; the change returns 409 if the order no longer
@@ -767,9 +802,11 @@ its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
 `grindSize`; `PUT /api/manage/current-bean` with
 `{ "caffeine": "decaf", "beanId": "..." }` sets the current bean of that type,
 or takes it off the menu when `beanId` is `null`; `POST /api/manage/phones` with
-`{ "phone": "+12345678900", "name": "Alex Doe" }` allows a number;
-`PUT /api/manage/phones/{digits}` with `{ "name": "Alex Smith" }` updates
-an existing customer's name. Both require 3 to 80 trimmed name characters, and
+`{ "phone": "+12345678900", "name": "Alex Doe", "isAdmin": false }` allows a
+number; `isAdmin` defaults to false. `PUT /api/manage/phones/{digits}` with
+`{ "name": "Alex Smith", "isAdmin": true }` updates an existing customer's name
+and admin status; omitting `isAdmin` preserves its current value. Both require
+3 to 80 trimmed name characters, and
 `DELETE /api/manage/phones/{digits}` (digits only, no `+`) removes it.
 (Azure Functions reserves routes beginning with `admin`.)
 
