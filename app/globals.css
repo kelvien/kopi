@@ -1,6 +1,12 @@
 html {
   --order-footer-height: 5rem;
-  scroll-padding-bottom: calc(var(--order-footer-height) + env(safe-area-inset-bottom, 0px) + var(--mantine-spacing-sm));
+  --page-action-size: calc(2.75rem * var(--mantine-scale, 1));
+  --page-actions-inset: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: calc(var(--order-footer-height) + var(--page-actions-inset));
+}
+
+html:has(.page-actions) {
+  scroll-padding-bottom: calc(var(--order-footer-height) + var(--page-action-size) + var(--page-actions-inset));
 }
 
 .entry-page {
@@ -49,11 +55,19 @@ html {
 
 .page-actions {
   position: fixed;
-  top: calc(var(--mantine-spacing-sm) + env(safe-area-inset-top, 0px));
+  bottom: var(--page-actions-inset);
   right: calc(var(--mantine-spacing-sm) + env(safe-area-inset-right, 0px));
   z-index: 101;
   display: flex;
   gap: var(--mantine-spacing-xs);
+}
+
+body:has(.order-footer) .page-actions {
+  bottom: calc(var(--order-footer-height) + var(--page-actions-inset));
+}
+
+body:has(.page-actions) :is(.app-shell__main, .manage-page) {
+  margin-bottom: calc(var(--page-action-size) + var(--page-actions-inset));
 }
 
 .phone-check-overlay {
