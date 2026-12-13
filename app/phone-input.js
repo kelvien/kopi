@@ -1,13 +1,13 @@
 const allowed = /^[+\d\s().-]*$/;
 
-// Formats up to 11 digits as +1 (234) 567-8901, never ending on a separator so Backspace always removes a digit.
+// Formats up to 11 digits as 1 (234) 567-8901, never ending on a separator so Backspace always removes a digit.
 export function formatPhone(digits) {
   if (!digits) return '';
   const country = digits.slice(0, 1);
   const area = digits.slice(1, 4);
   const prefix = digits.slice(4, 7);
   const line = digits.slice(7, 11);
-  let text = `+${country}`;
+  let text = country;
   if (area) text += ` (${area}`;
   if (prefix) text += `) ${prefix}`;
   if (line) text += `-${line}`;

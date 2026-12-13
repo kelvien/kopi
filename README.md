@@ -20,9 +20,11 @@ the top edge to cover the entire screen. Full-screen fill and drain movements
 share a 1-second duration across phone checks, order submission, and page transitions.
 Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the phone field to continue to the order
-page. It formats the 11 digits as you type, for example `+1 (234) 567-8901`,
-and fits on one line on any screen width. Phone autofill and pasting a
-formatted number both work.
+page. A fixed, non-editable `+` stays visible even when the phone field is empty.
+Enter 11 digits including the country code; no plus sign is needed. The editable
+number formats as you type, for example `1 (234) 567-8901`, and fits on one line
+on any screen width. Phone autofill and pasting a formatted number, including
+its `+`, both work. The submitted number keeps its canonical `+` prefix.
 A cookie keeps the phone number and name for 30 days so
 returning visitors can enter without typing the number
 again. It is sent to the website on requests and uses `SameSite=Lax` and, on

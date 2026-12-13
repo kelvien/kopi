@@ -97,8 +97,11 @@ export default function Page() {
           <TextInput
             ref={input}
             label="Phone number"
-            description="11 digits including the country code"
-            placeholder="+1 (234) 567-8901"
+            description="11 digits including the country code. No plus sign needed."
+            placeholder="1 (234) 567-8901"
+            leftSection="+"
+            leftSectionWidth={26}
+            leftSectionProps={{ 'aria-hidden': true }}
             type="tel"
             inputMode="tel"
             autoComplete="tel"
