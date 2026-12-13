@@ -8,8 +8,10 @@ import {
 import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowed-phones.js';
 import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
+import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
 import {
-  addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
+  addPhone, createBean, createCreamer, getMenu, removePhone, setCreamerAvailability, setCurrentBean, setHalfCaffBlend,
+  updateBean, updateCreamer, updatePhone,
 } from './menu-admin.js';
 import {
   cancelCondition, cancelOwnOrder, completeOwnOrder, createOrder, listActiveOrders, nextOrderNumber,
@@ -65,6 +67,7 @@ function repository(setting) {
     delete: (id, etag) => container.item(id, id).delete({ accessCondition: { type: 'IfMatch', condition: etag } }),
     listBeans: () => listByType(container, beanType),
     listBlends: () => listByType(container, blendType),
+    listCreamers: () => listByType(container, creamerType),
     listRecent: async () => {
       const { resources } = await container.items
         .query('SELECT TOP 200 * FROM c ORDER BY c.createdAt DESC')
@@ -293,6 +296,8 @@ app.http('orders', {
         (caffeine) => loadOrderBeans(menu, caffeine),
         () => nextOrderNumber(menu),
         menu,
+        undefined,
+        (id) => loadOrderCreamer(menu, id),
       );
       return { ...response, headers };
     } catch (error) {
@@ -476,6 +481,21 @@ app.http('beans', {
   },
 });
 
+app.http('flavors', {
+  route: 'flavors',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: async (_request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      return { ...(await getAvailableCreamers(repository('COSMOS_MENU_CONTAINER'))), headers };
+    } catch (error) {
+      context.error('Creamer flavor request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'Creamer flavors are temporarily unavailable. Please try again.' } };
+    }
+  },
+});
+
 // Azure Functions reserves routes starting with "admin", so admin APIs live under "manage".
 function adminHandler(handle) {
   return async (request, context) => {
@@ -618,6 +638,27 @@ app.http('manageBeans', {
   methods: ['POST'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((_request, body) => createBean(body, repository('COSMOS_MENU_CONTAINER')))),
+});
+
+app.http('manageFlavors', {
+  route: 'manage/flavors',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((_request, body) => createCreamer(body, repository('COSMOS_MENU_CONTAINER')))),
+});
+
+app.http('manageFlavor', {
+  route: 'manage/flavors/{id}',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => updateCreamer(request.params.id, body, repository('COSMOS_MENU_CONTAINER')))),
+});
+
+app.http('manageFlavorAvailability', {
+  route: 'manage/flavors/{id}/availability',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => setCreamerAvailability(request.params.id, body, repository('COSMOS_MENU_CONTAINER')))),
 });
 
 app.http('manageBean', {

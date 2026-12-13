@@ -14,6 +14,7 @@ import MenuManager from './menu-manager';
 import ReadyPhotoDialog from './ready-photo';
 import DevPhoneReset from '../dev-phone-reset';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
+import { describeCreamer } from '../orders/describe-order';
 
 const coffeeBrown = '#795332';
 const statuses = [
@@ -55,11 +56,6 @@ function actionsFor(order) {
 
 const coffees = { latte: 'Latte', cortado: 'Cortado' };
 const caffeineLevels = ['Decaf', '50% caffeine', '100% caffeine'];
-const flavors = {
-  'brown-sugar': 'Brown sugar',
-  'cinnamon-coffee-cake': 'Cinnamon coffee cake',
-  gingerbread: 'Gingerbread',
-};
 
 function formatDuration(ms) {
   const totalSeconds = Math.round(ms / 1000);
@@ -70,7 +66,7 @@ function formatDuration(ms) {
 
 function describe(order) {
   const parts = [coffees[order.coffee] ?? order.coffee, caffeineLevels[order.caffeine]];
-  if (order.creamer) parts.push(`${flavors[order.creamer.flavor] ?? order.creamer.flavor} ${order.creamer.amount}%`);
+  if (order.creamer) parts.push(`${describeCreamer(order.creamer)} ${order.creamer.amount}%`);
   return parts.join(' · ');
 }
 
@@ -319,6 +315,7 @@ export default function AdminApp() {
                 </Tabs.Tab>
               ))}
               <Tabs.Tab value="menu">Menu</Tabs.Tab>
+              <Tabs.Tab value="flavors">Flavors</Tabs.Tab>
               <Tabs.Tab value="customers">Customers</Tabs.Tab>
             </Tabs.List>
           </Tabs>

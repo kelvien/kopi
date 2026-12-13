@@ -5,16 +5,20 @@ import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Se
 import {
   addAdminPhone,
   createAdminBean,
+  createAdminCreamer,
   fetchAdminMenu,
   removeAdminPhone,
   setAdminCurrentBean,
+  setAdminCreamerAvailability,
   setAdminHalfCaffBlend,
   updateAdminBean,
+  updateAdminCreamer,
   updateAdminPhone,
 } from '../api-client';
 
 const coffeeBrown = '#795332';
 const emptyBean = { name: '', url: '', caffeine: '', grindSize: '' };
+const emptyFlavor = { flavor: '', manufacturer: '', available: false };
 const caffeineTypes = [
   { value: 'caffeinated', label: 'Caffeinated' },
   { value: 'decaf', label: 'Decaf' },
@@ -65,6 +69,45 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
         <Group gap="xs">
           <Button type="submit" size="xs" color={coffeeBrown} loading={busy} disabled={!draft.caffeine}>{submitLabel}</Button>
           {onCancel && <Button size="xs" variant="subtle" color="gray" onClick={onCancel}>Cancel</Button>}
+        </Group>
+      </Stack>
+    </form>
+  );
+}
+
+function FlavorForm({ initial, submitLabel, onSubmit, onCancel }) {
+  const [draft, setDraft] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const field = (key) => ({
+    value: draft[key],
+    onChange: (event) => {
+      const { value } = event.currentTarget;
+      setDraft((current) => ({ ...current, [key]: value }));
+    },
+  });
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      if (await onSubmit(draft)) setDraft(initial);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Stack gap="xs">
+        <TextInput label="Creamer flavor" required maxLength={120} disabled={busy} {...field('flavor')} />
+        <TextInput label="Manufacturer" required maxLength={120} disabled={busy} {...field('manufacturer')} />
+        <Switch label="Available" checked={draft.available} disabled={busy} onChange={(event) => {
+          const { checked } = event.currentTarget;
+          setDraft((current) => ({ ...current, available: checked }));
+        }} />
+        <Group gap="xs">
+          <Button type="submit" size="xs" color={coffeeBrown} loading={busy}>{submitLabel}</Button>
+          {onCancel && <Button size="xs" variant="subtle" color="gray" disabled={busy} onClick={onCancel}>Cancel</Button>}
         </Group>
       </Stack>
     </form>
@@ -198,7 +241,7 @@ function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
   );
 }
 
-// section is 'menu' (coffee beans) or 'customers' (allowed phone numbers).
+// section is 'menu' (coffee beans), 'flavors', or 'customers' (allowed phone numbers).
 export default function MenuManager({ section, admin, onUnauthorized }) {
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
@@ -241,6 +284,25 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
     setMenu((current) => ({ ...current, beans: current.beans.map((item) => (item.id === id ? bean : item)) }));
     setEditing(null);
   });
+
+  const saveFlavor = (id, draft) => run(async () => {
+    const flavor = id ? await updateAdminCreamer(admin, id, draft) : await createAdminCreamer(admin, draft);
+    setMenu((current) => ({
+      ...current,
+      flavors: [...current.flavors.filter((item) => item.id !== flavor.id), flavor]
+        .sort((a, b) => a.flavor.localeCompare(b.flavor) || a.manufacturer.localeCompare(b.manufacturer)),
+    }));
+    setEditing(null);
+  });
+
+  async function toggleFlavor(id, available) {
+    setSwitching(id);
+    await run(async () => {
+      const flavor = await setAdminCreamerAvailability(admin, id, available);
+      setMenu((current) => ({ ...current, flavors: current.flavors.map((item) => item.id === id ? flavor : item) }));
+    });
+    setSwitching(null);
+  }
 
   // Puts a bean on today's menu for its type, or takes it off (beanId null).
   async function setCurrent(caffeine, beanId, busyId) {
@@ -302,6 +364,41 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
   return (
     <Stack gap="lg">
       {error && <Alert color="red" role="alert">{error}</Alert>}
+
+      {section === 'flavors' && (
+        <Stack gap="sm">
+          <Title order={2}>Creamer flavors</Title>
+          <Text size="sm">Only available flavors appear in customer options. Multiple flavors can be available.</Text>
+          {menu.flavors.length === 0 && <Text c="dimmed">No flavors yet. Add one below.</Text>}
+          {menu.flavors.map((flavor) => (
+            <Card key={flavor.id} withBorder padding="md">
+              {editing === flavor.id ? (
+                <FlavorForm initial={flavor} submitLabel="Save" onSubmit={(draft) => saveFlavor(flavor.id, draft)} onCancel={() => setEditing(null)} />
+              ) : (
+                <Group justify="space-between" align="center">
+                  <Text fw={600}>{flavor.flavor} ({flavor.manufacturer})</Text>
+                  <Group gap="xs">
+                    <Switch
+                      label="Available"
+                      aria-label={`${flavor.flavor} (${flavor.manufacturer}) available`}
+                      checked={flavor.available}
+                      disabled={switching !== null}
+                      onChange={(event) => toggleFlavor(flavor.id, event.currentTarget.checked)}
+                    />
+                    <Button size="xs" variant="default" disabled={switching !== null} onClick={() => setEditing(flavor.id)}>Edit</Button>
+                  </Group>
+                </Group>
+              )}
+            </Card>
+          ))}
+          <Card withBorder padding="md">
+            <Stack gap="xs">
+              <Text fw={600}>Add a flavor</Text>
+              <FlavorForm initial={emptyFlavor} submitLabel="Add flavor" onSubmit={(draft) => saveFlavor(null, draft)} />
+            </Stack>
+          </Card>
+        </Stack>
+      )}
 
       {section === 'menu' && (
         <Stack gap="sm">

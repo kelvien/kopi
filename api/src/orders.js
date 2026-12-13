@@ -1,7 +1,7 @@
 import { normalizePhone } from './allowed-phones.js';
+import { isCreamerId, publicOrderCreamer } from './creamers.js';
 
 const coffees = new Set(['latte', 'cortado']);
-const flavors = new Set(['brown-sugar', 'cinnamon-coffee-cake', 'gingerbread']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const activeStatuses = ['received', 'preparing', 'ready'];
 export const maxCustomerNoteLength = 500;
@@ -53,7 +53,8 @@ export function validateOrder(body) {
   }
   if (body.creamer !== null && (
     !body.creamer || typeof body.creamer !== 'object' || Array.isArray(body.creamer)
-    || !flavors.has(body.creamer.flavor) || ![25, 50, 75, 100].includes(body.creamer.amount)
+    || !isCreamerId(body.creamer.flavor)
+    || ![25, 50, 75, 100].includes(body.creamer.amount)
   )) {
     return { error: 'Choose a valid creamer flavor and amount, or no creamer.' };
   }
@@ -77,10 +78,7 @@ export function publicOrder(order) {
     id: order.id,
     coffee: order.coffee,
     caffeine: order.caffeine,
-    creamer: order.creamer && typeof order.creamer === 'object' ? {
-      flavor: order.creamer.flavor,
-      amount: order.creamer.amount,
-    } : null,
+    creamer: publicOrderCreamer(order.creamer),
     status: order.status,
     createdAt: order.createdAt,
     number: order.number ?? null,
@@ -99,10 +97,7 @@ export function publicCustomerOrder(order) {
     number: order.number ?? null,
     coffee: order.coffee,
     caffeine: order.caffeine,
-    creamer: order.creamer && typeof order.creamer === 'object' ? {
-      flavor: order.creamer.flavor,
-      amount: order.creamer.amount,
-    } : null,
+    creamer: publicOrderCreamer(order.creamer),
     status: order.status,
     createdAt: order.createdAt,
     beans: customerBeanNames(order),
@@ -147,7 +142,7 @@ export async function listActiveOrders(body, repository, findCustomer) {
         name: order.customer?.phone === phone ? order.customer?.name ?? '' : maskName(order.customer?.name),
         coffee: order.coffee,
         caffeine: order.caffeine,
-        creamer: order.creamer ? { flavor: order.creamer.flavor, amount: order.creamer.amount } : null,
+        creamer: publicOrderCreamer(order.creamer),
         status: order.status,
         createdAt: order.createdAt,
         mine: order.customer?.phone === phone,
@@ -306,6 +301,7 @@ async function claimOrderSlot(phone, orderId, locks, orders, now) {
 // loadBeans(caffeine) returns { beans, halfCaffBlend? } for that level, or null when today's beans don't cover it.
 // nextNumber() returns the order's daily number, such as K-001.
 // locks is a repository (create/read/replace/delete with etags) that holds each customer's order lock.
+// loadCreamer(id) returns an available flavor snapshot, or null when it cannot be ordered.
 export async function createOrder(
   body,
   repository,
@@ -314,6 +310,7 @@ export async function createOrder(
   nextNumber = async () => null,
   locks = undefined,
   now = new Date(),
+  loadCreamer = async () => null,
 ) {
   const { value, error } = validateOrder(body);
   if (error) return { status: 400, jsonBody: { error } };
@@ -336,8 +333,10 @@ export async function createOrder(
     return inProgress;
   }
   let selection;
+  let creamer;
   try {
     selection = await loadBeans(value.caffeine);
+    creamer = value.creamer ? await loadCreamer(value.creamer.flavor) : null;
   } catch (loadError) {
     await giveUp();
     throw loadError;
@@ -345,6 +344,10 @@ export async function createOrder(
   if (!selection) {
     await giveUp();
     return { status: 400, jsonBody: { error: "That caffeine level isn't available with today's beans." } };
+  }
+  if (value.creamer && !creamer) {
+    await giveUp();
+    return { status: 400, jsonBody: { error: 'That creamer flavor is no longer available. Refresh and choose an available flavor.' } };
   }
 
   const createdAt = now.toISOString();
@@ -358,6 +361,7 @@ export async function createOrder(
   }
   const order = {
     ...details,
+    creamer: creamer ? { ...creamer, amount: value.creamer.amount } : null,
     number,
     customer,
     customerNote: null,

@@ -1,5 +1,6 @@
 import { allowedPhonesId } from '../src/allowed-phones.js';
 import { beanType, blendType, currentBeanId } from '../src/beans.js';
+import { creamerType } from '../src/creamers.js';
 
 export const sampleBean = {
   id: 'local-test-bean',
@@ -33,6 +34,7 @@ export function memoryRepositories() {
       read: async (id) => menu.get(id),
       listBeans: async () => [...menu.values()].filter((document) => document.type === beanType),
       listBlends: async () => [...menu.values()].filter((document) => document.type === blendType),
+      listCreamers: async () => [...menu.values()].filter((document) => document.type === creamerType),
       async create(document) {
         if (menu.has(document.id)) throw Object.assign(new Error('Item already exists.'), { code: 409 });
         menu.set(document.id, { ...document, _etag: String(++etag) });

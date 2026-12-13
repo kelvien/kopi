@@ -6,6 +6,7 @@ import {
   beanType, blendId, blendType, currentBeanId, orderBeans, orderHalfCaffBlend,
 } from '../src/beans.js';
 import { businessDate, formatOrderNumber, orderCounterId } from '../src/orders.js';
+import { creamerType } from '../src/creamers.js';
 
 const sampleBean = {
   id: 'local-test-bean',
@@ -37,6 +38,8 @@ const sampleMenu = [
   sampleBean,
   sampleDecafBean,
   sampleBlend,
+  { id: 'creamer--gingerbread--sample', type: creamerType, flavor: 'Gingerbread', manufacturer: 'Sample', available: true },
+  { id: 'creamer--brown-sugar--sample', type: creamerType, flavor: 'Brown sugar', manufacturer: 'Sample', available: false },
 ];
 
 // One sample order from Developer, placed minutes before the seed runs.
@@ -46,7 +49,7 @@ const sampleOrders = [
     n: 1,
     coffee: 'latte',
     caffeine: 1,
-    creamer: { flavor: 'gingerbread', amount: 50 },
+    creamer: { flavor: 'creamer--gingerbread--sample', name: 'Gingerbread', manufacturer: 'Sample', amount: 50 },
     history: [['received', 5], ['preparing', 3]],
     note: 'Extra hot',
   },

@@ -1,4 +1,5 @@
 import { grindSize } from './beans.js';
+import { publicOrderCreamer } from './creamers.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
 export const maxNoteLength = 500;
@@ -64,10 +65,7 @@ export function adminOrder(order) {
     number: order.number ?? null,
     coffee: order.coffee,
     caffeine: order.caffeine,
-    creamer: order.creamer === null ? null : {
-      flavor: order.creamer.flavor,
-      amount: order.creamer.amount,
-    },
+    creamer: publicOrderCreamer(order.creamer),
     name: order.customer?.name ?? '',
     phone: order.customer?.phone ?? '',
     status: order.status,

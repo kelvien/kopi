@@ -79,6 +79,22 @@ export async function fetchCurrentBeans(signal) {
   return beans;
 }
 
+export async function fetchAvailableCreamers(signal) {
+  return (await request('/flavors', { signal })).flavors;
+}
+
+export async function createAdminCreamer(admin, flavor) {
+  return (await sendAdminJson(admin, '/manage/flavors', 'POST', flavor)).flavor;
+}
+
+export async function updateAdminCreamer(admin, id, flavor) {
+  return (await sendAdminJson(admin, `/manage/flavors/${encodeURIComponent(id)}`, 'PUT', flavor)).flavor;
+}
+
+export async function setAdminCreamerAvailability(admin, id, available) {
+  return (await sendAdminJson(admin, `/manage/flavors/${encodeURIComponent(id)}/availability`, 'PUT', { available })).flavor;
+}
+
 export async function savePushSubscription(orderId, subscription) {
   await request(`/orders/${encodeURIComponent(orderId)}/push-subscription`, {
     method: 'PUT',

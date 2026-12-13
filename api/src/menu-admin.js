@@ -1,5 +1,6 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
 import { orderCounterId } from './orders.js';
+import { creamerType, publicCreamer } from './creamers.js';
 import {
   beanCaffeine, beanCaffeineTypes, beanGrindSize, beanType, blendId, blendType, currentBeanId, currentBeanIds, legacyGrindKeys,
 } from './beans.js';
@@ -97,11 +98,12 @@ export async function setHalfCaffBlend(body, repository) {
 }
 
 export async function getMenu(repository) {
-  const [beans, blends, pointer, phones] = await Promise.all([
+  const [beans, blends, pointer, phones, flavors] = await Promise.all([
     repository.listBeans(),
     repository.listBlends(),
     repository.read(currentBeanId),
     repository.read(allowedPhonesId),
+    repository.listCreamers(),
   ]);
   return {
     status: 200,
@@ -110,8 +112,64 @@ export async function getMenu(repository) {
       blends: blends.map(adminBlend),
       currentBeanIds: currentBeanIds(pointer),
       phones: adminPhones(phones),
+      flavors: flavors.map((document) => ({ id: document.id,
+        flavor: document.flavor ?? '', manufacturer: document.manufacturer ?? '', available: document.available === true }))
+        .sort((a, b) => a.flavor.localeCompare(b.flavor) || a.manufacturer.localeCompare(b.manufacturer)),
     },
   };
+}
+
+export function validateCreamer(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'The request body must be an object.' };
+  const flavor = typeof body.flavor === 'string' ? body.flavor.trim() : '';
+  const manufacturer = typeof body.manufacturer === 'string' ? body.manufacturer.trim() : '';
+  if (!flavor || flavor.length > 120) return { error: 'Creamer flavor is required and must be at most 120 characters.' };
+  if (!manufacturer || manufacturer.length > 120) return { error: 'Manufacturer is required and must be at most 120 characters.' };
+  if (typeof body.available !== 'boolean') return { error: 'Availability must be true or false.' };
+  return { creamer: { flavor, manufacturer, available: body.available } };
+}
+
+export async function createCreamer(body, repository) {
+  const { creamer, error } = validateCreamer(body);
+  if (error) return { status: 400, jsonBody: { error } };
+  const flavorSlug = slugify(creamer.flavor);
+  const manufacturerSlug = slugify(creamer.manufacturer);
+  if (!flavorSlug || !manufacturerSlug) return { status: 400, jsonBody: { error: 'Choose a different flavor or manufacturer.' } };
+  const document = { id: `creamer--${flavorSlug}--${manufacturerSlug}`, type: creamerType, ...creamer };
+  try {
+    await repository.create(document);
+  } catch (createError) {
+    if (createError.code === 409) return { status: 409, jsonBody: { error: 'This creamer flavor and manufacturer already exist.' } };
+    throw createError;
+  }
+  return { status: 201, jsonBody: { flavor: { ...publicCreamer(document), available: document.available } } };
+}
+
+export async function updateCreamer(id, body, repository) {
+  const existing = typeof id === 'string' ? await repository.read(id) : undefined;
+  if (existing?.type !== creamerType) return { status: 404, jsonBody: { error: 'Creamer flavor not found.' } };
+  const { creamer, error } = validateCreamer(body);
+  if (error) return { status: 400, jsonBody: { error } };
+  return saveCreamer(existing, creamer, repository);
+}
+
+async function saveCreamer(existing, creamer, repository) {
+  try {
+    await repository.replace({ id: existing.id, type: creamerType, ...creamer }, existing._etag);
+  } catch (saveError) {
+    if (saveError.code === 412 || saveError.code === 404) return conflict;
+    throw saveError;
+  }
+  return { status: 200, jsonBody: { flavor: { id: existing.id, ...creamer } } };
+}
+
+export async function setCreamerAvailability(id, body, repository) {
+  if (typeof body?.available !== 'boolean') return { status: 400, jsonBody: { error: 'Availability must be true or false.' } };
+  const existing = typeof id === 'string' ? await repository.read(id) : undefined;
+  if (existing?.type !== creamerType) return { status: 404, jsonBody: { error: 'Creamer flavor not found.' } };
+  const { creamer, error } = validateCreamer({ ...existing, available: body.available });
+  if (error) return { status: 400, jsonBody: { error } };
+  return saveCreamer(existing, creamer, repository);
 }
 
 export async function createBean(body, repository) {

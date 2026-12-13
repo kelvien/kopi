@@ -132,10 +132,43 @@ in `out/` at build time. The phone entry page (`/start/`) is prerendered; the
 order form at `/` appears after a browser-side phone check. There is no Next.js server to run in
 production, and no Next.js API routes, Server Actions, or request-time rendering.
 
-Order submission, the active queue, and current coffee beans use the separate Azure Functions
+Order submission, the active queue, current coffee beans, and creamer flavors use the separate Azure Functions
 API from the browser. None is fetched at build time or embedded in the
-static HTML, so submitting orders and changing beans or statuses do not require
+static HTML, so submitting orders and changing beans, flavors, or statuses do not require
 rebuilding the site.
+
+## Creamer flavors
+
+The **Flavors** tab on `/manage/` adds and edits **Creamer flavor** and
+**Manufacturer**, with an **Available** switch for each record. Multiple flavors
+can be available at once. Customer options load from Cosmos at runtime and show
+`Flavor (Manufacturer)`. The only available flavor is selected automatically
+when the customer chooses **Make it sweet?**; with multiple flavors, they must
+choose one. With none available, creamer is disabled but unsweetened orders still
+work. Loading failures are shown with **Retry flavors**, not treated as an empty menu.
+
+Flavors share the existing Cosmos `menu` container (no infrastructure changes):
+
+```json
+{
+  "id": "creamer--vanilla--example-creamery",
+  "type": "creamerFlavor",
+  "flavor": "Vanilla",
+  "manufacturer": "Example Creamery",
+  "available": true
+}
+```
+
+Both text fields are required and limited to 120 trimmed characters. Admin-created
+IDs use both names; edits keep the ID stable. For manually added records, use a
+lowercase letter/digit/hyphen ID up to 140 characters. Only records with
+`"available": true` can be ordered; the API checks again on submission and saves
+the flavor name and manufacturer on the order. Later edits or availability changes
+do not alter that snapshot, and retries return the saved order even if its flavor
+is now unavailable. Existing orders with the old flavor IDs remain readable.
+Existing production menus start with no flavors: add the actual flavor/manufacturer
+records and mark them available in Manage after deployment. The local seed includes
+one available sample flavor and one unavailable sample flavor; it is not production data.
 
 ## Today's coffee beans
 
@@ -269,7 +302,8 @@ show how long they took from Preparing to Ready (using the latest Preparing
 before the latest Ready). Admins can add, edit, or clear a note of up to 500
 characters on any order (**Add note**); notes are only shown to admins, never to
 the customer or in notifications. The **Menu** tab adds and edits coffee
-beans and sets the current caffeinated and decaf beans, and the **Customers**
+beans and sets the current caffeinated and decaf beans, the **Flavors** tab manages
+creamer flavors and availability, and the **Customers**
 tab adds or removes allowed phone numbers and edits customer names. New or
 edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
@@ -614,7 +648,7 @@ use `next start` for this static export.
   by `/id`.
 - A system-assigned Function identity with Cosmos data access scoped per
   container: read/write on `orders` and `menu` (the admin page edits beans and
-  allowed phones).
+  flavors and allowed phones).
   Cosmos key authentication is disabled; no Cosmos key reaches the site.
 
 These are public-network services secured with TLS and Cosmos identity-based
@@ -760,15 +794,17 @@ Custom-domain DNS and certificates are not provisioned by this template.
   "requestId": "01234567-89ab-4cde-8f01-23456789abcd",
   "coffee": "latte",
   "caffeine": 2,
-  "creamer": { "flavor": "gingerbread", "amount": 50 },
+  "creamer": { "flavor": "creamer--vanilla--example-creamery", "amount": 50 },
   "phone": "+12345678900"
 }
 ```
 
 `caffeine` is `0` (decaf), `1` (50%), or `2` (100%); a level whose beans
 aren't on today's menu returns 400 (see [Today's coffee beans](#todays-coffee-beans)). `creamer` is `null` or
-an allowed flavor (`brown-sugar`, `cinnamon-coffee-cake`, `gingerbread`) and
-an amount of `25`, `50`, `75`, or `100`. `requestId` must be a UUID v4; reuse
+a flavor ID from `GET /api/flavors` and an amount of `25`, `50`, `75`, or `100`.
+Missing or unavailable flavors return 400. The saved/returned `creamer` includes
+`name` and `manufacturer` from Cosmos, ignoring any supplied by the caller.
+`requestId` must be a UUID v4; reuse
 the same UUID and payload for retries. New orders return 201, identical retries
 return 200, and reusing a UUID for a different order returns 409. A new order
 from a customer who already has a received, preparing, or ready order also
@@ -832,7 +868,7 @@ sets the order's `halfCaffBlend.grindSize` without changing the menu blend
 decaf or full-caff order's saved bean grind without changing menu settings
 (`null` or an empty string clears it; half-caff orders and orders without
 a saved bean return 400). Both grind endpoints accept numbers or text up to 40 characters.
-`GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones }`, where
+`GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones, flavors }`, where
 `currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
 its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
@@ -846,6 +882,19 @@ and admin status; omitting `isAdmin` preserves its current value. Both require
 3 to 80 trimmed name characters, and
 `DELETE /api/manage/phones/{digits}` (digits only, no `+`) removes it.
 (Azure Functions reserves routes beginning with `admin`.)
+
+`POST /api/manage/flavors` creates a flavor with
+`{ "flavor": "Vanilla", "manufacturer": "Example Creamery", "available": true }`;
+`PUT /api/manage/flavors/{id}` edits those fields, and
+`PUT /api/manage/flavors/{id}/availability` with `{ "available": false }` only
+changes availability. These return `{ flavor: { id, flavor, manufacturer, available } }`.
+Invalid fields return 400, missing records return 404, duplicate creates and
+concurrent writes return 409. They use the same admin authentication as beans.
+
+`GET /api/flavors` returns `{ "flavors": [{ "id": "...", "flavor": "Vanilla",
+"manufacturer": "Example Creamery" }] }`, sorted by flavor then manufacturer,
+with only available flavors. Responses use `Cache-Control: no-store`; Cosmos
+failures return 503 instead of an empty list.
 
 `GET /api/orders` is not supported. The masked queue requires an allow-listed
 phone with an order in progress through the endpoint above. The public customer
