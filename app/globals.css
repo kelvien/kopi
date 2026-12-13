@@ -76,10 +76,6 @@ html {
   fill: #bb855c;
 }
 
-.phone-check-overlay__crema {
-  fill: #ead2af;
-}
-
 .phone-check-overlay__foam {
   fill: #fffaf1;
 }
@@ -88,9 +84,14 @@ html {
   transform: translateY(calc(50% - var(--latte-surface-height)));
 }
 
+.phone-check-overlay[data-stage='success'],
+.phone-check-overlay[data-stage='full'] {
+  background: #fff;
+}
+
 .phone-check-overlay[data-stage='success'] .phone-check-overlay__fill,
 .phone-check-overlay[data-stage='full'] .phone-check-overlay__fill {
-  transform: translateY(calc(-1 * var(--latte-surface-height)));
+  transform: translateY(0);
 }
 
 /* Reveal the page underneath as the coffee drains. */

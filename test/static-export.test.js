@@ -65,8 +65,8 @@ test('prerenders pen strokes in writing order, paused until the page is uncovere
   }
 });
 
-test('exports a latte surface with white foam above the coffee', () => {
-  assert.match(html, /class="phone-check-overlay__coffee"[\s\S]*class="phone-check-overlay__crema"[\s\S]*class="phone-check-overlay__foam"/);
+test('exports a latte surface with white foam directly on the coffee', () => {
+  assert.match(html, /class="phone-check-overlay__coffee"[^>]*><\/path><path class="phone-check-overlay__foam"/);
   assert.ok(statSync(new URL('fonts/handwriting-OFL.txt', output)).isFile());
 });
 
