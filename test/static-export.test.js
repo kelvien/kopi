@@ -27,7 +27,7 @@ test('exports the phone entry page at /start/ and the gated order page at /', ()
 });
 
 test('shows a Welcome heading above the phone input', () => {
-  assert.match(html, /<h1\b[^>]*aria-label="Welcome"[^>]*>[\s\S]*<\/h1>[\s\S]*<label\b[^>]*>Phone number<\/label>/);
+  assert.match(html, /<h1 class="greeting__text">Welcome<\/h1>[\s\S]*<label\b[^>]*>Phone number<\/label>/);
   // Starts covered so returning customers don't see the form before going to the order page.
   assert.match(html, /class="phone-check-overlay"[^>]*data-stage="full"/);
 });
@@ -39,35 +39,23 @@ test('loads the current coffee bean at runtime instead of baking it into the HTM
 test('exports a gated order queue headed by the calligraphic greeting', () => {
   const orders = readFileSync(new URL('orders/index.html', output), 'utf8');
   assert.match(orders, /Checking your access and loading orders/);
-  assert.match(orders, /<h1 class="greeting__text" aria-label="Patience is virtue"/);
+  assert.match(orders, /<h1 class="greeting__text">Patience is virtue<\/h1>/);
   assert.doesNotMatch(orders, /Galatians/);
   // The queue starts fully covered, so nothing shows before the customer's order is confirmed.
   assert.match(orders, /class="phone-check-overlay"[^>]*data-stage="full"/);
 });
 
-test('prerenders pen strokes in writing order, paused until the page is uncovered', () => {
+test('prerenders cursive greetings as readable text instead of pen strokes', () => {
   for (const [page, text] of [[html, 'Welcome'], [
     readFileSync(new URL('orders/index.html', output), 'utf8'), 'Patience is virtue',
   ]]) {
     const heading = page.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/)?.[0];
-    assert.ok(heading?.includes(`aria-label="${text}"`));
-    assert.match(heading, /data-ready="false"/);
-    assert.match(heading, /<svg\b[^>]*aria-hidden="true"/);
-    const strokes = [...heading.matchAll(/<path\b[^>]*pathLength="1"[^>]*style="--stroke-delay:([\d.]+)s;--stroke-duration:([\d.]+)s"/g)];
-    assert.ok(strokes.length > text.replaceAll(' ', '').length);
-    let end = 0;
-    for (const [, delay, duration] of strokes) {
-      assert.ok(Number(duration) > 0);
-      assert.ok(Number(delay) >= end - 1e-10, 'Pen strokes must not draw simultaneously');
-      end = Number(delay) + Number(duration);
-    }
-    assert.ok(end >= 2.6 && end <= 5.15);
+    assert.equal(heading, `<h1 class="greeting__text">${text}</h1>`);
   }
 });
 
 test('exports a latte surface with white foam directly on the coffee', () => {
   assert.match(html, /class="phone-check-overlay__coffee"[^>]*><\/path><path class="phone-check-overlay__foam"/);
-  assert.ok(statSync(new URL('fonts/handwriting-OFL.txt', output)).isFile());
 });
 
 test('exports a non-indexed admin page that asks for a passcode', () => {

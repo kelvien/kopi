@@ -7,7 +7,6 @@ import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, fetchActiveOrders, fetchCurrentBeans, submitOrder } from './api-client';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
-import HandwrittenGreeting from './handwritten-greeting';
 
 const coffeeBrown = '#795332';
 const fillDurationMs = 700;
@@ -93,7 +92,7 @@ function CoffeeIcon({ type, selected }) {
   );
 }
 
-export default function OrderApp({ phone, name, ready = true }) {
+export default function OrderApp({ phone, name }) {
   const router = useRouter();
   const [coffee, setCoffee] = useState('latte');
   const [caffeine, setCaffeine] = useState(2);
@@ -187,7 +186,7 @@ export default function OrderApp({ phone, name, ready = true }) {
         <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" py="xl">
           <Stack gap="lg">
             <header className="greeting">
-              <HandwrittenGreeting ready={ready}>{name ? `${greeting}, ${name}` : greeting}</HandwrittenGreeting>
+              <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting}</h1>
             </header>
             {(beans?.caffeinated || beans?.decaf) && (
               <Text className="bean-origin">

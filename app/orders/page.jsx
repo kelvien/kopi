@@ -9,7 +9,6 @@ import DevPhoneReset from '../dev-phone-reset';
 import OrderConfirmation from '../order-confirmation';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import { describeOrder } from './describe-order';
-import HandwrittenGreeting from '../handwritten-greeting';
 
 const coffeeBrown = '#795332';
 const statusLabels = { received: 'Received', preparing: 'Preparing', ready: 'Ready' };
@@ -71,7 +70,7 @@ export default function OrdersPage() {
       <Container size="sm" py="xl">
         <Stack gap="lg">
           <header className="greeting">
-            <HandwrittenGreeting ready={overlayStage === 'hidden'}>Patience is virtue</HandwrittenGreeting>
+            <h1 className="greeting__text">Patience is virtue</h1>
           </header>
           <OrderConfirmation
             phone={phone}

@@ -10,7 +10,6 @@ import CoffeeOverlay, {
 } from '../coffee-overlay';
 import { getStoredCustomer, storeCustomer } from '../phone-cookie';
 import { editPhone, formatPhone, pastedPhone } from '../phone-input';
-import HandwrittenGreeting from '../handwritten-greeting';
 
 const fillDurationMs = 700;
 const carryOverDrainMs = 1100;
@@ -93,7 +92,7 @@ export default function Page() {
       <Container component="form" onSubmit={enter} size="xs" className="entry-page__form" aria-busy={loading}>
         <Stack>
           <header className="greeting">
-            <HandwrittenGreeting ready={coverStage === 'hidden'}>Welcome</HandwrittenGreeting>
+            <h1 className="greeting__text">Welcome</h1>
           </header>
           <TextInput
             ref={input}

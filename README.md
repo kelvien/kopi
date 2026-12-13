@@ -31,10 +31,9 @@ from the allow-list, not from the order form.
 A time-based greeting writes itself in cursive at the top: "Good Morning",
 "Good Afternoon", or "Good Evening", depending on the local time when the page
 opens. If the visitor has a nonempty name, the greeting includes it, for example
-"Good Morning, Alex". The pen strokes draw in sequence after the latte overlay
-drains, including the welcome and queue greetings. Names outside the handwriting
-font's character set stay readable in the regular cursive font. Greetings appear
-immediately when reduced motion is requested.
+"Good Morning, Alex". A soft reveal sweeps across the cursive text, including
+the welcome and queue greetings. Greetings appear immediately when reduced motion
+is requested.
 Below it, the page shows today's coffee beans, loaded from Cosmos DB (see
 [Today's coffee beans](#todays-coffee-beans)).
 Latte is selected initially; use a mouse, touch, or keyboard to select a
