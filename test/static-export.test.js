@@ -63,7 +63,7 @@ test('exports the same slower coffee transition on every covered page', () => {
     const page = readFileSync(new URL(path, output), 'utf8');
     const overlay = page.match(/<div\b[^>]*class="phone-check-overlay"[^>]*>/)?.[0];
     assert.ok(overlay, `Missing coffee cover on ${path}`);
-    assert.match(overlay, /--phone-check-duration:600ms/, path);
+    assert.match(overlay, /--phone-check-duration:900ms/, path);
   }
 });
 
