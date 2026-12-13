@@ -110,7 +110,9 @@ export default function OrdersPage() {
         <Stack gap="lg">
           <header className="greeting">
             <h1 className="greeting__text">
-              {customerOrder?.status === 'picked-up' ? 'Pause and know that your cup overflows' : 'Brewing patience…'}
+              {customerOrder?.status === 'picked-up'
+                ? 'Your patience is strong. Your coffee will be, too.'
+                : 'Brewing patience…'}
             </h1>
           </header>
           {customerOrder?.status !== 'picked-up' && (

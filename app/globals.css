@@ -192,7 +192,7 @@ html {
   margin: 0;
   padding: 0.1em 0.35em 0.2em;
   font-family: var(--mantine-font-family);
-  font-size: clamp(2rem, 10vw, 3.5rem);
+  font-size: clamp(1.5rem, 8vw, 2.5rem);
   font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;

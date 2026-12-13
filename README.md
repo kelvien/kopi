@@ -43,8 +43,9 @@ A time-based greeting appears in bold sans-serif at the top: "Good Morning",
 "Good Afternoon", or "Good Evening", depending on the local time when the page
 opens. If the visitor has a nonempty name, the greeting includes it, for example
 "Good Morning, Alex 👋". The time-based greeting also ends with 👋 when there
-is no name. All greetings, including the welcome and queue headings,
-use plain text color and appear immediately without a handwriting animation.
+is no name. All greetings, including the welcome, queue, and receipt headings,
+share a compact responsive size, use plain text color, and appear immediately
+without a handwriting animation.
 Below it, the page shows today's coffee beans, loaded from Cosmos DB (see
 [Today's coffee beans](#todays-coffee-beans)).
 Latte is selected initially; use a mouse, touch, or keyboard to select a
@@ -102,10 +103,11 @@ number, the customer's name, drink, caffeine level, creamer and sweetness
 highlighted. Other names of up to four characters have their last two
 characters replaced by `*` (`Alex` becomes `Al**`); longer names show only
 their last three characters (`Christoph` becomes `******oph`). The bold sans-serif
-greeting reads "Brewing patience…". The page opens fully covered by the coffee
-overlay ("Something is brewing") and only drains once the customer's order is
-confirmed; any redirect away refills it first, so the list never flashes on
-screen. The list loads once when the page opens
+greeting reads "Brewing patience…" for active orders. On receipts it reads
+"Your patience is strong. Your coffee will be, too." The page opens fully
+covered by the coffee overlay ("Something is brewing") and only drains once
+the customer's order is confirmed; any redirect away refills it first, so the
+list never flashes on screen. The list loads once when the page opens
 and updates only when the **Refresh order queue** button at the top is tapped. Each load
 checks the caller's phone against the allow-list. Only customers with an order
 in progress or an uncompleted picked-up order can open the page; anyone else,
