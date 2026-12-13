@@ -92,7 +92,7 @@ export default function Page() {
       <Container component="form" onSubmit={enter} size="xs" className="entry-page__form" aria-busy={loading}>
         <Stack>
           <header className="greeting">
-            <h1 className="greeting__text">Welcome</h1>
+            <h1 className="greeting__text">Welcome 👋</h1>
           </header>
           <TextInput
             ref={input}

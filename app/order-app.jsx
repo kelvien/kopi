@@ -186,7 +186,7 @@ export default function OrderApp({ phone, name }) {
         <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" py="xl">
           <Stack gap="lg">
             <header className="greeting">
-              <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting}</h1>
+              <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting} 👋</h1>
             </header>
             {(beans?.caffeinated || beans?.decaf) && (
               <Text className="bean-origin">
