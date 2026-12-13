@@ -5,11 +5,10 @@ import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, fetchActiveOrders, fetchCurrentBeans, submitOrder } from './api-client';
-import CoffeeOverlay, { brewingMessage, carryCoffeeOver, runCoffeeWave } from './coffee-overlay';
+import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
 
 const coffeeBrown = '#795332';
-const fillDurationMs = 400;
 // Extra time the half-full wave stays up so the brewing message can be read.
 const messageHoldMs = 400;
 
@@ -108,7 +107,7 @@ export default function OrderApp({ phone, name }) {
   const pendingRequest = useRef(null);
   const submitting = useRef(false);
   const reduceMotion = useReducedMotion();
-  const duration = reduceMotion ? 0 : fillDurationMs;
+  const duration = reduceMotion ? 0 : coffeeWaveDurationMs;
   const selectedCoffee = coffeeOptions.find((option) => option.value === coffee);
   const flavorError = withCreamer && !creamerFlavor ? 'Choose a flavor.' : undefined;
   const locked = orderStage !== 'idle';

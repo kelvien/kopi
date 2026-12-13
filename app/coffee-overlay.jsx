@@ -7,6 +7,8 @@ import { VisuallyHidden } from '@mantine/core';
 let carryOver = false;
 
 export const brewingMessage = 'Something is brewing';
+// Shared by full-screen rises and drains, including the timers that wait for them.
+export const coffeeWaveDurationMs = 600;
 // How long the full coffee stays up before draining, so the brewing message can be read.
 export const brewingHoldMs = 400;
 export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });

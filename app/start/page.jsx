@@ -6,13 +6,11 @@ import { Alert, Button, Container, Stack, TextInput } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, checkPhone } from '../api-client';
 import CoffeeOverlay, {
-  brewingHoldMs, brewingMessage, runCoffeeWave, useCoffeeCover,
+  brewingHoldMs, brewingMessage, coffeeWaveDurationMs, runCoffeeWave, useCoffeeCover,
 } from '../coffee-overlay';
 import { getStoredCustomer, storeCustomer } from '../phone-cookie';
 import { editPhone, formatPhone, pastedPhone } from '../phone-input';
 
-const fillDurationMs = 400;
-const carryOverDrainMs = 400;
 export default function Page() {
   const router = useRouter();
   const [digits, setDigits] = useState('');
@@ -23,10 +21,9 @@ export default function Page() {
   const [checkStage, setCheckStage] = useState('idle');
   const submitting = useRef(false);
   const reduceMotion = useReducedMotion();
-  const duration = reduceMotion ? 0 : fillDurationMs;
-  const carryOverDuration = reduceMotion ? 0 : carryOverDrainMs;
+  const duration = reduceMotion ? 0 : coffeeWaveDurationMs;
   // Covered on arrival so a returning customer never sees the form before going to the order page.
-  const { stage: coverStage, uncover, leave, carried } = useCoffeeCover(carryOverDuration);
+  const { stage: coverStage, uncover, leave, carried } = useCoffeeCover(duration);
   const loading = checkStage !== 'idle';
   const phone = `+${digits}`;
 
@@ -125,7 +122,7 @@ export default function Page() {
       {coverStage !== 'hidden' && (
         <CoffeeOverlay
           stage={coverStage}
-          duration={carryOverDuration}
+          duration={duration}
           label=""
           message={coverStage === 'full' ? brewingMessage : null}
         />

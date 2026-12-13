@@ -4,19 +4,17 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Container, Stack } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { checkPhone, fetchActiveOrders } from './api-client';
-import CoffeeOverlay, { brewingMessage, useCoffeeCover } from './coffee-overlay';
+import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from './coffee-overlay';
 import DevPhoneReset from './dev-phone-reset';
 import OrderApp from './order-app';
 import { clearStoredPhone, getStoredCustomer, storeCustomer } from './phone-cookie';
-
-const drainDurationMs = 400;
 
 export default function OrderPage() {
   const [customer, setCustomer] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const reduceMotion = useReducedMotion();
-  const duration = reduceMotion ? 0 : drainDurationMs;
+  const duration = reduceMotion ? 0 : coffeeWaveDurationMs;
   // Covered while loading, then the brewing message stays up briefly before draining.
   const { stage: overlayStage, uncover, leave } = useCoffeeCover(duration);
   const ready = Boolean(customer || error);

@@ -58,6 +58,15 @@ test('exports a latte surface with white foam directly on the coffee', () => {
   assert.match(html, /class="phone-check-overlay__coffee"[^>]*><\/path><path class="phone-check-overlay__foam"/);
 });
 
+test('exports the same slower coffee transition on every covered page', () => {
+  for (const path of ['start/index.html', 'index.html', 'orders/index.html']) {
+    const page = readFileSync(new URL(path, output), 'utf8');
+    const overlay = page.match(/<div\b[^>]*class="phone-check-overlay"[^>]*>/)?.[0];
+    assert.ok(overlay, `Missing coffee cover on ${path}`);
+    assert.match(overlay, /--phone-check-duration:600ms/, path);
+  }
+});
+
 test('exports a non-indexed admin page that asks for a passcode', () => {
   const admin = readFileSync(new URL('manage/index.html', output), 'utf8');
   assert.match(admin, /<meta name="robots" content="noindex, nofollow"/);
