@@ -549,7 +549,8 @@ There are exactly two deployment workflows, both deploying only from `main`:
 | `deploy-infra.yml` | `infra/**` or its own workflow file | Bicep resources and configuration only |
 | `deploy-app.yml` | `app/**`, `public/**`, `api/**`, `test/**`, root package manifests, `next.config.*`, `.env.example`, or its own workflow file | Function code and the Next.js static export only |
 
-Documentation-only changes do not deploy anything. Both workflows also support
+Markdown-only changes, including files under the watched directories, do not
+deploy anything. Both workflows also support
 manual runs from the Actions tab. Editing an infrastructure file does not
 automatically redeploy application code, and app deployments never run Bicep.
 Changes that touch both sets of paths trigger both workflows.
@@ -583,11 +584,16 @@ One-time setup:
    app runs before infrastructure exists, it fails with a setup error; rerun it
    after infrastructure succeeds.
 
-The workflows share the `azure-production` concurrency group so they do not
-deploy at the same time. This does not enforce infrastructure-first ordering.
-GitHub retains only one pending run in a concurrency group; a newer pending
-run can replace an older one. Check both workflow results after combined
-infra/app pushes and rerun a skipped or canceled deployment if needed.
+Both workflows use `ubuntu-latest`. The app caches npm downloads using the root
+and API lockfiles. Both deployment jobs time out after 10 minutes.
+
+Workflow-level concurrency cancels outdated runs of the same workflow and branch.
+Deploy jobs also share the `azure-production` concurrency group so app and
+infrastructure deployments do not overlap or cancel each other. This does not
+enforce infrastructure-first ordering. GitHub retains only one pending job in
+that shared group; a newer pending job can replace an older one. Check both
+workflow results after combined infra/app pushes and rerun a skipped or canceled
+deployment if needed. Cancellation does not roll back changes already sent to Azure.
 
 The app workflow installs dependencies, tests the API, builds and checks the
 static export, deploys the Function, and uploads `out/` to SWA. It retrieves the
