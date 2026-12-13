@@ -98,28 +98,25 @@ html {
 }
 
 .phone-check-overlay__message {
-  position: relative;
-  margin: var(--mantine-spacing-md);
+  position: absolute;
+  /* Centered in the visible coffee when half full; the message rides with the fill. */
+  top: calc(25% - var(--latte-surface-height) / 4);
+  right: 0;
+  left: 0;
+  margin: 0 var(--mantine-spacing-md);
   color: #fffaf1;
   font-family: Sacramento, 'Snell Roundhand', 'Apple Chancery', cursive;
   font-size: clamp(2rem, 10vw, 3.5rem);
   line-height: 1.2;
   text-align: center;
+  transform: translateY(-50%);
   animation: brewing-pulse 1.8s ease-in-out infinite;
-  transition: transform var(--phone-check-duration, 1000ms) ease-in-out;
+  transition: top var(--phone-check-duration, 1000ms) ease-in-out;
 }
 
-/* Sit the message inside the half-full coffee. */
-.phone-check-overlay[data-stage='checking'] .phone-check-overlay__message {
-  transform: translateY(25vh);
-  animation:
-    brewing-reveal var(--phone-check-duration, 1000ms) step-end both,
-    brewing-pulse 1.8s ease-in-out var(--phone-check-duration, 1000ms) infinite;
-}
-
-@keyframes brewing-reveal {
-  from { visibility: hidden; }
-  to { visibility: visible; }
+.phone-check-overlay[data-stage='success'] .phone-check-overlay__message,
+.phone-check-overlay[data-stage='full'] .phone-check-overlay__message {
+  top: 50%;
 }
 
 @keyframes brewing-pulse {
@@ -133,13 +130,13 @@ html {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .phone-check-overlay__fill {
+  .phone-check-overlay__fill,
+  .phone-check-overlay__message {
     transition: none;
   }
 
   .phone-check-overlay__fill svg,
-  .phone-check-overlay__message,
-  .phone-check-overlay[data-stage='checking'] .phone-check-overlay__message {
+  .phone-check-overlay__message {
     animation: none;
   }
 }
