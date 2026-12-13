@@ -14,7 +14,8 @@ While the API checks the number, a full-screen latte wave with a waving white
 foam layer directly on the coffee fills halfway with "Something is brewing".
 The message appears once the wave reaches halfway, rather than before the coffee rises.
 It drains on failure or fills completely before opening the order page on
-success, keeping the foamy wave visible at the top even when full.
+success. The foam overlaps the coffee without a seam, and the wave rises past
+the top edge to cover the entire screen. Fill and drain movements take 400 ms.
 Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the phone field to continue to the order
 page. It formats the 11 digits as you type, for example `+1 (234) 567-8901`,
@@ -53,7 +54,7 @@ with the selection. No flavor is initially selected, and the level defaults to
 The Place order button stays at the bottom of the screen. While the order is
 being saved it is disabled and shows a loading spinner, while the full-screen
 latte wave fills halfway with "Something is brewing", held for at least an extra
-second so it can be read. On failure, the wave drains before showing the error
+400 ms so it can be read. On failure, the wave drains before showing the error
 and allowing a retry. On success, it fills completely before opening `/orders/`,
 then drains to reveal the queue. Reduced-motion preferences skip the movement.
 The new-order confirmation on that page shows the order number and can turn on

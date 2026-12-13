@@ -53,19 +53,15 @@ html {
 
 .phone-check-overlay__fill {
   position: absolute;
-  inset: 0 0 calc(-1 * var(--latte-surface-height));
-  transform: translateY(100%);
-  transition: transform var(--phone-check-duration, 700ms) ease-in-out;
-}
-
-.phone-check-overlay__fill::after {
-  content: '';
-  position: absolute;
-  inset: calc(var(--latte-surface-height) - 1px) 0 0;
+  inset: 0;
   background: linear-gradient(#bb855c, #a87048);
+  transform: translateY(calc(100% + var(--latte-surface-height)));
+  transition: transform var(--phone-check-duration, 400ms) ease-in-out;
 }
 
 .phone-check-overlay__fill svg {
+  position: absolute;
+  bottom: calc(100% - 2px);
   display: block;
   width: 200%;
   height: var(--latte-surface-height);
@@ -81,7 +77,7 @@ html {
 }
 
 .phone-check-overlay[data-stage='checking'] .phone-check-overlay__fill {
-  transform: translateY(calc(50% - var(--latte-surface-height)));
+  transform: translateY(calc(50% + var(--latte-surface-height) / 2));
 }
 
 .phone-check-overlay[data-stage='success'],
@@ -98,7 +94,7 @@ html {
 .phone-check-overlay[data-stage='drain'] {
   background: transparent;
   pointer-events: none;
-  transition: background-color var(--phone-check-duration, 700ms) ease-in-out;
+  transition: background-color var(--phone-check-duration, 400ms) ease-in-out;
 }
 
 .phone-check-overlay__message {
@@ -110,15 +106,15 @@ html {
   line-height: 1.2;
   text-align: center;
   animation: brewing-pulse 1.8s ease-in-out infinite;
-  transition: transform var(--phone-check-duration, 700ms) ease-in-out;
+  transition: transform var(--phone-check-duration, 400ms) ease-in-out;
 }
 
 /* Sit the message inside the half-full coffee. */
 .phone-check-overlay[data-stage='checking'] .phone-check-overlay__message {
   transform: translateY(25vh);
   animation:
-    brewing-reveal var(--phone-check-duration, 700ms) step-end both,
-    brewing-pulse 1.8s ease-in-out var(--phone-check-duration, 700ms) infinite;
+    brewing-reveal var(--phone-check-duration, 400ms) step-end both,
+    brewing-pulse 1.8s ease-in-out var(--phone-check-duration, 400ms) infinite;
 }
 
 @keyframes brewing-reveal {
