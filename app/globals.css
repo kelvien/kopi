@@ -41,6 +41,7 @@ html {
 }
 
 .phone-check-overlay {
+  --latte-surface-height: clamp(72px, 12vh, 120px);
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -52,26 +53,44 @@ html {
 
 .phone-check-overlay__fill {
   position: absolute;
-  inset: 0;
+  inset: 0 0 calc(-1 * var(--latte-surface-height));
   transform: translateY(100%);
   transition: transform var(--phone-check-duration, 700ms) ease-in-out;
+}
+
+.phone-check-overlay__fill::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--latte-surface-height) - 1px) 0 0;
+  background: linear-gradient(#bb855c, #a87048);
 }
 
 .phone-check-overlay__fill svg {
   display: block;
   width: 200%;
-  height: 100%;
-  fill: #795332;
-  animation: phone-check-wave 1.8s linear infinite;
+  height: var(--latte-surface-height);
+  animation: phone-check-wave 2.8s linear infinite;
+}
+
+.phone-check-overlay__coffee {
+  fill: #bb855c;
+}
+
+.phone-check-overlay__crema {
+  fill: #ead2af;
+}
+
+.phone-check-overlay__foam {
+  fill: #fffaf1;
 }
 
 .phone-check-overlay[data-stage='checking'] .phone-check-overlay__fill {
-  transform: translateY(50%);
+  transform: translateY(calc(50% - var(--latte-surface-height)));
 }
 
 .phone-check-overlay[data-stage='success'] .phone-check-overlay__fill,
 .phone-check-overlay[data-stage='full'] .phone-check-overlay__fill {
-  transform: translateY(0);
+  transform: translateY(calc(-1 * var(--latte-surface-height)));
 }
 
 /* Reveal the page underneath as the coffee drains. */
@@ -84,7 +103,7 @@ html {
 .phone-check-overlay__message {
   position: relative;
   margin: var(--mantine-spacing-md);
-  color: #f6e7d4;
+  color: #fffaf1;
   font-family: Sacramento, 'Snell Roundhand', 'Apple Chancery', cursive;
   font-size: clamp(2rem, 10vw, 3.5rem);
   line-height: 1.2;
@@ -148,7 +167,11 @@ html {
 }
 
 .greeting__text {
-  display: inline-block;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 0.15em;
   max-width: 100%;
   margin: 0;
   padding: 0.1em 0.35em 0.2em;
@@ -157,20 +180,29 @@ html {
   font-weight: 400;
   line-height: 1.2;
   overflow-wrap: anywhere;
-  background: linear-gradient(90deg, #a8673d, #513827 45%, #c98b5a);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  /* A soft-edged mask sweeps left to right so the script appears as if written. */
-  -webkit-mask-image: linear-gradient(90deg, #000 40%, transparent 50%);
-  mask-image: linear-gradient(90deg, #000 40%, transparent 50%);
-  -webkit-mask-size: 250% 100%;
-  mask-size: 250% 100%;
-  -webkit-mask-position: 100% 0;
-  mask-position: 100% 0;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  animation: greeting-write 2.6s cubic-bezier(0.45, 0.05, 0.35, 1) 0.3s forwards;
+  color: #795332;
+}
+
+.greeting__word {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 22;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.greeting__word path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: greeting-write var(--stroke-duration) linear var(--stroke-delay) both;
+  animation-play-state: paused;
+}
+
+.greeting__text[data-ready='true'] .greeting__word path {
+  animation-play-state: running;
 }
 
 .bean-origin {
@@ -188,16 +220,14 @@ html {
 
 @keyframes greeting-write {
   to {
-    -webkit-mask-position: 0 0;
-    mask-position: 0 0;
+    stroke-dashoffset: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .greeting__text {
+  .greeting__word path {
     animation: none;
-    -webkit-mask-image: none;
-    mask-image: none;
+    stroke-dashoffset: 0;
   }
 }
 

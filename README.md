@@ -10,8 +10,8 @@ phone input. `/start/` opens covered by the coffee overlay so a returning
 customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
 redirect to `/`.
-While the API checks the number, a full-screen coffee wave fills halfway with
-"Something is brewing".
+While the API checks the number, a full-screen latte wave with a waving white
+foam layer fills halfway with "Something is brewing".
 It drains on failure or fills completely before opening the order page on
 success. Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the phone field to continue to the order
@@ -29,7 +29,10 @@ from the allow-list, not from the order form.
 A time-based greeting writes itself in cursive at the top: "Good Morning",
 "Good Afternoon", or "Good Evening", depending on the local time when the page
 opens. If the visitor has a nonempty name, the greeting includes it, for example
-"Good Morning, Alex". It appears immediately when reduced motion is requested.
+"Good Morning, Alex". The pen strokes draw in sequence after the latte overlay
+drains, including the welcome and queue greetings. Names outside the handwriting
+font's character set stay readable in the regular cursive font. Greetings appear
+immediately when reduced motion is requested.
 Below it, the page shows today's coffee beans, loaded from Cosmos DB (see
 [Today's coffee beans](#todays-coffee-beans)).
 Latte is selected initially; use a mouse, touch, or keyboard to select a
@@ -48,7 +51,7 @@ with the selection. No flavor is initially selected, and the level defaults to
 50%.
 The Place order button stays at the bottom of the screen. While the order is
 being saved it is disabled and shows a loading spinner, while the full-screen
-coffee wave fills halfway with "Something is brewing", held for at least an extra
+latte wave fills halfway with "Something is brewing", held for at least an extra
 second so it can be read. On failure, the wave drains before showing the error
 and allowing a retry. On success, it fills completely before opening `/orders/`,
 then drains to reveal the queue. Reduced-motion preferences skip the movement.

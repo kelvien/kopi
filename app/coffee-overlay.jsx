@@ -90,7 +90,7 @@ export async function runCoffeeWave({ setStage, duration, task, minHoldMs = 0 })
   return result;
 }
 
-// Full-screen coffee wave. Stages: checking (half), success/full (full), failure/drain (empty).
+// Full-screen latte wave. Stages: checking (half), success/full (full), failure/drain (empty).
 export default function CoffeeOverlay({ stage, duration, label, message }) {
   return (
     <div
@@ -101,8 +101,10 @@ export default function CoffeeOverlay({ stage, duration, label, message }) {
       aria-live="polite"
     >
       <div className="phone-check-overlay__fill" aria-hidden="true">
-        <svg viewBox="0 0 120 40" preserveAspectRatio="none" focusable="false">
-          <path d="M0 1q7.5-1 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V40H0Z" />
+        <svg viewBox="0 0 120 24" preserveAspectRatio="none" focusable="false">
+          <path className="phone-check-overlay__coffee" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V24H0Z" />
+          <path className="phone-check-overlay__crema" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V15q-7.5 2-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0Z" />
+          <path className="phone-check-overlay__foam" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V11q-7.5 2-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0Z" />
         </svg>
       </div>
       {message ? <p className="phone-check-overlay__message">{message}</p> : <VisuallyHidden>{label}</VisuallyHidden>}
