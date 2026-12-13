@@ -11,10 +11,11 @@ customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
 redirect to `/`.
 While the API checks the number, a full-screen latte wave with a waving white
-foam layer directly on the coffee fills halfway with "Something is brewing".
+foam layer directly on the coffee fills halfway with "Checking if you are on
+the coffee club...", held for at least an extra second so it can be read.
 The message appears once the wave reaches halfway, rather than before the coffee rises.
-It drains on failure or fills completely before opening the order page on
-success. The foam overlaps the coffee without a seam, and the wave rises past
+It drains on failure or fills completely with "Something is brewing" before
+opening the order page on success. The foam overlaps the coffee without a seam, and the wave rises past
 the top edge to cover the entire screen. Full-screen fill and drain movements
 share a 900 ms duration across phone checks, order submission, and page transitions.
 Reduced-motion preferences skip the animated movement.

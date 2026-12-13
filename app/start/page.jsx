@@ -11,6 +11,8 @@ import CoffeeOverlay, {
 import { getStoredCustomer, storeCustomer } from '../phone-cookie';
 import { editPhone, formatPhone, pastedPhone } from '../phone-input';
 
+const checkingMessage = 'Checking if you are on the coffee club...';
+
 export default function Page() {
   const router = useRouter();
   const [digits, setDigits] = useState('');
@@ -73,6 +75,7 @@ export default function Page() {
     const result = await runCoffeeWave({
       setStage: setCheckStage,
       duration,
+      minHoldMs: 1000,
       task: () => checkPhone(phone).then(({ name }) => storeCustomer(phone, name)),
     });
     if (result.status === 'fulfilled') {
@@ -115,8 +118,8 @@ export default function Page() {
         <CoffeeOverlay
           stage={checkStage}
           duration={duration}
-          label={checkStage === 'success' ? 'Welcome! Getting your coffee ready...' : checkStage === 'failure' ? 'Unable to verify your number.' : 'Checking your phone number...'}
-          message={checkStage === 'checking' || checkStage === 'success' ? brewingMessage : undefined}
+          label={checkStage === 'success' ? 'Welcome! Getting your coffee ready...' : checkStage === 'failure' ? 'Unable to verify your number.' : checkingMessage}
+          message={checkStage === 'checking' ? checkingMessage : checkStage === 'success' ? brewingMessage : undefined}
         />
       )}
       {coverStage !== 'hidden' && (
