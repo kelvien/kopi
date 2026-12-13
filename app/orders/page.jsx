@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Container, Group, Loader, Stack, Table, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { fetchActiveOrders } from '../api-client';
-import CoffeeOverlay, { brewingMessage, useCoffeeCover } from '../coffee-overlay';
+import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from '../coffee-overlay';
 import DevPhoneReset from '../dev-phone-reset';
 import OrderConfirmation from '../order-confirmation';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
@@ -21,7 +21,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const reduceMotion = useReducedMotion();
-  const duration = reduceMotion ? 0 : 700;
+  const duration = reduceMotion ? 0 : coffeeWaveDurationMs;
   // Covered until the customer's order is confirmed, so the queue never shows before a redirect.
   const { stage: overlayStage, uncover, leave } = useCoffeeCover(duration);
 

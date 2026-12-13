@@ -6,13 +6,13 @@ import { Alert, Button, Container, Stack, TextInput } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, checkPhone } from '../api-client';
 import CoffeeOverlay, {
-  brewingHoldMs, brewingMessage, runCoffeeWave, useCoffeeCover,
+  brewingHoldMs, brewingMessage, coffeeWaveDurationMs, runCoffeeWave, useCoffeeCover,
 } from '../coffee-overlay';
 import { getStoredCustomer, storeCustomer } from '../phone-cookie';
 import { editPhone, formatPhone, pastedPhone } from '../phone-input';
 
-const fillDurationMs = 400;
-const carryOverDrainMs = 400;
+const checkingMessage = 'Checking if you are on the coffee club...';
+
 export default function Page() {
   const router = useRouter();
   const [digits, setDigits] = useState('');
@@ -23,10 +23,9 @@ export default function Page() {
   const [checkStage, setCheckStage] = useState('idle');
   const submitting = useRef(false);
   const reduceMotion = useReducedMotion();
-  const duration = reduceMotion ? 0 : fillDurationMs;
-  const carryOverDuration = reduceMotion ? 0 : carryOverDrainMs;
+  const duration = reduceMotion ? 0 : coffeeWaveDurationMs;
   // Covered on arrival so a returning customer never sees the form before going to the order page.
-  const { stage: coverStage, uncover, leave, carried } = useCoffeeCover(carryOverDuration);
+  const { stage: coverStage, uncover, leave, carried } = useCoffeeCover(duration);
   const loading = checkStage !== 'idle';
   const phone = `+${digits}`;
 
@@ -76,6 +75,7 @@ export default function Page() {
     const result = await runCoffeeWave({
       setStage: setCheckStage,
       duration,
+      minHoldMs: 1000,
       task: () => checkPhone(phone).then(({ name }) => storeCustomer(phone, name)),
     });
     if (result.status === 'fulfilled') {
@@ -118,14 +118,14 @@ export default function Page() {
         <CoffeeOverlay
           stage={checkStage}
           duration={duration}
-          label={checkStage === 'success' ? 'Welcome! Getting your coffee ready...' : checkStage === 'failure' ? 'Unable to verify your number.' : 'Checking your phone number...'}
-          message={checkStage === 'checking' || checkStage === 'success' ? brewingMessage : undefined}
+          label={checkStage === 'success' ? 'Welcome! Getting your coffee ready...' : checkStage === 'failure' ? 'Unable to verify your number.' : checkingMessage}
+          message={checkStage === 'checking' ? checkingMessage : checkStage === 'success' ? brewingMessage : undefined}
         />
       )}
       {coverStage !== 'hidden' && (
         <CoffeeOverlay
           stage={coverStage}
-          duration={carryOverDuration}
+          duration={duration}
           label=""
           message={coverStage === 'full' ? brewingMessage : null}
         />
