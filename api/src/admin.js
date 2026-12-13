@@ -101,6 +101,13 @@ export async function listOrders(repository) {
   return { status: 200, jsonBody: { orders: fifo.map(adminOrder) } };
 }
 
+// Cosmos patch condition for an admin status change; from is a validated status, never free text.
+export function statusChangeCondition(from) {
+  if (from === undefined) return "FROM c WHERE c.status != 'cancelled'";
+  if (!orderStatuses.includes(from)) throw new Error('Invalid status.');
+  return `FROM c WHERE c.status = '${from}'`;
+}
+
 export async function updateOrderStatus(id, body, repository, notifyCustomer = async () => {}) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
@@ -108,7 +115,19 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   if (!body || typeof body !== 'object' || !orderStatuses.includes(body.status)) {
     return { status: 400, jsonBody: { error: `Status must be one of: ${orderStatuses.join(', ')}.` } };
   }
-  const order = await repository.updateStatus(id.toLowerCase(), body.status, new Date().toISOString());
+  if (body.from !== undefined && !orderStatuses.includes(body.from)) {
+    return { status: 400, jsonBody: { error: `From must be one of: ${orderStatuses.join(', ')}.` } };
+  }
+  // The change applies only if the order still has the status the admin saw (from). Without from, a
+  // cancelled order is never changed, so a stale request can't revive an order the customer cancelled;
+  // reopening needs from: 'cancelled'.
+  let order;
+  try {
+    order = await repository.updateStatus(id.toLowerCase(), body.status, new Date().toISOString(), body.from);
+  } catch (error) {
+    if (error.code !== 412) throw error;
+    return { status: 409, jsonBody: { error: 'This order changed since you loaded it. Refresh and try again.' } };
+  }
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   // The status change is already saved, so a failed notification must not fail the request.
   try {

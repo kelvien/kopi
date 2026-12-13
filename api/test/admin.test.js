@@ -24,9 +24,12 @@ function memoryRepository() {
   return {
     documents,
     async listRecent() { return [...documents.values()]; },
-    async updateStatus(orderId, status, updatedAt) {
+    async updateStatus(orderId, status, updatedAt, from) {
       const existing = documents.get(orderId);
       if (!existing) return undefined;
+      if (from === undefined ? existing.status === 'cancelled' : existing.status !== from) {
+        throw Object.assign(new Error('Precondition failed.'), { code: 412 });
+      }
       Object.assign(existing, { status, updatedAt });
       existing.statusHistory = [...(existing.statusHistory ?? []), { status, at: updatedAt }];
       return existing;
@@ -74,6 +77,21 @@ test('updates to an allowed status and rejects invalid requests', async () => {
   assert.equal((await updateOrderStatus('bad', { status: 'ready' }, repository)).status, 404);
   assert.equal((await updateOrderStatus(id.replace('0123', '9999'), { status: 'ready' }, repository)).status, 404);
   assert.equal(repository.documents.get(id).status, 'ready');
+});
+
+test('a stale status change cannot revive a cancelled order, but an explicit reopen can', async () => {
+  const repository = memoryRepository();
+  repository.documents.get(id).status = 'cancelled';
+  for (const body of [{ status: 'ready' }, { status: 'ready', from: 'preparing' }, { status: 'received', from: 'ready' }]) {
+    assert.equal((await updateOrderStatus(id, body, repository)).status, 409);
+  }
+  assert.equal(repository.documents.get(id).status, 'cancelled');
+  assert.equal((await updateOrderStatus(id, { status: 'ready', from: 'bogus' }, repository)).status, 400);
+
+  const reopened = await updateOrderStatus(id, { status: 'received', from: 'cancelled' }, repository);
+  assert.equal(reopened.status, 200);
+  assert.equal(reopened.jsonBody.order.status, 'received');
+  assert.equal((await updateOrderStatus(id, { status: 'preparing', from: 'received' }, repository)).status, 200);
 });
 
 test('offers every saved status change for notification, and a failed notification still saves the status', async () => {
