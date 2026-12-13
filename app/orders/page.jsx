@@ -92,7 +92,9 @@ export default function OrdersPage() {
       <Container size="sm" py="xl">
         <Stack gap="lg">
           <header className="greeting">
-            <h1 className="greeting__text">{customerOrder?.status === 'picked-up' ? 'Enjoy your coffee!' : 'Brewing patience…'}</h1>
+            <h1 className="greeting__text">
+              {customerOrder?.status === 'picked-up' ? 'Pause and remind yourself that your cup overflows.' : 'Brewing patience…'}
+            </h1>
           </header>
           {customerOrder?.status !== 'picked-up' && (
             <OrderConfirmation
