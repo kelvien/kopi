@@ -5,7 +5,7 @@ DB persistence. An order is only shown as received after the API confirms it was
 stored.
 
 The order page is the site's front page (`/`). Visitors without a saved phone
-number are sent to `/start/`, which shows a bold sans-serif "Welcome" above the
+number are sent to `/start/`, which shows a bold sans-serif "Welcome 👋" above the
 phone input. `/start/` opens covered by the coffee overlay so a returning
 customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
@@ -32,7 +32,8 @@ from the allow-list, not from the order form.
 A time-based greeting appears in bold sans-serif at the top: "Good Morning",
 "Good Afternoon", or "Good Evening", depending on the local time when the page
 opens. If the visitor has a nonempty name, the greeting includes it, for example
-"Good Morning, Alex". All greetings, including the welcome and queue headings,
+"Good Morning, Alex 👋". The time-based greeting also ends with 👋 when there
+is no name. All greetings, including the welcome and queue headings,
 use plain text color and appear immediately without a handwriting animation.
 Below it, the page shows today's coffee beans, loaded from Cosmos DB (see
 [Today's coffee beans](#todays-coffee-beans)).

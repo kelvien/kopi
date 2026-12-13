@@ -27,7 +27,7 @@ test('exports the phone entry page at /start/ and the gated order page at /', ()
 });
 
 test('shows a Welcome heading above the phone input', () => {
-  assert.match(html, /<h1 class="greeting__text">Welcome<\/h1>[\s\S]*<label\b[^>]*>Phone number<\/label>/);
+  assert.match(html, /<h1 class="greeting__text">Welcome 👋<\/h1>[\s\S]*<label\b[^>]*>Phone number<\/label>/);
   // Starts covered so returning customers don't see the form before going to the order page.
   assert.match(html, /class="phone-check-overlay"[^>]*data-stage="full"/);
 });
@@ -46,7 +46,7 @@ test('exports a gated order queue headed by the greeting', () => {
 });
 
 test('prerenders greetings as readable heading text', () => {
-  for (const [page, text] of [[html, 'Welcome'], [
+  for (const [page, text] of [[html, 'Welcome 👋'], [
     readFileSync(new URL('orders/index.html', output), 'utf8'), 'Patience is virtue',
   ]]) {
     const heading = page.match(/<h1\b[^>]*>[\s\S]*?<\/h1>/)?.[0];
