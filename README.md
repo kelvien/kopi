@@ -76,9 +76,9 @@ A customer can't place another order while one of theirs is received,
 preparing, or ready. Opening `/` with an order in progress goes straight to
 `/orders/`; if the order page is already open, it shows the order in progress
 and disables **Place order**. After pickup, `/orders/` shows a receipt with the
-order number, date, coffee and bean details, a $0 total, and the time from order
+order number, date, coffee and bean details, a `$Patience` total, and the time from order
 to preparation and ready. Customers can edit an optional note on the receipt.
-**Make new order** records completion in the order history and returns to `/`.
+**See you later** records completion in the order history and returns to `/`.
 The API rejects a new order with 409 until the previous one is picked up and its
 receipt is completed, or the order is cancelled. Retrying the same request still
 returns the original order. The rule holds even for simultaneous submissions: each customer
@@ -459,7 +459,7 @@ bean and a sample decaf bean as current. It also adds one sample order from
 Developer, `K-001` (a preparing half-caff latte with gingerbread creamer), and sets
 the order counter so the next order that day is `K-002`. Because Developer has an
 order in progress, opening `/` as Developer goes to `/orders/`; mark the order
-picked up on the admin page, then choose **Make new order** on the receipt (or
+picked up on the admin page, then choose **See you later** on the receipt (or
 cancel it) to place another.
 
 `npm run dev:all` in any terminal starts the Cosmos emulator container, Azurite (data in

@@ -206,7 +206,7 @@ export default function OrderApp({ phone, name }) {
                         : activeOrder.status === 'picked-up' ? 'picked up'
                           : 'ready for pickup'}.
                     {activeOrder.status === 'picked-up'
-                      ? 'Choose Make new order on your receipt to place another order.'
+                      ? 'Choose “See you later” on your receipt to place another order.'
                       : 'After pickup, complete your receipt to place another order.'}
                   </span>
                 </Stack>

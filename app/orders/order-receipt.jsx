@@ -54,7 +54,6 @@ export default function OrderReceipt({ phone, order, onOrderUpdated, onComplete,
         <Paper component="section" withBorder shadow="sm" p="lg" className="order-receipt" aria-labelledby="order-receipt-title">
           <Stack gap="md">
             <header className="order-receipt__header">
-              <Text fw={700} size="lg">Kopi</Text>
               <Text id="order-receipt-title" fw={700} size="xl">Order receipt</Text>
               <Text c="dimmed">{formatOrderDate(order.createdAt)}</Text>
             </header>
@@ -75,15 +74,14 @@ export default function OrderReceipt({ phone, order, onOrderUpdated, onComplete,
               {formatDuration(durations.total) ?? 'Timing unavailable'}
             </ReceiptLine>
             <Divider />
-            <ReceiptLine label="Total">$0</ReceiptLine>
+            <ReceiptLine label="Total">$Patience</ReceiptLine>
           </Stack>
         </Paper>
 
         <Paper component="form" withBorder p="md" onSubmit={saveNote}>
           <Stack gap="sm">
             <Textarea
-              label="Optional note"
-              description="You can edit this note later."
+              aria-label="Order note"
               value={note}
               onChange={(event) => {
                 setNote(event.currentTarget.value);
@@ -108,7 +106,7 @@ export default function OrderReceipt({ phone, order, onOrderUpdated, onComplete,
       <footer className="order-footer">
         <Container size="xs">
           <Button type="button" fullWidth color="#795332" loading={completing} disabled={completing} onClick={onComplete}>
-            Make new order
+            See you later
           </Button>
         </Container>
       </footer>
