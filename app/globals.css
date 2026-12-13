@@ -114,6 +114,10 @@ html {
   transition: top var(--phone-check-duration, 1000ms) ease-in-out;
 }
 
+.phone-check-overlay__message[data-font-ready='false'] {
+  visibility: hidden;
+}
+
 .phone-check-overlay[data-stage='success'] .phone-check-overlay__message,
 .phone-check-overlay[data-stage='full'] .phone-check-overlay__message {
   top: 50%;

@@ -17,6 +17,17 @@ export const nextPaint = () => new Promise((resolve) => {
   requestAnimationFrame(() => requestAnimationFrame(resolve));
 });
 
+// Overlay messages use Sacramento, which swaps in once downloaded. Waves wait for it (up to a limit, so a slow
+// or failed download never blocks them) so the message doesn't change font mid-animation.
+const fontWaitLimitMs = 2000;
+let fontLoad;
+export function coffeeFontReady() {
+  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
+  fontLoad ??= document.fonts.load('1em Sacramento').catch(() => {});
+  return Promise.race([fontLoad, wait(fontWaitLimitMs)]);
+}
+if (typeof document !== 'undefined') coffeeFontReady();
+
 export function carryCoffeeOver() {
   carryOver = true;
 }
@@ -73,6 +84,7 @@ export function useCoffeeCover(duration) {
       await nextPaint();
     }
     if (stageRef.current !== 'full') {
+      await coffeeFontReady();
       setStage('full');
       await nextPaint();
       await wait(duration);
@@ -90,9 +102,10 @@ export function useCoffeeCover(duration) {
 // drains on failure. setStage receives empty → checking → success or failure. Resolves to the settled result.
 export async function runCoffeeWave({ setStage, duration, task, minHoldMs = 0 }) {
   setStage('empty');
-  await nextPaint();
+  const outcome = Promise.allSettled([task()]);
+  await Promise.all([coffeeFontReady(), nextPaint()]);
   setStage('checking');
-  const [result] = await Promise.allSettled([task(), wait(duration + minHoldMs)]);
+  const [[result]] = await Promise.all([outcome, wait(duration + minHoldMs)]);
   setStage(result.status === 'fulfilled' ? 'success' : 'failure');
   await nextPaint();
   await wait(duration);
@@ -101,6 +114,14 @@ export async function runCoffeeWave({ setStage, duration, task, minHoldMs = 0 })
 
 // Full-screen latte wave. Stages: checking (half), success/full (full), failure/drain (empty).
 export default function CoffeeOverlay({ stage, duration, label, message }) {
+  // Page covers are prerendered full, so their message stays hidden until the font is ready.
+  const [fontReady, setFontReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    coffeeFontReady().then(() => { if (active) setFontReady(true); });
+    return () => { active = false; };
+  }, []);
+
   return (
     <div
       className="phone-check-overlay"
@@ -114,7 +135,7 @@ export default function CoffeeOverlay({ stage, duration, label, message }) {
           <path className="phone-check-overlay__coffee" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V24H0Z" />
           <path className="phone-check-overlay__foam" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V11q-7.5 2-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0Z" />
         </svg>
-        {message && <p className="phone-check-overlay__message">{message}</p>}
+        {message && <p className="phone-check-overlay__message" data-font-ready={fontReady}>{message}</p>}
       </div>
       {!message && <VisuallyHidden>{label}</VisuallyHidden>}
     </div>
