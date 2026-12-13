@@ -203,7 +203,13 @@ export async function updateOwnCustomerNote(body, repository, findCustomer, now 
 export async function completeOwnOrder(body, repository, findCustomer, now = new Date()) {
   const target = await findOwnPickedUpOrder(body, repository, findCustomer);
   if (target.response) return target.response;
-  const completed = await repository.completeCustomerOrder(target.order.id, target.phone, now.toISOString());
+  let completed;
+  try {
+    completed = await repository.completeOrder(target.order.id, now.toISOString(), 'customer', target.phone);
+  } catch (error) {
+    if (error.code !== 412) throw error;
+    return unavailableCustomerOrder;
+  }
   if (!completed) return unavailableCustomerOrder;
   return { status: 200, jsonBody: { completed: true } };
 }

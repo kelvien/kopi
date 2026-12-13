@@ -2,7 +2,7 @@ import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
-  isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
+  completeOrder, isAdmin, listOrders, parsePasscodes, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
   updateOrderStatus,
 } from './admin.js';
 import { checkPhone, findCustomer } from './allowed-phones.js';
@@ -157,19 +157,20 @@ function repository(setting) {
         throw error;
       }
     },
-    completeCustomerOrder: async (id, phone, completedAt) => {
+    completeOrder: async (id, completedAt, by, phone) => {
+      const ownerCondition = by === 'customer' ? ` AND c.customer.phone = '${phone}'` : '';
       try {
         const { resource } = await container.item(id, id).patch({
-          condition: `FROM c WHERE c.customer.phone = '${phone}' AND c.status = 'picked-up' AND (NOT IS_DEFINED(c.isCompleted) OR c.isCompleted = false)`,
+          condition: `FROM c WHERE c.status = 'picked-up' AND (NOT IS_DEFINED(c.isCompleted) OR c.isCompleted = false)${ownerCondition}`,
           operations: [
             { op: 'set', path: '/isCompleted', value: true },
             { op: 'set', path: '/updatedAt', value: completedAt },
-            { op: 'add', path: '/statusHistory/-', value: { status: 'completed', at: completedAt, by: 'customer' } },
+            { op: 'add', path: '/statusHistory/-', value: { status: 'completed', at: completedAt, by } },
           ],
         });
         return resource;
       } catch (error) {
-        if (error.code === 404 || error.code === 412) return undefined;
+        if (error.code === 404) return undefined;
         throw error;
       }
     },
@@ -535,6 +536,13 @@ app.http('manageOrderNote', {
   handler: adminHandler(withJsonBody((request, body) => (
     setOrderNote(request.params.id, body, repository('COSMOS_CONTAINER'))
   ))),
+});
+
+app.http('manageOrderComplete', {
+  route: 'manage/orders/{id}/complete',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: adminHandler((request) => completeOrder(request.params.id, repository('COSMOS_CONTAINER'))),
 });
 
 app.http('manageOrderGrind', {

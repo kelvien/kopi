@@ -43,13 +43,16 @@ function memoryRepository() {
       Object.assign(order, { customerNote, updatedAt });
       return order;
     },
-    async completeCustomerOrder(id, phone, completedAt) {
+    async completeOrder(id, completedAt, by, phone) {
       const order = documents.get(id);
-      if (!order || order.customer.phone !== phone || order.status !== 'picked-up' || order.isCompleted === true) return undefined;
+      if (!order) return undefined;
+      if ((by === 'customer' && order.customer.phone !== phone) || order.status !== 'picked-up' || order.isCompleted === true) {
+        throw Object.assign(new Error('Precondition failed.'), { code: 412 });
+      }
       Object.assign(order, {
         isCompleted: true,
         updatedAt: completedAt,
-        statusHistory: [...order.statusHistory, { status: 'completed', at: completedAt, by: 'customer' }],
+        statusHistory: [...order.statusHistory, { status: 'completed', at: completedAt, by }],
       });
       return order;
     },

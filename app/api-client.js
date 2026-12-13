@@ -105,6 +105,14 @@ export async function updateAdminOrderStatus(passcode, id, status, from) {
   return order;
 }
 
+export async function completeAdminOrder(passcode, id) {
+  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/complete`, {
+    method: 'POST',
+    headers: adminHeaders(passcode),
+  });
+  return order;
+}
+
 export async function updateAdminOrderNote(passcode, id, note) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/note`, {
     method: 'PUT',

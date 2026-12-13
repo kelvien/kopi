@@ -264,6 +264,12 @@ edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
 
+For an unfinished picked-up order, **Complete order** on the **Past orders**
+tab closes the customer's receipt and allows them to order again, just like
+**See you later** on the receipt. The order keeps its `picked-up` status,
+gains a **Completed** badge, and records the completion time with `by: "admin"`
+in `statusHistory`. Orders completed by the customer show the same badge.
+
 ### Coffee photos
 
 Choosing **Ready (optional photo)** on an order opens **Snap the coffee**
@@ -758,6 +764,12 @@ Admin endpoints require an `X-Admin-Passcode` header and return 401 otherwise:
 updates one. `from` is optional; the change returns 409 if the order no longer
 has that status, and without `from` a cancelled order can't be changed
 (reopen it with `"from": "cancelled"`).
+`POST /api/manage/orders/{id}/complete` (no body) completes a picked-up order
+and returns `{ order }` with `isCompleted: true`. It records a `completed`
+history entry with `by: "admin"` without changing the `picked-up` status or
+the customer's note. It returns 404 for a missing order and 409 if the order
+is not picked up or is already completed. Admin order responses include
+`isCompleted`, which defaults to `false` for older orders.
 `PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
 admin-only note (an empty string or `null` clears it).
 `PUT /api/manage/half-caff-blends` with

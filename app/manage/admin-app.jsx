@@ -5,7 +5,7 @@ import {
   Alert, Badge, Button, Card, Container, Group, PasswordInput, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus,
+  apiConfigured, completeAdminOrder, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus,
   uploadAdminOrderPhoto,
 } from '../api-client';
 import MenuManager from './menu-manager';
@@ -211,22 +211,8 @@ export default function AdminApp() {
   }
 
   async function changeStatus(id, status) {
-    setSaving((current) => ({ ...current, [id]: true }));
-    setError('');
     const from = orders?.find((order) => order.id === id)?.status;
-    try {
-      const updated = await updateAdminOrderStatus(passcode, id, status, from);
-      setOrders((current) => current.map((order) => (order.id === id ? updated : order)));
-    } catch (saveError) {
-      if (saveError.status === 401) signOut(saveError.message);
-      else if (saveError.status === 409) {
-        // The order changed meanwhile, for example the customer cancelled it; show its current status.
-        await load(passcode);
-        setError(saveError.message);
-      } else setError(saveError.message);
-    } finally {
-      setSaving((current) => ({ ...current, [id]: false }));
-    }
+    return saveOrder(id, () => updateAdminOrderStatus(passcode, id, status, from));
   }
 
   // Errors are shown in the photo dialog; returns false if the admin was signed out.
@@ -250,7 +236,7 @@ export default function AdminApp() {
     await changeStatus(id, 'ready');
   }
 
-  // Saves a note or grind size; returns whether it was saved.
+  // Saves an order change; returns whether it was saved.
   async function saveOrder(id, update) {
     setSaving((current) => ({ ...current, [id]: true }));
     setError('');
@@ -260,7 +246,10 @@ export default function AdminApp() {
       return true;
     } catch (saveError) {
       if (saveError.status === 401) signOut(saveError.message);
-      else setError(saveError.message);
+      else if (saveError.status === 409) {
+        await load(passcode);
+        setError(saveError.message);
+      } else setError(saveError.message);
       return false;
     } finally {
       setSaving((current) => ({ ...current, [id]: false }));
@@ -327,6 +316,7 @@ export default function AdminApp() {
                               {order.number && <Text fw={700} c={coffeeBrown}>{order.number}</Text>}
                               <Text fw={600}>{order.name}</Text>
                               <Badge color={status?.color ?? 'gray'} variant="light">{status?.label ?? order.status}</Badge>
+                              {order.isCompleted && <Badge color="green" variant="light">Completed</Badge>}
                             </Group>
                             <Text size="sm">{describe(order)}</Text>
                             {order.beans.map((bean) => (
@@ -411,6 +401,16 @@ export default function AdminApp() {
                               {action.label}
                             </Button>
                           ))}
+                          {order.status === 'picked-up' && !order.isCompleted && (
+                            <Button
+                              size="xs"
+                              color={coffeeBrown}
+                              disabled={saving[order.id]}
+                              onClick={() => saveOrder(order.id, () => completeAdminOrder(passcode, order.id))}
+                            >
+                              Complete order
+                            </Button>
+                          )}
                         </Group>
                       </Stack>
                     </Card>
