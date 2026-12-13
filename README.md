@@ -14,7 +14,7 @@ While the API checks the number, a full-screen latte wave with a waving white
 foam layer directly on the coffee fills halfway with "Checking if you are on
 the coffee club...", held for at least an extra second so it can be read.
 The message rides up with the coffee instead of appearing after it, and waves
-wait (up to 2 seconds) for the script font so the message never changes font
+wait for the script font to load so the message never changes font
 mid-animation. It drains on failure or fills completely with "Something is
 brewing" before opening the order page on success. The foam overlaps the coffee
 without a seam, and the wave rises past the top edge to cover the entire screen. Full-screen fill and drain movements

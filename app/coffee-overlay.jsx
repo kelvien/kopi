@@ -17,14 +17,13 @@ export const nextPaint = () => new Promise((resolve) => {
   requestAnimationFrame(() => requestAnimationFrame(resolve));
 });
 
-// Overlay messages use Sacramento, which swaps in once downloaded. Waves wait for it (up to a limit, so a slow
-// or failed download never blocks them) so the message doesn't change font mid-animation.
-const fontWaitLimitMs = 2000;
+// Overlay messages use Sacramento, which swaps in once downloaded. Waves wait for it so the message doesn't
+// change font mid-animation. The load settles on a failed download too, so a missing font never blocks them.
 let fontLoad;
 export function coffeeFontReady() {
   if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
   fontLoad ??= document.fonts.load('1em Sacramento').catch(() => {});
-  return Promise.race([fontLoad, wait(fontWaitLimitMs)]);
+  return fontLoad;
 }
 if (typeof document !== 'undefined') coffeeFontReady();
 
