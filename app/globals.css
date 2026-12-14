@@ -215,24 +215,97 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   color: var(--mantine-color-text);
 }
 
-.bean-origin {
-  margin-top: calc(-1 * var(--mantine-spacing-md));
-  color: var(--mantine-color-dark-4);
+:is(#order-form, .order-footer) .order-label {
   font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}
+
+.bean-origin {
+  color: var(--mantine-color-dark-4);
   line-height: 1.5;
-  text-align: center;
 }
 
 .bean-origin a {
   color: var(--mantine-color-dark-7);
-  font-weight: 700;
 }
 
-.bean-origin ul {
-  width: fit-content;
-  margin: var(--mantine-spacing-xs) auto 0;
-  padding-inline-start: 1.25em;
-  text-align: left;
+.bean-card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.bean-card[data-checked] {
+  border-color: #795332;
+  background-color: #f5e8dc;
+}
+
+.bean-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.bean-card__name {
+  overflow-wrap: anywhere;
+}
+
+.bean-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bean-subtext {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.bean-subtext__item {
+  padding: 0 8px;
+  border: 1px solid #e6d3c1;
+  border-radius: 999px;
+  background-color: #fff;
+  color: #6b4a2d;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* The negative margin offsets the padding that keeps focus rings from being clipped. */
+.bean-scroller {
+  container-type: inline-size;
+  margin: -4px -4px 0;
+}
+
+.bean-scroller__viewport {
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 4px;
+}
+
+.bean-cards {
+  display: flex;
+  gap: var(--mantine-spacing-xs);
+  padding: 4px;
+}
+
+/* Cards are a little narrower than half the row so the next bean peeks in. */
+.bean-cards > .bean-card {
+  flex: 0 0 42cqw;
+  scroll-snap-align: start;
+}
+
+@container (max-width: 30em) {
+  .bean-cards > .bean-card {
+    flex-basis: 78cqw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bean-card {
+    transition: none;
+  }
 }
 
 .coffee-option {
@@ -285,7 +358,6 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   display: grid;
   margin-top: 0.125rem;
   color: var(--mantine-color-dark-4);
-  font-size: var(--mantine-font-size-sm);
   text-align: center;
   overflow-wrap: anywhere;
 }

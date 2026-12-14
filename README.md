@@ -56,8 +56,15 @@ An alert shows the espresso and milk composition of the selected coffee.
 Use the slider to choose decaf, 50% caffeine, or 100% caffeine; the emoji next
 to the label changes with the selection. Levels need today's beans: decaf needs
 at least one current decaf bean, 100% at least one current caffeinated bean, and
-50% both. When a selected level has multiple beans of a type, choose one from
-its dropdown; a single option is shown inline. Levels without their beans are
+50% both. The selected level's beans appear under **Coffee beans** (decaf or
+100%) or **Blended coffee beans** (50%), left-aligned. At 50%, each option
+pairs one current caffeinated bean with one current decaf bean and shows just
+their names. Decaf and 100% options also show bean subtext, such as Medium
+roast or Nutty. A single option appears inline and links to the beans when
+available. When there are multiple options, tap a card to select it; links for
+the selected beans appear below when available. With more than two options,
+the cards sit in a single row that scrolls left and right.
+Levels without their beans are
 crossed out and can't be chosen, and the API rejects them too. With no current
 beans at all, every level stays available.
 Check "Make it sweet?" to choose a required flavor from the dropdown and a
@@ -178,13 +185,13 @@ Beans live in the Cosmos DB `menu` container. Each bean is either
 **caffeinated** or **decaf**, and the menu can have multiple current beans of
 either type. Decaf orders choose from current decaf beans,
 full-caff orders choose from current caffeinated beans, and half-caff orders
-choose one of each. A single option appears inline; multiple options use a
-dropdown, with a link to learn more about the selected beans when available.
+choose a pair from all current caffeinated and decaf combinations. Subtext
+(roast level, taste, and so on) appears only on single-bean drinks.
 
 The easiest way to manage beans is the **Menu** tab on the
 [admin page](#admin-page): add a bean, choose its type, edit its name, link,
-and grind sizes, and use **Make current caffeinated** or **Make current decaf**
-to add it to that type's menu, or **Take off menu** to remove it. The admin page
+subtext, and grind sizes, and use **Add to menu** to put it on the menu for its type
+(caffeinated or decaf), or **Take off menu** to remove it. The admin page
 creates each bean's `id` from its name. You can also add one item per bean in
 Data Explorer, with `"type": "bean"`, a `caffeine` type, and an `id` of your
 choice:
@@ -196,6 +203,7 @@ choice:
   "caffeine": "caffeinated",
   "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
   "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
+  "subtext": ["Medium roast", "Nutty", "Chocolatey"],
   "initialGrindSize": 12
 }
 ```
@@ -210,11 +218,11 @@ choice:
 }
 ```
 
-Then point the `current-beans` item at the beans you are using; set either to
-`null` to leave that type off the menu:
+Then point the `current-beans` item at the beans you are using; list any number
+of bean IDs for each type, or use an empty list to leave that type off the menu:
 
 ```json
-{ "id": "current-beans", "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf" }
+{ "id": "current-beans", "caffeinatedBeanIds": ["peru-medium"], "decafBeanIds": ["swiss-water-decaf"] }
 ```
 
 To switch beans without the admin page, open the Cosmos DB account in the Azure
@@ -223,15 +231,15 @@ portal, go to **Data Explorer > kopi > menu > Items**, and edit
 only `https://` links are shown, and they open in a new tab. Other values
 display the name without a link. Names are limited to 120 characters. Visitors
 see the change within about a minute; no deployment is needed. A current bean that is missing, isn't
-`"type": "bean"`, or has the other caffeine type is ignored, and the bean line
-is hidden when neither type has a valid bean or the API is unavailable.
+`"type": "bean"`, or has the other caffeine type is ignored, and the bean
+options are hidden when neither type has a valid bean or the API is unavailable.
 
 Beans saved before types existed have no `caffeine` field. They count as
 caffeinated, the admin page marks them **Choose a type**, and editing one
 requires choosing a type. Saving also removes the retired `decafBeanTypeId`
-link. An older `current-beans` item with only `beanId` counts as the current
-caffeinated bean. A bean that is on the menu can't change type; take it off the
-menu first.
+link. Older `current-beans` items with `caffeinatedBeanId` and `decafBeanId`
+(or only `beanId`, which counts as caffeinated) still work. A bean that is on
+the menu can't change type; take it off the menu first.
 
 Grind sizes are optional numbers or short text (up to 40 characters) and are
 never shown to customers. Each menu bean has an `initialGrindSize` for its own
@@ -581,7 +589,7 @@ node api/scripts/seed-cosmos-emulator.js
 
 The sample menu allows an admin account (printed by `npm run setup`) and a
 non-admin Developer account, and sets a sample caffeinated bean and a sample
-decaf bean as current. It seeds **Original grinder** and **Demo grinder**,
+decaf bean as current, with sample subtext. It seeds **Original grinder** and **Demo grinder**,
 with Original active. The sample beans and half-caff blend have different
 starting grinds for Demo. Developer has three sample orders: `K-001` is
 completed with a **Good shot** at grind 14 on Original; `K-002` is a received
@@ -957,7 +965,9 @@ corrections to size and profile without changing their shot rating or recorded t
 The starting sizes shown belong to `activeGrinderId`; `currentBeanIds` contains
 arrays of bean IDs for `caffeinated` and `decaf`.
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
-its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
+its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required),
+`subtext` (optional list of up to 6 short labels such as roast level or taste,
+each at most 30 characters; omit it to keep the saved subtext, or send `[]` to clear them), and
 `initialGrindSize`. `PUT /api/manage/beans/{id}/grind` updates a bean's
 initial setting without changing existing orders; send `caffeine` and
 `initialGrindSize`. Bean and blend writes can include `grinderId` to set the
@@ -1004,8 +1014,9 @@ entry to `statusHistory`. Both actions require the customer's own picked-up,
 not-yet-completed order and return 409 if it has changed.
 
 `GET /api/beans` returns
-`{ "beans": { "caffeinated": [{ "id": "...", "name": "...", "url": "https://..." }], "decaf": [] } }`,
-with `url` set to `null` when absent or not `https://`, and an empty array when
+`{ "beans": { "caffeinated": [{ "id": "...", "name": "...", "url": "https://...", "subtext": ["Medium roast", "Nutty"] }], "decaf": [] } }`,
+with `url` set to `null` when absent or not `https://`, `subtext` set to
+`[]` when the bean has none, and an empty array when
 the type has no valid current beans. Responses are never cached, because
 the current beans decide which caffeine levels can be ordered. Admins change the beans through the admin endpoints above.
 

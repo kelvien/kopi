@@ -22,6 +22,7 @@ const sampleBean = {
   type: beanType,
   name: 'Local Test Roast',
   caffeine: 'caffeinated',
+  subtext: ['Medium roast', 'Nutty', 'Chocolatey'],
   initialGrindSize: 12,
   initialGrinds: { [demoGrinder.id]: 18 },
 };
@@ -30,6 +31,7 @@ const sampleDecafBean = {
   type: beanType,
   name: 'Local Test Decaf',
   caffeine: 'decaf',
+  subtext: ['Dark roast', 'Caramel'],
   initialGrindSize: 16,
   initialGrinds: { [demoGrinder.id]: 21 },
 };
@@ -48,7 +50,7 @@ const sampleMenu = [
     { phone: devAdminPhone, name: 'Admin', isAdmin: true },
     { ...devCustomer, isAdmin: false },
   ] },
-  { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
+  { id: currentBeanId, caffeinatedBeanIds: [sampleBean.id], decafBeanIds: [sampleDecafBean.id] },
   sampleBean,
   sampleDecafBean,
   sampleBlend,
@@ -97,7 +99,9 @@ const sampleOrders = [
   },
 ];
 
-const sampleCurrent = { caffeinated: sampleBean, decaf: sampleDecafBean };
+// orderBeans takes every current bean of each type; the half-caff blend snapshot takes the chosen pair.
+const sampleCurrent = { caffeinated: [sampleBean], decaf: [sampleDecafBean] };
+const samplePair = { caffeinated: sampleBean, decaf: sampleDecafBean };
 
 function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = null, shotScore, grinder }, now) {
   const statusHistory = history.map(([status, minutesAgo]) => ({
@@ -107,7 +111,7 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = 
   }));
   const last = statusHistory.at(-1);
   const beans = orderBeans(sampleCurrent, caffeine);
-  const halfCaffBlend = caffeine === 1 ? orderHalfCaffBlend(sampleCurrent, sampleBlend) : null;
+  const halfCaffBlend = caffeine === 1 ? orderHalfCaffBlend(samplePair, sampleBlend) : null;
   const order = {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
     number: formatOrderNumber(n),

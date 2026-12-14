@@ -3,8 +3,8 @@ import { orderCounterId } from './orders.js';
 import { creamerType, publicCreamer } from './creamers.js';
 import { originalGrinder, readGrinders, resolveGrinder, unknownGrinder } from './grinders.js';
 import {
-  beanCaffeine, beanCaffeineTypes, beanInitialGrindSize, beanType, blendId, blendInitialGrindSize, blendType,
-  currentBeanId, currentBeanIds, legacyGrindKeys,
+  beanCaffeine, beanCaffeineTypes, beanInitialGrindSize, beanSubtext, beanType, blendId, blendInitialGrindSize,
+  blendType, currentBeanId, currentBeanIds, legacyGrindKeys, maxSubtextLength, maxSubtextItems,
 } from './beans.js';
 
 
@@ -25,6 +25,7 @@ function adminBean(document, grinderId) {
     id: document.id,
     name: document.name ?? '',
     url: document.url ?? null,
+    subtext: beanSubtext(document),
     // null until an admin chooses the type; until then the bean counts as caffeinated.
     caffeine: beanCaffeineTypes.includes(document.caffeine) ? document.caffeine : null,
     initialGrindSize: beanInitialGrindSize(document, grinderId),
@@ -65,7 +66,17 @@ export function validateBean(body) {
   if (!beanCaffeineTypes.includes(body.caffeine)) return { error: 'Choose whether the bean is caffeinated or decaf.' };
   const { value: initialGrindSize, error } = parseInitialGrindSize(body);
   if (error) return { error };
-  return { bean: { name, url, caffeine: body.caffeine, initialGrindSize } };
+  // Omitted subtext keeps the saved items; null or [] clears them.
+  let subtext;
+  if (body.subtext !== undefined) {
+    const items = body.subtext ?? [];
+    if (!Array.isArray(items) || items.length > maxSubtextItems
+      || items.some((item) => typeof item !== 'string' || item.trim().length > maxSubtextLength)) {
+      return { error: `Subtext can have up to ${maxSubtextItems} items of at most ${maxSubtextLength} characters each.` };
+    }
+    subtext = beanSubtext({ subtext: items });
+  }
+  return { bean: { name, url, caffeine: body.caffeine, initialGrindSize, ...(subtext && { subtext }) } };
 }
 
 // Grind sizes are optional numbers or short text; numeric text is saved as a number.

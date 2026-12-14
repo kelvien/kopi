@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
+import { Alert, AppShell, Button, Checkbox, Container, Group, NativeSelect, Radio, ScrollArea, SegmentedControl, SimpleGrid, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, submitOrder } from './api-client';
+import { beanChoices, beansOfType } from './bean-options';
 import { creamerLabel, selectedCreamerId } from './creamer-options';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
@@ -27,11 +28,6 @@ const caffeineMarks = caffeineOptions.map((_, value) => ({ value }));
 const allLevels = [0, 1, 2];
 
 // Decaf needs a decaf bean, 100% a caffeinated bean, and 50% both. With no current beans, every level is open.
-function beansOfType(beans, type) {
-  const entries = beans?.[type];
-  return Array.isArray(entries) ? entries : entries ? [entries] : [];
-}
-
 function availableLevels(beans) {
   const hasCaffeinated = beansOfType(beans, 'caffeinated').length > 0;
   const hasDecaf = beansOfType(beans, 'decaf').length > 0;
@@ -41,6 +37,104 @@ function availableLevels(beans) {
 
 function BeanName({ bean }) {
   return bean.url ? <a href={bean.url} target="_blank" rel="noreferrer">{bean.name}</a> : bean.name;
+}
+
+function subtextOf(bean) {
+  return Array.isArray(bean?.subtext) ? bean.subtext.filter((item) => typeof item === 'string' && item) : [];
+}
+
+// A bean on one line, such as "Peru (Medium roast, Nutty)".
+function BeanLine({ bean }) {
+  const subtext = subtextOf(bean);
+  return (
+    <>
+      <BeanName bean={bean} />
+      {subtext.length > 0 && <Text span inherit c="dimmed"> ({subtext.join(', ')})</Text>}
+    </>
+  );
+}
+
+function BeanCard({ option, checked, disabled, onSelect }) {
+  const subtext = option.parts.length === 1 ? subtextOf(option.parts[0]) : [];
+  return (
+    <Radio.Card
+      className="bean-card"
+      radius="md"
+      name="coffee-beans"
+      value={option.id}
+      checked={checked}
+      disabled={disabled}
+      onClick={onSelect}
+      aria-label={[option.name, ...subtext].join(', ')}
+    >
+      <Group wrap="nowrap" gap="sm" align="flex-start">
+        <Radio.Indicator color={coffeeBrown} mt={1} />
+        <span className="bean-card__body">
+          <Text component="span" className="bean-card__name order-label">{option.name}</Text>
+          {subtext.length > 0 && (
+            <span className="bean-subtext">
+              {subtext.map((item) => <span key={item} className="bean-subtext__item order-label">{item}</span>)}
+            </span>
+          )}
+        </span>
+      </Group>
+    </Radio.Card>
+  );
+}
+
+function BeanPicker({ options, selected, heading, disabled, onSelect }) {
+  if (!selected) return null;
+  const [bean, decaf] = selected.parts;
+  if (options.length === 1) {
+    return (
+      <Text className="bean-origin order-label">
+        <Text span inherit c="var(--mantine-color-text)">{heading}:</Text>{' '}
+        {decaf ? <><BeanName bean={bean} /> + <BeanName bean={decaf} /></> : <BeanLine bean={bean} />}
+      </Text>
+    );
+  }
+
+  const cards = options.map((option) => (
+    <BeanCard
+      key={option.id}
+      option={option}
+      checked={option.id === selected.id}
+      disabled={disabled}
+      onSelect={() => onSelect(option.beanIds)}
+    />
+  ));
+  const linkedBeans = selected.parts.filter((part) => part.url);
+  return (
+    <Stack gap="xs">
+      <Text className="order-label">{heading}</Text>
+      {options.length > 2 ? (
+        <ScrollArea
+          type="auto"
+          scrollbars="x"
+          offsetScrollbars="x"
+          scrollbarSize={6}
+          scrollFade="x"
+          className="bean-scroller"
+          classNames={{ viewport: 'bean-scroller__viewport' }}
+        >
+          <div role="radiogroup" aria-label={heading} className="bean-cards">{cards}</div>
+        </ScrollArea>
+      ) : (
+        <SimpleGrid role="radiogroup" aria-label={heading} cols={{ base: 1, xs: 2 }} spacing="xs">{cards}</SimpleGrid>
+      )}
+      {decaf ? linkedBeans.length > 0 && (
+        <Text className="order-label">
+          Learn more: {linkedBeans.map((part, index) => (
+            <span key={index}>{index > 0 && ' + '}<BeanName bean={part} /></span>
+          ))}
+        </Text>
+      ) : bean.url && (
+        <Text className="order-label">
+          <a href={bean.url} target="_blank" rel="noreferrer">Learn more about your coffee beans</a>
+        </Text>
+      )}
+    </Stack>
+  );
 }
 
 const creamerAmounts = [
@@ -121,12 +215,7 @@ export default function OrderApp({ phone, passcode, name }) {
   const flavorError = withCreamer && (flavorsLoading || flavorsError || !selectedFlavor) ? 'Choose an available flavor.' : undefined;
   const locked = orderStage !== 'idle';
   const levels = availableLevels(beans);
-  const selectedBeanTypes = caffeine === 0 ? ['decaf'] : caffeine === 1 ? ['caffeinated', 'decaf'] : ['caffeinated'];
-  const selectedBeanIds = Object.fromEntries(selectedBeanTypes.flatMap((type) => {
-    const options = beansOfType(beans, type);
-    const selected = options.find((bean) => bean.id === beanSelection[type]) ?? options[0];
-    return typeof selected?.id === 'string' ? [[type, selected.id]] : [];
-  }));
+  const { options: beanOptions, selected: selectedBean } = beanChoices(beans, caffeine, beanSelection);
 
   useEffect(() => {
     setGreeting(getGreeting());
@@ -185,7 +274,7 @@ export default function OrderApp({ phone, passcode, name }) {
     event.preventDefault();
     if (submitting.current || locked || flavorError || activeOrder) return;
     const details = {
-      coffee, caffeine, phone, beanIds: selectedBeanIds,
+      coffee, caffeine, phone, beanIds: selectedBean?.beanIds ?? {},
       creamer: withCreamer ? { flavor: selectedFlavor, amount: creamerAmount } : null,
     };
     const signature = JSON.stringify(details);
@@ -259,7 +348,7 @@ export default function OrderApp({ phone, passcode, name }) {
                   label: (
                     <span className="coffee-option">
                       <CoffeeIcon type={option.value} selected={coffee === option.value} />
-                      {option.label}
+                      <span className="order-label">{option.label}</span>
                     </span>
                   ),
                 }))}
@@ -270,6 +359,7 @@ export default function OrderApp({ phone, passcode, name }) {
               <Alert
                 id="coffee-composition"
                 className="coffee-composition"
+                classNames={{ title: 'order-label' }}
                 title={selectedCoffee.composition}
                 role="status"
                 icon={(
@@ -291,7 +381,7 @@ export default function OrderApp({ phone, passcode, name }) {
               />
             </Stack>
             <Stack gap="xs">
-              <Text fw={500}>
+              <Text className="order-label">
                 Caffeine level <span aria-hidden="true">{caffeineOptions[caffeine].emoji}</span>
               </Text>
               <div>
@@ -309,55 +399,26 @@ export default function OrderApp({ phone, passcode, name }) {
                   thumbLabel="Caffeine level"
                   thumbValueText={(value) => caffeineOptions[value].valueText}
                 />
-                <div className="caffeine-slider__labels">
+                <div className="caffeine-slider__labels order-label">
                   {caffeineOptions.map(({ label }, level) => (
                     <span key={label} data-unavailable={!levels.includes(level) || undefined}>{label}</span>
                   ))}
                 </div>
               </div>
-              {levels.length === 1 && (
-                <Text size="sm" c="dimmed">
-                  {levels[0] === 0 ? 'Only decaf beans today.' : 'Only caffeinated beans today.'}
-                </Text>
-              )}
             </Stack>
-            {selectedBeanTypes.map((type) => {
-              const options = beansOfType(beans, type);
-              const selected = options.find((bean) => bean.id === beanSelection[type]) ?? options[0];
-              if (!selected) return null;
-              const label = type === 'decaf' ? 'Decaf beans' : 'Caffeinated beans';
-              return (
-                <Stack key={type} gap="xs">
-                  {options.length === 1 ? (
-                    <Text size="sm" className="bean-origin">
-                      {label}: <BeanName bean={selected} />
-                    </Text>
-                  ) : (
-                    <>
-                      <NativeSelect
-                        disabled={locked}
-                        label={label}
-                        data={options.map((bean) => ({ value: bean.id, label: bean.name }))}
-                        value={selected.id}
-                        onChange={(event) => setBeanSelection((current) => ({
-                          ...current, [type]: event.currentTarget.value,
-                        }))}
-                      />
-                      {selected.url && (
-                        <Text size="sm">
-                          <a href={selected.url} target="_blank" rel="noreferrer">Learn more about your coffee beans</a>
-                        </Text>
-                      )}
-                    </>
-                  )}
-                </Stack>
-              );
-            })}
+            <BeanPicker
+              options={beanOptions}
+              selected={selectedBean}
+              heading={caffeine === 1 ? 'Blended coffee beans' : 'Coffee beans'}
+              disabled={locked}
+              onSelect={(beanIds) => setBeanSelection((current) => ({ ...current, ...beanIds }))}
+            />
             <Stack gap="sm">
               {(withCreamer || flavorsLoading || flavorsError || flavors.length > 0) && (
                 <Checkbox
                   disabled={locked || (!withCreamer && (flavorsLoading || !!flavorsError))}
                   label="Make it sweet?"
+                  classNames={{ label: 'order-label' }}
                   checked={withCreamer}
                   onChange={(event) => setWithCreamer(event.currentTarget.checked)}
                 />
@@ -380,6 +441,7 @@ export default function OrderApp({ phone, passcode, name }) {
                     disabled={locked || flavorsLoading || !!flavorsError}
                     id="creamer-flavor"
                     label="Flavor"
+                    classNames={{ label: 'order-label' }}
                     data={[{ value: '', label: 'Choose a flavor', disabled: true }, ...flavors.map((flavor) => ({
                       value: flavor.id, label: creamerLabel(flavor),
                     }))]}
@@ -389,7 +451,7 @@ export default function OrderApp({ phone, passcode, name }) {
                     error={flavorError}
                   />
                   <Stack gap="xs">
-                    <Text fw={500}>
+                    <Text className="order-label">
                       Sweetness level <span aria-hidden="true">{creamerAmounts.find(({ value }) => value === creamerAmount).emoji}</span>
                     </Text>
                     <div>
@@ -407,7 +469,7 @@ export default function OrderApp({ phone, passcode, name }) {
                         thumbLabel="Sweetness level"
                         thumbValueText={(value) => `${value}% sweetness`}
                       />
-                      <div className="creamer-slider__labels">
+                      <div className="creamer-slider__labels order-label">
                         {creamerAmounts.map(({ value }) => <span key={value}>{value}%</span>)}
                       </div>
                     </div>
@@ -429,7 +491,7 @@ export default function OrderApp({ phone, passcode, name }) {
             loading={locked}
             aria-busy={locked}
           >
-            <span aria-live="polite">
+            <span className="order-label" aria-live="polite">
               {orderStage === 'idle' ? 'Place order' : orderStage === 'success' ? 'Ordered' : 'Locking order in'}
             </span>
           </Button>
