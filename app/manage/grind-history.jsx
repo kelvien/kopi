@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Stack, Table, Text } from '@mantine/core';
 import { fetchAdminGrindHistory } from '../api-client';
 import { shotResultLabels } from './ready-photo';
-import { stepRuleOfThumb, suggestFromResults, suggestGrindAdjustment } from './grind-size';
+import { shotScoreLabel, shotScoreResult, suggestFromResults, suggestFromScore, suggestGrindAdjustment } from './grind-size';
 
 export function useGrindHistory(admin, orderId, onUnauthorized) {
   const [history, setHistory] = useState(null);
@@ -35,6 +35,37 @@ const fixText = { 'too-fast': 'finer', 'too-slow': 'coarser' };
 const direction = (steps) => `${steps > 0 ? 'up' : 'down'} ${Math.abs(steps)}`;
 
 function AdjustmentGuide({ records, lastGood }) {
+  const scored = suggestFromScore(records, lastGood);
+  if (scored.reason === 'good') {
+    return (
+      <Alert color="green" title={`Good shot at grind ${scored.latest.grindSize}`}>
+        <Text size="sm">The slider was set to Good. Keep this grind.</Text>
+      </Alert>
+    );
+  }
+  if (scored.latest) {
+    const result = shotScoreResult(scored.score);
+    const adjustment = `${scored.steps} step${scored.steps === 1 ? '' : 's'} ${result === 'too-fast' ? 'finer' : 'coarser'}`;
+    if (scored.grindSize !== undefined) {
+      return (
+        <Alert color="blue" title={`Suggested grind: ${scored.grindSize} (${scored.sizeSteps > 0 ? 'up' : 'down'} ${Math.abs(scored.sizeSteps)})`}>
+          <Text size="sm">
+            Rated {shotScoreLabel(scored.score)} at grind {scored.latest.grindSize}. Adjust {adjustment};
+            {' '}past grind results show which numeric direction moves this grinder {result === 'too-fast' ? 'finer' : 'coarser'}.
+          </Text>
+        </Alert>
+      );
+    }
+    return (
+      <Alert color="blue" title={`Suggested adjustment: ${adjustment}`}>
+        <Text size="sm">
+          Rated {shotScoreLabel(scored.score)} at grind {scored.latest.grindSize}. The grinder’s numeric direction
+          isn’t established yet; the suggestion is physical steps, not a target grind number.
+        </Text>
+      </Alert>
+    );
+  }
+
   const suggestion = suggestGrindAdjustment(records);
   const rated = suggestFromResults(records, lastGood);
   if (suggestion.steps && !(rated.latest?.at > suggestion.latest.at)) {
@@ -141,7 +172,11 @@ export default function GrindHistory({ history, error }) {
               {records.map((record, index) => (
                 <Table.Tr key={`${record.at}-${index}`}>
                   <Table.Td>{record.grindSize}</Table.Td>
-                  <Table.Td>{shotResultLabels[record.result] ?? 'Not rated'}</Table.Td>
+                  <Table.Td>
+                    {record.shotScore != null
+                      ? shotScoreLabel(record.shotScore)
+                      : shotResultLabels[record.result] ?? 'Not rated'}
+                  </Table.Td>
                   <Table.Td>{record.shotSeconds != null ? seconds(record.shotSeconds) : '—'}</Table.Td>
                   <Table.Td>{new Date(record.at).toLocaleString()}</Table.Td>
                 </Table.Tr>

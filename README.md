@@ -292,22 +292,19 @@ last matching Good size. Confirm before saving; adjustment buttons don't save
 automatically. Named (non-numeric) settings can still be typed manually.
 On grinders where lower numbers mean finer, go lower to slow a fast,
 underextracted shot, or go higher to speed up a slow, overextracted shot.
-At **Ready**, the grind used enters history even without a shot rating
-(**Good shot**, **Too fast**, or **Too slow**). The grind can only be edited while
+At **Ready**, the grind used enters history even when the shot-quality slider
+is untouched. The grind can only be edited while
 the order is **Received** or **Preparing**. Move a **Ready** order back to
 **Preparing** to change it; a different size clears the old rating and the
 new size enters history when the order is marked **Ready** again.
-**Ready** also takes an optional shot time in seconds. Once history has timed
-shots at two or more grind sizes and at least one timed **Good shot**, grind
-history estimates the seconds each grind step changes and suggests how many
-steps (for example **-2** or **+3**) move the latest timed shot to the average
-**Good shot** time.
-Without shot times, grind history still uses the ratings: after a **Too fast**
-or **Too slow** shot it suggests going back to a **Good shot** size, or halfway
-between sizes rated **Too fast** and **Too slow**. With only one direction
-known, it says to grind finer or coarser by 1 step if the shot was a little
-off, 2–3 if clearly off, and 4–5 only if it gushed or choked. The **Ready**
-dialog shows the same advice when **Too fast** or **Too slow** is selected.
+**Ready** also has an optional 11-point shot-quality slider: **-5** is much too
+fast, **0** is a **Good shot**, and **+5** is much too slow. Each point away
+from the center recommends that many grind steps finer or coarser. The slider
+starts unrated; moving it to the center records a Good shot. An optional shot
+time in seconds can also be recorded. Grind history uses prior results to
+translate the physical direction (finer or coarser) into a numeric grind
+setting when it has enough information about how that grinder is numbered;
+otherwise it recommends physical steps without guessing a number.
 Current orders with saved beans also have a **Grind history** button, even when
 a grind size is already set. It shows the 10 latest recorded grind sizes,
 results, and dates for that grinder and bean or exact blend, including matching

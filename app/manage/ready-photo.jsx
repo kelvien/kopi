@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Group, Image, Modal, NumberInput, Stack, Text } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, Image, Modal, NumberInput, Slider, Stack, Text } from '@mantine/core';
 import { photoUrl } from '../api-client';
-import { stepRuleOfThumb } from './grind-size';
+import { shotScoreLabel, shotScoreResult } from './grind-size';
 
 const coffeeBrown = '#795332';
 const maxSide = 1600;
@@ -46,7 +46,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [finalize, setFinalize] = useState(false);
-  const [shotResult, setShotResult] = useState();
+  const [shotScore, setShotScore] = useState(null);
   const [shotSeconds, setShotSeconds] = useState('');
 
   useEffect(() => {
@@ -56,7 +56,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
 
   useEffect(() => {
     setFinalize(false);
-    setShotResult(undefined);
+    setShotScore(null);
     setShotSeconds('');
   }, [order?.id, order?.grinder?.id, grindSize]);
 
@@ -94,7 +94,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
       if (onReady) {
         await onReady(
           canFinalize && finalize,
-          grindSize != null ? shotResult : undefined,
+          grindSize != null ? shotScore ?? undefined : undefined,
           grindSize != null && typeof shotSeconds === 'number' ? shotSeconds : undefined,
         );
       } else onClose();
@@ -117,29 +117,53 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
         {grindSize != null && (
           <Stack gap={4}>
             <Text size="sm">Marking Ready records the grind in history, even without a shot rating.</Text>
-            <Text size="sm" fw={500}>Shot result for grind {grindSize}{order?.grinder ? ` on ${order.grinder.name}` : ''} (optional)</Text>
-            <Group gap="xs" role="group" aria-label="Shot result">
-              {Object.entries(shotResultLabels).map(([value, label]) => (
-                <Button
-                  key={value}
-                  type="button"
-                  size="xs"
-                  color={coffeeBrown}
-                  variant={shotResult === value ? 'filled' : 'default'}
-                  aria-pressed={shotResult === value}
-                  disabled={busy}
-                  onClick={() => setShotResult((current) => current === value ? undefined : value)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </Group>
-            {(shotResult === 'too-fast' || shotResult === 'too-slow') && (
+            <Stack gap={4}>
+              <Text size="sm" fw={500}>Shot quality for grind {grindSize}{order?.grinder ? ` on ${order.grinder.name}` : ''} (optional)</Text>
               <Text size="sm" c="dimmed">
-                Next shot: grind {shotResult === 'too-fast' ? 'finer' : 'coarser'}. {stepRuleOfThumb} Grind history
-                suggests an exact size once it has a Good shot or results on both sides.
+                Choose how far the shot is from Good. Each step from the middle recommends that many grind steps.
               </Text>
-            )}
+              <Group justify="space-between" wrap="nowrap">
+                <Text size="xs" c="dimmed">-5 Much too fast</Text>
+                <Text size="xs" fw={600}>{shotScore === null ? 'Not rated' : shotScoreLabel(shotScore)}</Text>
+                <Text size="xs" c="dimmed">+5 Much too slow</Text>
+              </Group>
+              <Slider
+                min={-5}
+                max={5}
+                step={1}
+                value={shotScore ?? 0}
+                marks={Array.from({ length: 11 }, (_, index) => ({ value: index - 5 }))}
+                thumbLabel="Shot quality"
+                thumbValueText={(value) => shotScore === null ? 'Not rated' : shotScoreLabel(value)}
+                disabled={busy}
+                onPointerDown={() => setShotScore((current) => current ?? 0)}
+                onKeyDown={(event) => {
+                  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
+                    setShotScore((current) => current ?? 0);
+                  }
+                }}
+                onChange={setShotScore}
+              />
+              {shotScore !== null && (
+                <Button
+                  type="button"
+                  size="compact-xs"
+                  variant="subtle"
+                  color={coffeeBrown}
+                  disabled={busy}
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => setShotScore(null)}
+                >
+                  Clear rating
+                </Button>
+              )}
+              {shotScore !== null && shotScore !== 0 && (
+                <Text size="sm" c="dimmed">
+                  Suggested adjustment: {Math.abs(shotScore)} step{Math.abs(shotScore) === 1 ? '' : 's'}{' '}
+                  {shotScoreResult(shotScore) === 'too-fast' ? 'finer' : 'coarser'}.
+                </Text>
+              )}
+            </Stack>
             <NumberInput
               label="Shot time in seconds (optional)"
               description="Timing each shot lets grind history suggest how many steps to adjust."

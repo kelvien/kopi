@@ -428,7 +428,7 @@ export default function AdminApp() {
     }
   }
 
-  async function markPhotoOrderReady(finalizedGrind, shotResult, shotSeconds) {
+  async function markPhotoOrderReady(finalizedGrind, shotScore, shotSeconds) {
     if (!photoOrder) return false;
     const id = photoOrderId;
     const grinderId = photoGrind ? photoOrder.grinder?.id : undefined;
@@ -438,7 +438,7 @@ export default function AdminApp() {
         else await setAdminHalfCaffBlend(admin, photoGrind.caffeinatedId, photoGrind.decafId, photoGrind.size, grinderId);
       }
       return updateAdminOrderStatus(admin, id, 'ready', photoOrder.status, {
-        shotResult,
+        shotScore,
         shotSeconds,
         finalizedGrind,
         preparedGrindSize: photoGrind?.size,
@@ -596,7 +596,12 @@ export default function AdminApp() {
                         )}
                         {order.shotFeedback && (
                           <Text size="sm" c="dimmed">
-                            Shot result: {[shotResultLabels[order.shotFeedback.result], order.shotFeedback.shotSeconds != null && `${order.shotFeedback.shotSeconds}s`].filter(Boolean).join(', ')} (grind {order.shotFeedback.grindSize})
+                            Shot result: {[
+                              order.shotFeedback.shotScore != null
+                                ? `${shotResultLabels[order.shotFeedback.result]}${order.shotFeedback.shotScore ? ` (${Math.abs(order.shotFeedback.shotScore)}/5)` : ''}`
+                                : shotResultLabels[order.shotFeedback.result],
+                              order.shotFeedback.shotSeconds != null && `${order.shotFeedback.shotSeconds}s`,
+                            ].filter(Boolean).join(', ')} (grind {order.shotFeedback.grindSize})
                           </Text>
                         )}
                         {tab === 'current' && order.beans.length > 0 && (

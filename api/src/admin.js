@@ -7,6 +7,8 @@ export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'ca
 export const maxNoteLength = 500;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const shotResults = new Set(['good', 'too-fast', 'too-slow']);
+const minShotScore = -5;
+const maxShotScore = 5;
 export const maxShotSeconds = 600;
 const orderNotFound = { status: 404, jsonBody: { error: 'Order not found.' } };
 const orderChanged = {
@@ -104,8 +106,16 @@ export function orderGrind(order) {
   };
 }
 
-function grindRecordSummary({ grindSize, result, shotSeconds, at }) {
-  return { grindSize, result, shotSeconds: shotSeconds ?? null, at };
+function shotResultFromScore(score) {
+  return score === 0 ? 'good' : score < 0 ? 'too-fast' : 'too-slow';
+}
+
+function grindRecordSummary({ grindSize, result, shotScore, shotSeconds, at }) {
+  return {
+    grindSize, result, shotSeconds: shotSeconds ?? null,
+    ...(Number.isInteger(shotScore) && { shotScore }),
+    at,
+  };
 }
 
 function matchesRecordedGrind(record, key, size, grinderId) {
@@ -142,7 +152,9 @@ export function adminOrder(order) {
     initialGrindSize: snapshotInitialGrind(order),
     grinder: savedGrinder(order),
     halfCaffGrindSize: order.caffeine === 1 ? halfCaffGrindSize(order) : null,
-    shotFeedback: grindRecord?.result || grindRecord?.shotSeconds != null ? grindRecordSummary(grindRecord) : null,
+    shotFeedback: grindRecord?.result || grindRecord?.shotScore != null || grindRecord?.shotSeconds != null
+      ? grindRecordSummary(grindRecord)
+      : null,
     note: typeof order.note === 'string' && order.note ? order.note : null,
     customerNote: typeof order.customerNote === 'string' && order.customerNote ? order.customerNote : null,
     photoId: order.photo?.id ?? null,
@@ -201,12 +213,22 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   if (body.from !== undefined && !orderStatuses.includes(body.from)) {
     return { status: 400, jsonBody: { error: `From must be one of: ${orderStatuses.join(', ')}.` } };
   }
-  const { status, shotResult, shotSeconds, finalizedGrind, preparedGrindSize, preparedGrinderId, fromCompleted = false } = body;
+  const {
+    status, shotResult, shotScore, shotSeconds, finalizedGrind, preparedGrindSize, preparedGrinderId,
+    fromCompleted = false,
+  } = body;
   if (typeof fromCompleted !== 'boolean' || (fromCompleted && !body.from)) {
     return { status: 400, jsonBody: { error: 'From completed must be true or false. Specify the previous status for a completed order.' } };
   }
   if (shotResult !== undefined && !shotResults.has(shotResult)) {
     return { status: 400, jsonBody: { error: 'Choose a valid shot result.' } };
+  }
+  if (shotScore !== undefined && (!Number.isInteger(shotScore) || shotScore < minShotScore || shotScore > maxShotScore)) {
+    return { status: 400, jsonBody: { error: 'Shot quality must be a whole number from -5 to 5.' } };
+  }
+  const resultFromScore = shotScore === undefined ? undefined : shotResultFromScore(shotScore);
+  if (shotResult !== undefined && resultFromScore !== undefined && shotResult !== resultFromScore) {
+    return { status: 400, jsonBody: { error: 'Shot quality and shot result must agree.' } };
   }
   if (shotSeconds !== undefined && (typeof shotSeconds !== 'number' || !Number.isFinite(shotSeconds)
     || shotSeconds <= 0 || shotSeconds > maxShotSeconds)) {
@@ -215,7 +237,7 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   if (finalizedGrind !== undefined && typeof finalizedGrind !== 'boolean') {
     return { status: 400, jsonBody: { error: 'Finalized grind must be true or false.' } };
   }
-  const ratesShot = shotResult !== undefined || shotSeconds !== undefined;
+  const ratesShot = shotResult !== undefined || shotScore !== undefined || shotSeconds !== undefined;
   const recordsGrindChoice = ratesShot || finalizedGrind === true;
   const finishingPreparation = status === 'ready' && (body.from === 'preparing' || body.from === undefined);
   if (recordsGrindChoice && !finishingPreparation) {
@@ -242,11 +264,13 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
       grindUpdate = { etag: existing._etag };
       if (key && size !== null) {
         const previous = existing.grindRecord ?? existing.grindTrial;
-        const keepRating = !ratesShot && (previous?.result || previous?.shotSeconds != null)
+        const keepRating = !ratesShot && (previous?.result || previous?.shotScore != null || previous?.shotSeconds != null)
           && matchesRecordedGrind(previous, key, size, grinder.id);
         grindUpdate.record = {
           key, grinderId: grinder.id, grindSize: size,
-          result: keepRating ? previous.result ?? null : shotResult ?? null,
+          result: keepRating ? previous.result ?? null : resultFromScore ?? shotResult ?? null,
+          ...(keepRating ? Number.isInteger(previous?.shotScore) && { shotScore: previous.shotScore }
+            : shotScore !== undefined && { shotScore }),
           ...(keepRating ? previous.shotSeconds != null && { shotSeconds: previous.shotSeconds }
             : shotSeconds !== undefined && { shotSeconds: Math.round(shotSeconds * 10) / 10 }),
           at: keepRating ? previous.at : at,

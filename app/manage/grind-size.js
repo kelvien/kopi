@@ -14,7 +14,47 @@ function numericSize(value) {
 }
 
 const oppositeResult = { 'too-fast': 'too-slow', 'too-slow': 'too-fast' };
-export const stepRuleOfThumb = 'Move 1 step if the shot was a little off, 2–3 if it was clearly off, and 4–5 only if it gushed or choked.';
+
+export function shotScoreResult(score) {
+  return score === 0 ? 'good' : score < 0 ? 'too-fast' : 'too-slow';
+}
+
+export function shotScoreLabel(score) {
+  if (score === 0) return 'Good shot';
+  return `${score < 0 ? 'Too fast' : 'Too slow'} (${Math.abs(score)}/5)`;
+}
+
+export function suggestFromScore(records, lastGood) {
+  const shots = [...(records ?? []), ...(lastGood ? [lastGood] : [])];
+  const latestIndex = shots.findIndex((record) => Number.isInteger(record.shotScore) && record.shotScore >= -5 && record.shotScore <= 5);
+  if (latestIndex === -1) return { reason: 'no-score' };
+  const latest = { ...shots[latestIndex], size: numericSize(shots[latestIndex].grindSize) };
+  if (latest.shotScore === 0) return { reason: 'good', latest };
+
+  const result = shotScoreResult(latest.shotScore);
+  const reference = shots.slice(latestIndex + 1).find((record) => {
+    const size = numericSize(record.grindSize);
+    if (latest.size === null || size === null || size === latest.size) return false;
+    if (record.result === 'good' || record.result === oppositeResult[result]) return true;
+    return Number.isInteger(record.shotScore)
+      && Math.abs(record.shotScore) < Math.abs(latest.shotScore);
+  });
+  const steps = Math.abs(latest.shotScore);
+  if (!reference) {
+    return { latest, score: latest.shotScore, steps, direction: result === 'too-fast' ? 'finer' : 'coarser' };
+  }
+  const sizeDirection = Math.sign(numericSize(reference.grindSize) - latest.size);
+  const sizeSteps = sizeDirection * steps;
+  return {
+    basis: 'observed-direction',
+    latest,
+    other: reference,
+    score: latest.shotScore,
+    steps,
+    sizeSteps,
+    grindSize: adjustGrindSize(latest.grindSize, sizeSteps),
+  };
+}
 
 // Suggests a grind from Good / Too fast / Too slow ratings alone, so it works without shot times.
 // Grinders number their sizes in either direction, so the direction comes from recorded results.

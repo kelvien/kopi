@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { adjustGrindSize, suggestFromResults, suggestGrindAdjustment } from '../app/manage/grind-size.js';
+import {
+  adjustGrindSize, shotScoreLabel, shotScoreResult, suggestFromResults, suggestFromScore, suggestGrindAdjustment,
+} from '../app/manage/grind-size.js';
 
 test('grind controls adjust the displayed size in both directions', () => {
   assert.deepEqual([-2, -1, 1, 2].map((step) => adjustGrindSize('12', step)), ['10', '11', '13', '14']);
@@ -60,4 +62,30 @@ test('untimed ratings explain when they cannot give an exact grind', () => {
   assert.equal(suggestFromResults([rate(14, 'good'), rate(16, 'too-fast')]).reason, 'good');
   assert.equal(suggestFromResults([rate(14, 'too-fast'), rate(14, 'good'), rate(15, 'too-fast')]).reason, 'no-direction');
   assert.equal(suggestFromResults([rate(14, 'too-fast'), rate(15, 'too-slow')]).reason, 'between');
+});
+
+test('shot score maps slider distance from Good to adjustment severity', () => {
+  assert.deepEqual([-5, -1, 0, 1, 5].map(shotScoreResult), [
+    'too-fast', 'too-fast', 'good', 'too-slow', 'too-slow',
+  ]);
+  assert.deepEqual([-3, 0, 2].map(shotScoreLabel), ['Too fast (3/5)', 'Good shot', 'Too slow (2/5)']);
+});
+
+test('scored suggestions use severity and learn numeric direction from another result', () => {
+  const fast = suggestFromScore([
+    { ...rate(16, 'too-fast'), shotScore: -3 },
+    { ...rate(13, 'good'), shotScore: 0 },
+  ]);
+  assert.deepEqual([fast.steps, fast.sizeSteps, fast.grindSize], [3, -3, '13']);
+
+  const slow = suggestFromScore([
+    { ...rate(13, 'too-slow'), shotScore: 2 },
+    { ...rate(16, 'good'), shotScore: 0 },
+  ]);
+  assert.deepEqual([slow.steps, slow.sizeSteps, slow.grindSize], [2, 2, '15']);
+
+  const unknownDirection = suggestFromScore([{ ...rate(14, 'too-fast'), shotScore: -4 }]);
+  assert.deepEqual([unknownDirection.steps, unknownDirection.direction, unknownDirection.grindSize], [4, 'finer', undefined]);
+  assert.equal(suggestFromScore([{ ...rate(14, 'good'), shotScore: 0 }]).reason, 'good');
+  assert.equal(suggestFromScore([rate(14, 'too-fast')]).reason, 'no-score');
 });

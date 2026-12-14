@@ -285,6 +285,42 @@ test('Ready records an optional shot time with or without a rating and rejects i
   assert.equal((await updateOrderStatus(noGrind, { status: 'ready', from: 'preparing', shotSeconds: 25 }, orders)).status, 400);
 });
 
+test('Ready records the optional shot-quality slider and derives its result', async () => {
+  const { orders } = memoryRepositories();
+  const create = async (index) => {
+    const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+    await orders.create({
+      id, caffeine: 0, status: 'preparing', statusHistory: [],
+      beans: { decaf: { id: 'swiss', name: 'Decaf', grindSize: 13 } },
+    });
+    return id;
+  };
+  const ready = (id, options) => updateOrderStatus(id, {
+    status: 'ready', from: 'preparing', preparedGrindSize: 13, ...options,
+  }, orders);
+  const fastId = await create(1);
+  for (const shotScore of [-6, 6, 1.5, '2', null]) {
+    assert.equal((await ready(fastId, { shotScore })).status, 400);
+  }
+  assert.equal((await ready(fastId, { shotScore: -3 })).status, 200);
+  assert.equal((await orders.read(fastId)).grindRecord.shotScore, -3);
+  assert.equal((await ready(fastId, { shotScore: 0, shotResult: 'too-fast' })).status, 400);
+
+  const goodId = await create(2);
+  const good = await ready(goodId, { shotScore: 0 });
+  assert.deepEqual(good.jsonBody.order.shotFeedback, {
+    grindSize: 13, result: 'good', shotSeconds: null, shotScore: 0, at: good.jsonBody.order.updatedAt,
+  });
+  const slowId = await create(3);
+  const slow = await ready(slowId, { shotScore: 5 });
+  assert.equal(slow.jsonBody.order.shotFeedback.result, 'too-slow');
+  assert.equal(slow.jsonBody.order.shotFeedback.shotScore, 5);
+  const { recent } = (await getGrindHistory(await create(4), orders)).jsonBody;
+  assert.deepEqual(recent.map(({ result, shotScore }) => [result, shotScore]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))), [
+    ['good', 0], ['too-fast', -3], ['too-slow', 5],
+  ]);
+});
+
 test('a reopened order preserves feedback for an unchanged grind and clears it when the grind is edited', async () => {
   const { orders } = memoryRepositories();
   const id = '00000000-0000-4000-8000-000000000001';
@@ -408,7 +444,7 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
   assert.deepEqual(queue.jsonBody.customerOrder.statusHistory.map(({ status }) => status), [
     'received', 'preparing', 'ready', 'picked-up',
   ]);
-  for (const privateValue of [id, samplePhone, 'Test Customer', 'initialGrindSize', 'grindSize', 'grinder', 'shotFeedback', 'grindRecord', 'grindTrial', 'too-fast']) {
+  for (const privateValue of [id, samplePhone, 'Test Customer', 'initialGrindSize', 'grindSize', 'grinder', 'shotFeedback', 'shotScore', 'grindRecord', 'grindTrial', 'too-fast']) {
     assert.equal(JSON.stringify(queue).includes(privateValue), false);
   }
 
