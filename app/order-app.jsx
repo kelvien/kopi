@@ -405,9 +405,9 @@ export default function OrderApp({ phone, passcode, name }) {
                   ))}
                 </div>
               </div>
-              {levels.length === 1 && (
+              {levels.length === 1 && levels[0] === 0 && (
                 <Text size="sm" c="dimmed">
-                  {levels[0] === 0 ? 'Only decaf beans today.' : 'Only caffeinated beans today.'}
+                  Only decaf beans today.
                 </Text>
               )}
             </Stack>
