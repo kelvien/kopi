@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Alert, Badge, Button, Card, Container, Group, Modal, Stack, Tabs, Text, Textarea, TextInput, Title,
+  Alert, Badge, Button, Card, Container, Group, Modal, Select, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
   apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl, setAdminBeanGrind, setAdminHalfCaffBlend,
@@ -67,7 +67,7 @@ function orderBean(order) {
 }
 
 function canEditOrderGrind(order) {
-  return !order.isCompleted && (order.status === 'received' || order.status === 'preparing');
+  return ['received', 'preparing', 'ready', 'picked-up'].includes(order.status);
 }
 
 function startingOrderGrind(order, history) {
@@ -195,19 +195,23 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
 
 function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, onUnauthorized }) {
   const [draft, setDraft] = useState(null);
+  const [selectedGrinderId, setSelectedGrinderId] = useState(null);
   const grindHistory = useGrindHistory(admin, order.id, onUnauthorized);
   const { history } = grindHistory;
   const grindSize = draft ?? String(startingOrderGrind(order, history) ?? '');
+  const grinderId = selectedGrinderId ?? history?.grinder.id;
+  const correctingRecord = ['ready', 'picked-up'].includes(order.status);
+  const sameGrinder = grinderId === history?.grinder.id;
 
   async function save(event) {
     event.preventDefault();
-    if (!saving && history && grindSize.trim()) await onSelect(grindSize.trim(), history.grinder.id);
+    if (!saving && history && grinderId && grindSize.trim()) await onSelect(grindSize.trim(), grinderId);
   }
 
   return (
     <Modal
       opened
-      onClose={onClose}
+      onClose={saving ? () => {} : onClose}
       title="Grind history"
       closeButtonProps={{ 'aria-label': 'Close grind history' }}
       centered
@@ -220,9 +224,25 @@ function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, on
         {onSelect && history && (
           <form onSubmit={save}>
             <Stack gap="xs">
+              {correctingRecord && (
+                <>
+                  <Text size="sm">
+                    Correct this order's grind record without changing its status, shot rating, or menu settings.
+                  </Text>
+                  <Select
+                    label="Grinder profile used"
+                    data={(history.profiles ?? []).map(({ id, name }) => ({ value: id, label: name }))}
+                    value={grinderId}
+                    onChange={setSelectedGrinderId}
+                    disabled={saving || !history.profiles}
+                    allowDeselect={false}
+                  />
+                </>
+              )}
               <GrindSizeInput
+                label="Grind size"
                 value={grindSize}
-                latestGoodSize={history.lastGood?.grindSize}
+                latestGoodSize={sameGrinder ? history.lastGood?.grindSize : undefined}
                 onChange={setDraft}
                 disabled={saving}
                 required
@@ -232,7 +252,7 @@ function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, on
                 type="submit"
                 color={coffeeBrown}
                 loading={saving}
-                disabled={!grindSize.trim()}
+                disabled={!grinderId || !grindSize.trim()}
                 style={{ alignSelf: 'flex-start' }}
               >
                 Save grind
@@ -240,7 +260,9 @@ function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, on
             </Stack>
           </form>
         )}
-        <GrindHistory {...grindHistory} />
+        {sameGrinder ? <GrindHistory {...grindHistory} /> : (
+          <Text size="sm" c="dimmed">Save the corrected record and reopen to see history for the selected grinder.</Text>
+        )}
       </Stack>
     </Modal>
   );
@@ -598,7 +620,7 @@ export default function AdminApp() {
                             Shot result: {shotResultLabels[order.shotFeedback.result]} (grind {order.shotFeedback.grindSize})
                           </Text>
                         )}
-                        {tab === 'current' && order.beans.length > 0 && (
+                        {order.beans.length > 0 && (
                           <Button
                             size="xs"
                             variant="light"
@@ -610,7 +632,7 @@ export default function AdminApp() {
                               setHistoryOrderId(order.id);
                             }}
                           >
-                            Grind history
+                            {['ready', 'picked-up'].includes(order.status) ? 'Edit grind record / history' : 'Grind history'}
                           </Button>
                         )}
                         <OrderNote

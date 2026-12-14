@@ -273,7 +273,7 @@ test('a reopened order preserves feedback for an unchanged grind and clears it w
   assert.equal((await orders.read(id)).grindRecord.grindSize, 12);
   assert.deepEqual((await getGrindHistory(next, orders)).jsonBody.lastGood, priorShot);
 
-  assert.equal((await setOrderGrindSize(id, { grindSize: 13 }, orders)).status, 409);
+  assert.deepEqual((await setOrderGrindSize(id, { grindSize: 12 }, orders)).jsonBody.order.shotFeedback, priorShot);
   assert.equal((await updateOrderStatus(id, { status: 'preparing', from: 'ready' }, orders)).status, 200);
   assert.deepEqual((await setOrderGrindSize(id, { grindSize: 12 }, orders)).jsonBody.order.shotFeedback, priorShot);
   const edited = await setOrderGrindSize(id, { grindSize: 13 }, orders);
