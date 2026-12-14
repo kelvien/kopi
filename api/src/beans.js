@@ -150,14 +150,29 @@ export async function loadOrderBeans(repository, caffeine, selectedIds = {}) {
 }
 
 export async function getCurrentBeans(repository) {
-  const current = await readCurrentBeans(repository);
+  const [current, savedBlends] = await Promise.all([
+    readCurrentBeans(repository),
+    repository.listBlends(),
+  ]);
+  const availableBeans = Object.fromEntries(beanCaffeineTypes.map((type) => [
+    type,
+    current[type].filter((bean) => publicBean(bean)),
+  ]));
+  const savedBlendPairs = new Set(savedBlends
+    .filter((blend) => blend?.type === blendType)
+    .map((blend) => JSON.stringify([blend.caffeinatedBeanId, blend.decafBeanId])));
   return {
     status: 200,
     jsonBody: {
-      beans: Object.fromEntries(beanCaffeineTypes.map((type) => [type, current[type].flatMap((bean) => {
+      beans: Object.fromEntries(beanCaffeineTypes.map((type) => [type, availableBeans[type].flatMap((bean) => {
         const details = publicBean(bean);
         return details ? [{ id: bean.id, ...details, subtext: beanSubtext(bean) }] : [];
       })])),
+      blends: availableBeans.caffeinated.flatMap((caffeinated) => availableBeans.decaf.flatMap((decaf) => (
+        savedBlendPairs.has(JSON.stringify([caffeinated.id, decaf.id]))
+          ? [{ caffeinatedBeanId: caffeinated.id, decafBeanId: decaf.id }]
+          : []
+      ))),
     },
   };
 }

@@ -9,7 +9,14 @@ export function beanChoices(beans, caffeine, selection) {
   if (menus.some((menu) => menu.length === 0)) return { options: [], selected: null };
 
   const [first, second] = menus;
-  const combinations = second ? first.flatMap((bean) => second.map((decaf) => [bean, decaf])) : first.map((bean) => [bean]);
+  const savedBlends = new Set((beans?.blends ?? []).map(({ caffeinatedBeanId, decafBeanId }) => (
+    JSON.stringify([caffeinatedBeanId, decafBeanId])
+  )));
+  const combinations = second
+    ? first.flatMap((bean) => second
+      .filter((decaf) => savedBlends.has(JSON.stringify([bean.id, decaf.id])))
+      .map((decaf) => [bean, decaf]))
+    : first.map((bean) => [bean]);
   const preferred = menus.map((menu, index) => menu.find((bean) => bean.id === selection[types[index]]) ?? menu[0]);
   const options = combinations.map((parts) => ({
     id: JSON.stringify(parts.map((bean) => bean.id ?? bean.name)),
@@ -19,5 +26,21 @@ export function beanChoices(beans, caffeine, selection) {
       typeof parts[index].id === 'string' ? [[type, parts[index].id]] : []
     ))),
   }));
-  return { options, selected: options.find(({ parts }) => parts.every((bean, index) => bean === preferred[index])) };
+  return {
+    options,
+    selected: options.find(({ parts }) => parts.every((bean, index) => bean === preferred[index])) ?? options[0] ?? null,
+  };
+}
+
+export function availableLevels(beans) {
+  if (!beans) return [0, 1, 2];
+  const hasCaffeinated = beansOfType(beans, 'caffeinated').length > 0;
+  const hasDecaf = beansOfType(beans, 'decaf').length > 0;
+  const hasSavedBlend = Array.isArray(beans.blends) && beans.blends.length > 0;
+  if (!hasCaffeinated && !hasDecaf) return [0, 2];
+  return [0, 1, 2].filter((level) => (
+    (level !== 0 || hasDecaf)
+    && (level !== 1 || (hasCaffeinated && hasDecaf && hasSavedBlend))
+    && (level !== 2 || hasCaffeinated)
+  ));
 }

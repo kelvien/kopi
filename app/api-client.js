@@ -73,10 +73,10 @@ export function checkPhone(phone, passcode, signal) {
   });
 }
 
-// Returns { caffeinated, decaf }; either is null when that type isn't on today's menu.
+// Returns current beans and saved blends between them.
 export async function fetchCurrentBeans(signal) {
-  const { beans } = await request('/beans', { signal });
-  return beans;
+  const { beans, blends } = await request('/beans', { signal });
+  return { ...beans, blends };
 }
 
 export async function fetchAvailableCreamers(signal) {
