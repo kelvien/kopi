@@ -34,10 +34,10 @@ function memoryRepository() {
       return existing;
     },
     async read(orderId) { return documents.get(orderId); },
-    async setGrindRecord(orderId, grindRecord, grinder) {
+    async setGrindRecord(orderId, grindRecord, _etag, grinder) {
       const existing = documents.get(orderId);
       if (!existing) return undefined;
-      Object.assign(existing, { grindRecord, grinder });
+      Object.assign(existing, { grindRecord, ...(grinder && { grinder }) });
       return existing;
     },
     async setNote(orderId, note) {

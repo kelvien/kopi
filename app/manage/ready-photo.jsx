@@ -1,16 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Group, Image, Modal, NumberInput, Slider, Stack, Text } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, Image, Modal, NumberInput, Stack, Text } from '@mantine/core';
 import { photoUrl } from '../api-client';
-import { shotScoreLabel, shotScoreResult } from './grind-size';
+import ShotRatingInput from './shot-rating-input';
 
 const coffeeBrown = '#795332';
 const maxSide = 1600;
 // The API accepts up to 1,000,000 bytes.
 const maxBytes = 900_000;
-
-export const shotResultLabels = { good: 'Good shot', 'too-fast': 'Too fast', 'too-slow': 'Too slow' };
 
 // Resizes any image the browser can show (including iPhone HEIC photos) to a JPEG small enough to upload.
 async function toJpeg(file) {
@@ -117,53 +115,13 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
         {grindSize != null && (
           <Stack gap={4}>
             <Text size="sm">Marking Ready records the grind in history, even without a shot rating.</Text>
-            <Stack gap={4}>
-              <Text size="sm" fw={500}>Shot quality for grind {grindSize}{order?.grinder ? ` on ${order.grinder.name}` : ''} (optional)</Text>
-              <Text size="sm" c="dimmed">
-                Choose how far the shot is from Good. Each step from the middle recommends that many grind steps.
-              </Text>
-              <Group justify="space-between" wrap="nowrap">
-                <Text size="xs" c="dimmed">-5 Much too fast</Text>
-                <Text size="xs" fw={600}>{shotScore === null ? 'Not rated' : shotScoreLabel(shotScore)}</Text>
-                <Text size="xs" c="dimmed">+5 Much too slow</Text>
-              </Group>
-              <Slider
-                min={-5}
-                max={5}
-                step={1}
-                value={shotScore ?? 0}
-                marks={Array.from({ length: 11 }, (_, index) => ({ value: index - 5 }))}
-                thumbLabel="Shot quality"
-                thumbValueText={(value) => shotScore === null ? 'Not rated' : shotScoreLabel(value)}
-                disabled={busy}
-                onPointerDown={() => setShotScore((current) => current ?? 0)}
-                onKeyDown={(event) => {
-                  if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
-                    setShotScore((current) => current ?? 0);
-                  }
-                }}
-                onChange={setShotScore}
-              />
-              {shotScore !== null && (
-                <Button
-                  type="button"
-                  size="compact-xs"
-                  variant="subtle"
-                  color={coffeeBrown}
-                  disabled={busy}
-                  style={{ alignSelf: 'flex-start' }}
-                  onClick={() => setShotScore(null)}
-                >
-                  Clear rating
-                </Button>
-              )}
-              {shotScore !== null && shotScore !== 0 && (
-                <Text size="sm" c="dimmed">
-                  Suggested adjustment: {Math.abs(shotScore)} step{Math.abs(shotScore) === 1 ? '' : 's'}{' '}
-                  {shotScoreResult(shotScore) === 'too-fast' ? 'finer' : 'coarser'}.
-                </Text>
-              )}
-            </Stack>
+            <ShotRatingInput
+              value={shotScore}
+              setValue={setShotScore}
+              disabled={busy}
+              title={`Shot quality for grind ${grindSize}${order?.grinder ? ` on ${order.grinder.name}` : ''} (optional)`}
+              clearable
+            />
             <NumberInput
               label="Shot time in seconds (optional)"
               description="Timing each shot lets grind history suggest how many steps to adjust."

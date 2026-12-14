@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Alert, Stack, Table, Text } from '@mantine/core';
 import { fetchAdminGrindHistory } from '../api-client';
-import { shotResultLabels } from './ready-photo';
-import { shotScoreLabel, shotScoreResult, suggestFromResults, suggestFromScore, suggestGrindAdjustment } from './grind-size';
+import {
+  shotResultLabels, shotScoreLabel, shotScoreResult, stepRuleOfThumb, suggestFromResults, suggestFromScore, suggestGrindAdjustment,
+} from './grind-size';
 
 export function useGrindHistory(admin, orderId, onUnauthorized) {
   const [history, setHistory] = useState(null);

@@ -7,11 +7,13 @@ import {
 } from '@mantine/core';
 import {
   apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl, setAdminBeanGrind, setAdminHalfCaffBlend,
-  updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus, uploadAdminOrderPhoto,
+  updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus, updateAdminShotRating, uploadAdminOrderPhoto,
 } from '../api-client';
 import CancelOrderDialog from '../cancel-order-dialog';
 import MenuManager from './menu-manager';
-import ReadyPhotoDialog, { shotResultLabels } from './ready-photo';
+import ReadyPhotoDialog from './ready-photo';
+import ShotRatingInput from './shot-rating-input';
+import { shotResultLabels, shotScoreLabel } from './grind-size';
 import GrindHistory, { useGrindHistory } from './grind-history';
 import GrindSizeInput from './grind-size-input';
 import DevPhoneReset from '../dev-phone-reset';
@@ -246,6 +248,34 @@ function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, on
   );
 }
 
+function EditShotRatingDialog({ order, saving, error, onClose, onSave }) {
+  const previous = order.shotFeedback;
+  const [score, setScore] = useState(previous?.shotScore ?? null);
+  const canSave = !saving && score !== null && score !== previous?.shotScore;
+  const title = previous?.result ? 'Edit shot rating' : 'Add shot rating';
+
+  return (
+    <Modal opened title={title} onClose={onClose} closeOnEscape={!saving} closeOnClickOutside={!saving} withCloseButton={!saving} centered>
+      <form onSubmit={(event) => {
+        event.preventDefault();
+        if (canSave) onSave(score);
+      }}>
+        <Stack gap="sm">
+          {previous?.shotScore == null && previous?.result && (
+            <Text size="sm">Previous result: {shotResultLabels[previous.result]} (no severity recorded).</Text>
+          )}
+          <ShotRatingInput value={score} setValue={setScore} disabled={saving} />
+          {error && <Alert color="red" role="alert">{error}</Alert>}
+          <Group justify="flex-end">
+            <Button type="button" variant="subtle" color="gray" disabled={saving} onClick={onClose}>Cancel</Button>
+            <Button type="submit" color={coffeeBrown} disabled={!canSave} loading={saving}>Save rating</Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  );
+}
+
 // Notes are only visible to admins.
 function OrderNote({ order, saving, onSave }) {
   const [editing, setEditing] = useState(false);
@@ -311,11 +341,13 @@ export default function AdminApp() {
   const [photoAction, setPhotoAction] = useState(null);
   const [preparingOrderId, setPreparingOrderId] = useState(null);
   const [historyOrderId, setHistoryOrderId] = useState(null);
+  const [ratingOrderId, setRatingOrderId] = useState(null);
   const photoOrderId = photoAction?.id;
   const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
   const photoGrind = photoAction?.ready && photoOrder?.status === 'preparing' ? savedOrderGrind(photoOrder) : null;
   const preparingOrder = orders?.find((order) => order.id === preparingOrderId) ?? null;
   const historyOrder = orders?.find((order) => order.id === historyOrderId) ?? null;
+  const ratingOrder = orders?.find((order) => order.id === ratingOrderId && order.canEditShotRating);
   const orderTab = orderTabs[tab];
   // Current orders are served oldest first (the API's order); past orders show the most recent first.
   const visibleOrders = orders && orderTab && (() => {
@@ -598,11 +630,26 @@ export default function AdminApp() {
                           <Text size="sm" c="dimmed">
                             Shot result: {[
                               order.shotFeedback.shotScore != null
-                                ? `${shotResultLabels[order.shotFeedback.result]}${order.shotFeedback.shotScore ? ` (${Math.abs(order.shotFeedback.shotScore)}/5)` : ''}`
+                                ? shotScoreLabel(order.shotFeedback.shotScore)
                                 : shotResultLabels[order.shotFeedback.result],
                               order.shotFeedback.shotSeconds != null && `${order.shotFeedback.shotSeconds}s`,
                             ].filter(Boolean).join(', ')} (grind {order.shotFeedback.grindSize})
                           </Text>
+                        )}
+                        {order.canEditShotRating && (
+                          <Button
+                            size="compact-xs"
+                            variant="subtle"
+                            color={coffeeBrown}
+                            disabled={saving[order.id]}
+                            style={{ alignSelf: 'flex-start' }}
+                            onClick={() => {
+                              setError('');
+                              setRatingOrderId(order.id);
+                            }}
+                          >
+                            {order.shotFeedback?.result ? 'Edit shot rating' : 'Add shot rating'}
+                          </Button>
                         )}
                         {tab === 'current' && order.beans.length > 0 && (
                           <Button
@@ -714,6 +761,20 @@ export default function AdminApp() {
           saving={!!saving[historyOrder.id]}
           error={error}
           onUnauthorized={leaveAdmin}
+        />
+      )}
+      {ratingOrder && (
+        <EditShotRatingDialog
+          key={ratingOrder.id}
+          order={ratingOrder}
+          saving={!!saving[ratingOrder.id]}
+          error={error}
+          onClose={() => setRatingOrderId(null)}
+          onSave={async (score) => {
+            if (await saveOrder(ratingOrder.id, () => updateAdminShotRating(admin, ratingOrder.id, score))) {
+              setRatingOrderId(null);
+            }
+          }}
         />
       )}
     </Container>

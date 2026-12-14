@@ -14,14 +14,16 @@ function numericSize(value) {
 }
 
 const oppositeResult = { 'too-fast': 'too-slow', 'too-slow': 'too-fast' };
+export const shotResultLabels = { good: 'Good shot', 'too-fast': 'Too fast', 'too-slow': 'Too slow' };
+export const stepRuleOfThumb = 'Move 1 step if the shot was a little off, 2–3 if it was clearly off, and 4–5 only if it gushed or choked.';
 
 export function shotScoreResult(score) {
   return score === 0 ? 'good' : score < 0 ? 'too-fast' : 'too-slow';
 }
 
 export function shotScoreLabel(score) {
-  if (score === 0) return 'Good shot';
-  return `${score < 0 ? 'Too fast' : 'Too slow'} (${Math.abs(score)}/5)`;
+  const label = shotResultLabels[shotScoreResult(score)];
+  return score === 0 ? label : `${label} (${Math.abs(score)}/5)`;
 }
 
 export function suggestFromScore(records, lastGood) {

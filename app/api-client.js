@@ -142,6 +142,10 @@ export async function updateAdminOrderNote(admin, id, note) {
   return order;
 }
 
+export async function updateAdminShotRating(admin, id, shotScore) {
+  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/shot-rating`, 'PUT', { shotScore })).order;
+}
+
 export async function updateAdminHalfCaffGrind(admin, id, halfCaffGrindSize, grinderId) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/half-caff-grind`, {
     method: 'PUT',

@@ -305,6 +305,9 @@ time in seconds can also be recorded. Grind history uses prior results to
 translate the physical direction (finer or coarser) into a numeric grind
 setting when it has enough information about how that grinder is numbered;
 otherwise it recommends physical steps without guessing a number.
+In **Past orders**, admins can add or edit the shot rating on a **Completed**
+order with a recorded grind. Saving changes the rating in grind history
+without reopening the order or changing the grind or shot time.
 Current orders with saved beans also have a **Grind history** button, even when
 a grind size is already set. It shows the 10 latest recorded grind sizes,
 results, and dates for that grinder and bean or exact blend, including matching
@@ -895,8 +898,9 @@ has that status, and without `from` a cancelled order can't be changed
 Include `"fromCompleted": true` and `from` to change a completed order.
 The same status update clears `isCompleted` and returns 409 if the order
 no longer matches or reactivating it would conflict with another order.
-Moving from Preparing to Ready can include `shotResult` (`good`, `too-fast`,
-or `too-slow`), the order's `preparedGrindSize`, and `preparedGrinderId`.
+Moving from Preparing to Ready can include `shotScore` (an integer from -5 to 5)
+or the legacy `shotResult` (`good`, `too-fast`, or `too-slow`), plus the order's
+`preparedGrindSize` and `preparedGrinderId`.
 `GET /api/manage/orders/{id}/grind-history` returns
 `{ lastGood, recent, grinder, initialGrindSize }` for that order's bean or
 exact half-caff pair on the active grinder (or the order's assigned grinder
@@ -919,6 +923,9 @@ Admin order responses also include `customerNote` (or `null` when absent);
 the admin-only `note` remains separate.
 `PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
 admin-only note (an empty string or `null` clears it).
+`PUT /api/manage/orders/{id}/shot-rating` with `{ "shotScore": -3 }` sets the
+severity and matching result for a completed order with a recorded grind.
+It returns `{ order }` without changing the order status, grind, or shot time.
 `PUT /api/manage/half-caff-blends` with
 `{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "initialGrindSize": 13 }`
 sets a pair's initial grind.

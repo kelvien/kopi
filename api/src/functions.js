@@ -2,7 +2,7 @@ import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
-  completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
+  completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, setOrderShotRating, statusChangeCondition,
   updateOrderStatus,
 } from './admin.js';
 import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowed-phones.js';
@@ -208,13 +208,13 @@ function repository(setting) {
         throw error;
       }
     },
-    setGrindRecord: async (id, record, grinder, etag) => {
+    setGrindRecord: async (id, record, etag, grinder) => {
       try {
         const { resource } = await container.item(id, id).patch({
           condition: `FROM c WHERE c._etag = ${JSON.stringify(etag)}`,
           operations: [
             { op: 'set', path: '/grindRecord', value: record },
-            { op: 'set', path: '/grinder', value: grinder },
+            ...(grinder ? [{ op: 'set', path: '/grinder', value: grinder }] : []),
           ],
         });
         return resource;
@@ -591,6 +591,15 @@ app.http('manageOrderNote', {
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
     setOrderNote(request.params.id, body, repository('COSMOS_CONTAINER'))
+  ))),
+});
+
+app.http('manageOrderShotRating', {
+  route: 'manage/orders/{id}/shot-rating',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => (
+    setOrderShotRating(request.params.id, body, repository('COSMOS_CONTAINER'))
   ))),
 });
 

@@ -9,6 +9,9 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const shotResults = new Set(['good', 'too-fast', 'too-slow']);
 const minShotScore = -5;
 const maxShotScore = 5;
+const invalidShotScore = {
+  status: 400, jsonBody: { error: 'Shot quality must be a whole number from -5 to 5.' },
+};
 export const maxShotSeconds = 600;
 const orderNotFound = { status: 404, jsonBody: { error: 'Order not found.' } };
 const orderChanged = {
@@ -110,6 +113,14 @@ export function shotResultFromScore(score) {
   return score === 0 ? 'good' : score < 0 ? 'too-fast' : 'too-slow';
 }
 
+function validShotScore(score) {
+  return Number.isInteger(score) && score >= minShotScore && score <= maxShotScore;
+}
+
+function isRecordedShot(record) {
+  return typeof record?.at === 'string' && Boolean(record.key) && grindSize(record.grindSize) !== null;
+}
+
 function grindRecordSummary({ grindSize, result, shotScore, shotSeconds, at }) {
   return {
     grindSize, result, shotSeconds: shotSeconds ?? null,
@@ -152,6 +163,7 @@ export function adminOrder(order) {
     initialGrindSize: snapshotInitialGrind(order),
     grinder: savedGrinder(order),
     halfCaffGrindSize: order.caffeine === 1 ? halfCaffGrindSize(order) : null,
+    canEditShotRating: order.isCompleted === true && isRecordedShot(grindRecord),
     shotFeedback: grindRecord?.result || grindRecord?.shotScore != null || grindRecord?.shotSeconds != null
       ? grindRecordSummary(grindRecord)
       : null,
@@ -223,9 +235,7 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   if (shotResult !== undefined && !shotResults.has(shotResult)) {
     return { status: 400, jsonBody: { error: 'Choose a valid shot result.' } };
   }
-  if (shotScore !== undefined && (!Number.isInteger(shotScore) || shotScore < minShotScore || shotScore > maxShotScore)) {
-    return { status: 400, jsonBody: { error: 'Shot quality must be a whole number from -5 to 5.' } };
-  }
+  if (shotScore !== undefined && !validShotScore(shotScore)) return invalidShotScore;
   const resultFromScore = shotScore === undefined ? undefined : shotResultFromScore(shotScore);
   if (shotResult !== undefined && resultFromScore !== undefined && shotResult !== resultFromScore) {
     return { status: 400, jsonBody: { error: 'Shot quality and shot result must agree.' } };
@@ -324,6 +334,22 @@ export async function completeOrder(id, repository, now = new Date()) {
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
 
+export async function setOrderShotRating(id, body, repository) {
+  if (typeof id !== 'string' || !uuid.test(id)) return orderNotFound;
+  const score = body?.shotScore;
+  if (!validShotScore(score)) return invalidShotScore;
+  const existing = await repository.read(id.toLowerCase());
+  if (!existing) return orderNotFound;
+  if (existing.isCompleted !== true) {
+    return { status: 409, jsonBody: { error: 'Only completed orders can be rated here.' } };
+  }
+  const record = existing.grindRecord ?? existing.grindTrial;
+  if (!isRecordedShot(record)) {
+    return { status: 400, jsonBody: { error: 'This order has no recorded grind to rate.' } };
+  }
+  return writeGrindRecord(existing, { ...record, shotScore: score, result: shotResultFromScore(score) }, repository);
+}
+
 // Notes are for admins only: publicOrder never returns them and notifications never include them.
 export async function setOrderNote(id, body, repository) {
   if (typeof id !== 'string' || !uuid.test(id)) {
@@ -361,13 +387,18 @@ async function saveOrderGrind(existing, size, grinderId, repository, menu) {
     key, grinderId: grinder.id, grindSize: size,
     ...(keepFeedback && {
       result: previous.result ?? null,
+      ...(previous.shotScore != null && { shotScore: previous.shotScore }),
       ...(previous.shotSeconds != null && { shotSeconds: previous.shotSeconds }),
       at: previous.at,
     }),
   };
+  return writeGrindRecord(existing, record, repository, grinder);
+}
+
+async function writeGrindRecord(existing, record, repository, grinder) {
   let order;
   try {
-    order = await repository.setGrindRecord(existing.id, record, grinder, existing._etag);
+    order = await repository.setGrindRecord(existing.id, record, existing._etag, grinder);
   } catch (error) {
     if (error.code !== 412) throw error;
     return orderChanged;

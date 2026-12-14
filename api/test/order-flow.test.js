@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkPhone, findCustomer } from '../src/allowed-phones.js';
-import { completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, updateOrderStatus } from '../src/admin.js';
+import {
+  completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderShotRating, updateOrderStatus,
+} from '../src/admin.js';
 import { loadOrderBeans } from '../src/beans.js';
 import { originalGrinder, setGrinderProfile } from '../src/grinders.js';
 import { setBeanGrindSize, setHalfCaffBlend } from '../src/menu-admin.js';
@@ -321,12 +323,74 @@ test('Ready records the optional shot-quality slider and derives its result', as
   ]);
 });
 
+test('editing a completed shot rating preserves the shot and completion details and updates history', async () => {
+  const { orders } = memoryRepositories();
+  const id = '00000000-0000-4000-8000-000000000001';
+  const next = '00000000-0000-4000-8000-000000000002';
+  const createdAt = '2020-01-01T10:00:00.000Z';
+  const at = '2020-01-01T10:02:00.000Z';
+  const updatedAt = '2020-01-01T10:05:00.000Z';
+  const beans = { decaf: { id: 'swiss', name: 'Decaf', grindSize: 13 } };
+  const grindRecord = { key: JSON.stringify([0, 'swiss']), grindSize: 13, result: 'too-fast', shotSeconds: 26, at };
+  const statusHistory = [{ status: 'ready', at }, { status: 'completed', at: updatedAt, by: 'customer' }];
+  const completed = { id, caffeine: 0, status: 'picked-up', isCompleted: true, beans, createdAt, updatedAt, statusHistory };
+  await orders.create({ ...completed, grindTrial: grindRecord });
+  await orders.create({ id: next, caffeine: 0, status: 'preparing', beans, createdAt });
+  for (const shotScore of [undefined, null, '-3', 1.5, 6, -6]) {
+    assert.equal((await setOrderShotRating(id, { shotScore }, orders)).status, 400);
+  }
+  assert.equal((await setOrderShotRating(next, { shotScore: 0 }, orders)).status, 409);
+
+  const edited = await setOrderShotRating(id, { shotScore: 0 }, orders);
+  assert.equal(edited.status, 200);
+  const { order } = edited.jsonBody;
+  assert.equal(order.canEditShotRating, true);
+  assert.equal(order.isCompleted, true);
+  assert.deepEqual(order.shotFeedback, { grindSize: 13, result: 'good', shotScore: 0, shotSeconds: 26, at });
+  const { _etag, ...saved } = await orders.read(id);
+  assert.deepEqual(saved, {
+    ...completed, grindTrial: grindRecord, grindRecord: { ...grindRecord, shotScore: 0, result: 'good' },
+  });
+  const { lastGood, recent } = (await getGrindHistory(next, orders)).jsonBody;
+  assert.deepEqual(lastGood, order.shotFeedback);
+  assert.deepEqual(recent, [order.shotFeedback]);
+});
+
+test('a completed order needs a recorded grind before adding a shot rating, and a concurrent edit wins', async () => {
+  const { orders } = memoryRepositories();
+  const id = '00000000-0000-4000-8000-000000000001';
+  const next = '00000000-0000-4000-8000-000000000002';
+  const at = '2020-01-01T10:02:00.000Z';
+  const completed = {
+    caffeine: 0, status: 'picked-up', isCompleted: true, createdAt: at,
+    statusHistory: [{ status: 'completed', at, by: 'admin' }],
+  };
+  const grindRecord = { key: JSON.stringify([0, 'swiss']), grindSize: 13, result: null, at };
+  await orders.create({ id, ...completed, grindRecord });
+  await orders.create({ id: next, ...completed });
+  const { orders: [recorded, missing] } = (await listOrders(orders)).jsonBody;
+  assert.equal(recorded.canEditShotRating, true);
+  assert.equal(recorded.shotFeedback, null);
+  assert.equal(missing.canEditShotRating, false);
+  assert.equal((await setOrderShotRating(next, { shotScore: 3 }, orders)).status, 400);
+  const otherRating = { ...grindRecord, shotScore: 2, result: 'too-slow' };
+  const concurrent = await setOrderShotRating(id, { shotScore: -3 }, {
+    ...orders,
+    async setGrindRecord(orderId, record, etag) {
+      await orders.setGrindRecord(orderId, otherRating, etag);
+      return orders.setGrindRecord(orderId, record, etag);
+    },
+  });
+  assert.equal(concurrent.status, 409);
+  assert.deepEqual((await orders.read(id)).grindRecord, otherRating);
+});
+
 test('a reopened order preserves feedback for an unchanged grind and clears it when the grind is edited', async () => {
   const { orders } = memoryRepositories();
   const id = '00000000-0000-4000-8000-000000000001';
   const next = '00000000-0000-4000-8000-000000000002';
   const beans = { decaf: { id: 'swiss', name: 'Decaf', grindSize: 12 } };
-  const priorShot = { grindSize: 12, result: 'good', shotSeconds: 27, at: '2020-01-01T10:00:00.000Z' };
+  const priorShot = { grindSize: 12, result: 'good', shotScore: 0, shotSeconds: 27, at: '2020-01-01T10:00:00.000Z' };
   await orders.create({
     id, caffeine: 0, status: 'preparing', statusHistory: [], beans,
     grindTrial: { key: JSON.stringify([0, 'swiss']), ...priorShot },
