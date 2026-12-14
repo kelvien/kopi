@@ -10,7 +10,10 @@ const swiss = { id: 'swiss-decaf', type: 'bean', caffeine: 'decaf', name: 'Swiss
 
 function repositoryWith(pointer, ...beans) {
   const documents = new Map([[currentBeanId, { id: currentBeanId, ...pointer }], ...beans.map((bean) => [bean.id, bean])]);
-  return { async read(id) { return documents.get(id); } };
+  return {
+    async read(id) { return documents.get(id); },
+    async listBlends() { return [...documents.values()].filter((document) => document.type === 'halfCaffBlend'); },
+  };
 }
 
 const both = () => repositoryWith({ caffeinatedBeanId: peru.id, decafBeanId: swiss.id }, peru, swiss);
@@ -25,8 +28,27 @@ test('returns the IDs and only the trimmed name and https link of each current b
         caffeinated: [{ id: peru.id, name: 'Mt. Comfort Peru', url: 'https://example.com/peru', subtext: [] }],
         decaf: [{ id: swiss.id, name: 'Swiss Decaf', url: null, subtext: [] }],
       },
+      blends: [],
     },
   });
+});
+
+test('returns only saved blends between current beans with public names', async () => {
+  const secondDecaf = { ...swiss, id: 'other-decaf', name: 'Other Decaf' };
+  const saved = {
+    id: 'half-caff--peru-medium--swiss-decaf',
+    type: 'halfCaffBlend',
+    caffeinatedBeanId: peru.id,
+    decafBeanId: swiss.id,
+  };
+  const stale = { ...saved, id: 'stale', decafBeanId: 'not-current' };
+  const repository = repositoryWith({
+    caffeinatedBeanIds: [peru.id],
+    decafBeanIds: [swiss.id, secondDecaf.id],
+  }, peru, swiss, secondDecaf, saved, stale);
+  assert.deepEqual((await getCurrentBeans(repository)).jsonBody.blends, [
+    { caffeinatedBeanId: peru.id, decafBeanId: swiss.id },
+  ]);
 });
 
 test('shows the name without a link when the link is missing or unsafe', async () => {
@@ -153,5 +175,6 @@ test('levels needing a bean that is not current are unavailable', async () => {
 test('database failures propagate instead of hiding an outage', async () => {
   await assert.rejects(getCurrentBeans({
     async read() { throw new Error('Database unavailable'); },
+    async listBlends() { return []; },
   }), /Database unavailable/);
 });
