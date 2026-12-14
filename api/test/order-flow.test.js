@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkPhone, findCustomer } from '../src/allowed-phones.js';
-import { completeOrder, getGrindHistory, listOrders, setOrderGrindSize, updateOrderStatus } from '../src/admin.js';
+import { completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, updateOrderStatus } from '../src/admin.js';
 import { loadOrderBeans } from '../src/beans.js';
+import { originalGrinder, setGrinderProfile } from '../src/grinders.js';
+import { setBeanGrindSize, setHalfCaffBlend } from '../src/menu-admin.js';
 import {
   cancelOwnOrder, completeOwnOrder, createOrder, listActiveOrders, updateOwnCustomerNote,
 } from '../src/orders.js';
@@ -68,10 +70,8 @@ test('grind history returns the last good shot and recent grinds for the exact b
   await create(19, 1, 'swiss', trial(blendKey, 15, 'too-slow', 7));
   await create(18, 1, 'swiss', trial(blendKey, 14, 'good', 6));
   const next = await create(20, 1, 'swiss', { ...trial(blendKey, 97, 'good', 9), experimental: true });
-  const { recent, ...history } = (await getGrindHistory(next, orders)).jsonBody;
-  assert.deepEqual(history, {
-    lastGood: { grindSize: 14, result: 'good', at: '2020-01-01T10:06:00.000Z' },
-  });
+  const { recent, lastGood } = (await getGrindHistory(next, orders)).jsonBody;
+  assert.deepEqual(lastGood, { grindSize: 14, result: 'good', at: '2020-01-01T10:06:00.000Z' });
   assert.equal(recent.length, 8);
   assert.deepEqual(recent.slice(0, 2), [
     { grindSize: 97, result: 'good', at: '2020-01-01T10:09:00.000Z' },
@@ -81,8 +81,64 @@ test('grind history returns the last good shot and recent grinds for the exact b
   const singleBean = await create(21, 2);
   assert.equal((await getGrindHistory(singleBean, orders)).jsonBody.lastGood.grindSize, 12);
   const unmatched = await create(22, 1, 'new-decaf');
-  assert.deepEqual((await getGrindHistory(unmatched, orders)).jsonBody, { lastGood: null, recent: [] });
+  const emptyHistory = (await getGrindHistory(unmatched, orders)).jsonBody;
+  assert.equal(emptyHistory.lastGood, null);
+  assert.deepEqual(emptyHistory.recent, []);
   assert.equal((await getGrindHistory('invalid-id', orders)).status, 404);
+});
+
+test('switching grinders restores profile-specific defaults and shots without relabeling work in progress', async () => {
+  const { orders, menu } = memoryRepositories();
+  const pair = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf' };
+  await setHalfCaffBlend({ ...pair, initialGrindSize: 13 }, menu);
+  const orderId = async (index, caffeine, trial) => {
+    const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+    await orders.create({
+      id, caffeine, status: 'received', statusHistory: [],
+      ...await loadOrderBeans(menu, caffeine), ...(trial && { grindTrial: trial }),
+    });
+    return id;
+  };
+  const blendKey = JSON.stringify([1, pair.caffeinatedBeanId, pair.decafBeanId]);
+  const old = await orderId(1, 1, { key: blendKey, grindSize: 14, result: 'good', at: '2026-01-01T00:00:00.000Z' });
+  const pending = await orderId(2, 1);
+  const single = await orderId(3, 2);
+  const next = await orderId(4, 1);
+  const history = async (id) => (await getGrindHistory(id, orders, menu)).jsonBody;
+  assert.equal((await history(next)).lastGood.grindSize, 14);
+
+  const newProfile = await setGrinderProfile({ name: ' Espresso grinder ' }, menu, true);
+  assert.equal(newProfile.status, 201);
+  const grinderId = newProfile.jsonBody.activeGrinderId;
+  assert.equal((await setGrinderProfile({ name: 'espresso grinder' }, menu, true)).status, 409);
+  assert.equal((await history(next)).grinder.name, 'Espresso grinder');
+  assert.equal((await history(next)).initialGrindSize, null);
+  assert.equal((await history(single)).initialGrindSize, null);
+  assert.deepEqual((await history(next)).recent, []);
+  await setHalfCaffBlend({ ...pair, grinderId, initialGrindSize: 21 }, menu);
+  await setBeanGrindSize(pair.caffeinatedBeanId, { caffeine: 'caffeinated', grinderId, initialGrindSize: 22 }, menu);
+  assert.equal((await history(next)).initialGrindSize, 21);
+  assert.equal((await history(single)).initialGrindSize, 22);
+  assert.equal((await setHalfCaffGrindSize(pending, { halfCaffGrindSize: 23, grinderId }, orders, menu)).status, 200);
+  await updateOrderStatus(pending, { status: 'preparing', from: 'received' }, orders);
+
+  assert.equal((await setGrinderProfile({ grinderId: originalGrinder.id }, menu, false)).status, 200);
+  assert.equal((await history(next)).initialGrindSize, 13);
+  assert.equal((await history(single)).initialGrindSize, 12);
+  assert.equal((await history(next)).lastGood.grindSize, 14);
+  assert.equal((await history(pending)).grinder.id, grinderId);
+  assert.equal((await setHalfCaffGrindSize(pending, { halfCaffGrindSize: 23, grinderId: originalGrinder.id }, orders, menu)).status, 409);
+  const ready = { status: 'ready', from: 'preparing', shotResult: 'good', preparedGrindSize: 23 };
+  assert.equal((await updateOrderStatus(pending, { ...ready, preparedGrinderId: originalGrinder.id }, orders)).status, 409);
+  assert.equal((await updateOrderStatus(pending, { ...ready, preparedGrinderId: grinderId }, orders)).status, 200);
+  assert.equal((await orders.read(pending)).grindTrial.grinderId, grinderId);
+  assert.deepEqual((await history(next)).recent.map(({ grindSize }) => grindSize), [14]);
+
+  await setGrinderProfile({ grinderId }, menu, false);
+  assert.equal((await history(next)).lastGood.grindSize, 23);
+  assert.deepEqual((await history(next)).recent.map(({ grindSize }) => grindSize), [23]);
+  assert.equal((await history(next)).initialGrindSize, 21);
+  assert.equal((await orders.read(old)).grindTrial.grindSize, 14);
 });
 
 test('completed orders can return to Ready or be cancelled without reviving a second active order', async () => {
@@ -285,7 +341,7 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
   assert.deepEqual(queue.jsonBody.customerOrder.statusHistory.map(({ status }) => status), [
     'received', 'preparing', 'ready', 'picked-up',
   ]);
-  for (const privateValue of [id, samplePhone, 'Test Customer', 'initialGrindSize', 'grindSize', 'shotFeedback', 'grindTrial', 'too-fast']) {
+  for (const privateValue of [id, samplePhone, 'Test Customer', 'initialGrindSize', 'grindSize', 'grinder', 'shotFeedback', 'grindTrial', 'too-fast']) {
     assert.equal(JSON.stringify(queue).includes(privateValue), false);
   }
 

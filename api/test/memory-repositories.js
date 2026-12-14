@@ -1,6 +1,7 @@
 import { allowedPhonesId } from '../src/allowed-phones.js';
 import { beanType, blendType, currentBeanId } from '../src/beans.js';
 import { creamerType } from '../src/creamers.js';
+import { originalGrinder } from '../src/grinders.js';
 
 export const sampleBean = {
   id: 'local-test-bean',
@@ -60,21 +61,33 @@ export function memoryRepositories() {
         orders.set(order.id, order);
       },
       read: async (id) => orders.get(id),
-      async setGrindSize(id, path, size) {
+      async setGrindSize(id, path, size, grinder, expectedEtag) {
         const order = orders.get(id);
         if (!order) return undefined;
+        if (order._etag !== expectedEtag) throw Object.assign(new Error('Precondition failed.'), { code: 412 });
         const updated = structuredClone(order);
         const keys = path.slice(1).split('/');
         const parent = keys.slice(0, -1).reduce((current, key) => current[key], updated);
         parent[keys.at(-1)] = size;
+        updated.grinder = grinder;
+        updated._etag = String(++etag);
+        orders.set(id, updated);
+        return updated;
+      },
+      async setHalfCaffBlend(id, blend, grinder, expectedEtag) {
+        const order = orders.get(id);
+        if (!order) return undefined;
+        if (order._etag !== expectedEtag) throw Object.assign(new Error('Precondition failed.'), { code: 412 });
+        const updated = { ...order, halfCaffBlend: blend, grinder, _etag: String(++etag) };
         orders.set(id, updated);
         return updated;
       },
       listRecent: async () => [...orders.values()]
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 200),
-      listGrindTrials: async (key, limit, goodShotExcludingId) => [...orders.values()]
+      listGrindTrials: async (key, limit, goodShotExcludingId, grinderId) => [...orders.values()]
         .filter((order) => order.grindTrial?.key === key
+          && (order.grindTrial.grinderId ?? originalGrinder.id) === grinderId
           && (goodShotExcludingId === undefined || (order.id !== goodShotExcludingId && order.grindTrial.result === 'good')))
         .map((order) => order.grindTrial)
         .sort((a, b) => b.at.localeCompare(a.at))

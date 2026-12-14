@@ -1,5 +1,6 @@
-import { grindSize } from './beans.js';
+import { beanInitialGrindSize, beanType, blendId, blendInitialGrindSize, blendType, grindSize } from './beans.js';
 import { publicOrderCreamer } from './creamers.js';
+import { originalGrinder, resolveGrinder, unknownGrinder } from './grinders.js';
 import { reactivateOrder } from './orders.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
@@ -92,6 +93,7 @@ export function orderGrind(order) {
     const decafId = order.halfCaffBlend?.decafBeanId ?? beans.find((bean) => bean.type === 'decaf')?.id;
     return {
       key: caffeinatedId && decafId ? JSON.stringify([1, caffeinatedId, decafId]) : null,
+      menuId: caffeinatedId && decafId ? blendId(caffeinatedId, decafId) : null,
       size: grindSize(halfCaffGrindSize(order)),
     };
   }
@@ -99,12 +101,23 @@ export function orderGrind(order) {
   const bean = order.beans ? beans.find((entry) => entry.type === type) : beans[0];
   return {
     key: bean?.id ? JSON.stringify([order.caffeine, bean.id]) : null,
+    menuId: bean?.id ?? null,
     size: grindSize(bean?.grindSize),
   };
 }
 
 function grindTrialSummary(trial) {
   return { grindSize: trial.grindSize, result: trial.result, at: trial.at };
+}
+
+function savedGrinder(order, size = orderGrind(order).size) {
+  return order.grinder ?? (size !== null ? originalGrinder : null);
+}
+
+function snapshotInitialGrind(order) {
+  return grindSize(order.caffeine === 1
+    ? order.halfCaffBlend?.initialGrindSize
+    : order.beans?.[order.caffeine === 0 ? 'decaf' : 'caffeinated']?.initialGrindSize);
 }
 
 export function adminOrder(order) {
@@ -122,9 +135,8 @@ export function adminOrder(order) {
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
     beans: adminBeans(order),
-    initialGrindSize: grindSize(order.caffeine === 1
-      ? order.halfCaffBlend?.initialGrindSize
-      : order.beans?.[order.caffeine === 0 ? 'decaf' : 'caffeinated']?.initialGrindSize),
+    initialGrindSize: snapshotInitialGrind(order),
+    grinder: savedGrinder(order),
     halfCaffGrindSize: order.caffeine === 1 ? halfCaffGrindSize(order) : null,
     shotFeedback: order.grindTrial?.result ? grindTrialSummary(order.grindTrial) : null,
     note: typeof order.note === 'string' && order.note ? order.note : null,
@@ -140,20 +152,29 @@ export async function listOrders(repository) {
   return { status: 200, jsonBody: { orders: fifo.map(adminOrder) } };
 }
 
-export async function getGrindHistory(id, repository) {
+export async function getGrindHistory(id, repository, menu) {
   if (typeof id !== 'string' || !uuid.test(id)) return orderNotFound;
   const order = await repository.read(id.toLowerCase());
   if (!order) return orderNotFound;
-  const { key } = orderGrind(order);
-  const [[lastGood], recent] = key ? await Promise.all([
-    repository.listGrindTrials(key, 1, order.id),
-    repository.listGrindTrials(key, 10),
-  ]) : [[], []];
+  const { key, menuId, size } = orderGrind(order);
+  const assigned = order.status === 'preparing' ? savedGrinder(order, size) : null;
+  const grinder = assigned ?? await resolveGrinder(menu);
+  const [[lastGood], recent, item] = key ? await Promise.all([
+    repository.listGrindTrials(key, 1, order.id, grinder.id),
+    repository.listGrindTrials(key, 10, undefined, grinder.id),
+    menu?.read(menuId),
+  ]) : [[], [], undefined];
+  const blend = order.caffeine === 1;
+  const initialGrindSize = item?.type === (blend ? blendType : beanType)
+    ? (blend ? blendInitialGrindSize : beanInitialGrindSize)(item, grinder.id)
+    : grinder.id === originalGrinder.id ? snapshotInitialGrind(order) : null;
   return {
     status: 200,
     jsonBody: {
       lastGood: lastGood ? grindTrialSummary(lastGood) : null,
       recent: recent.map(grindTrialSummary),
+      grinder,
+      initialGrindSize,
     },
   };
 }
@@ -176,7 +197,7 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   if (body.from !== undefined && !orderStatuses.includes(body.from)) {
     return { status: 400, jsonBody: { error: `From must be one of: ${orderStatuses.join(', ')}.` } };
   }
-  const { status, shotResult, finalizedGrind, preparedGrindSize, fromCompleted = false } = body;
+  const { status, shotResult, finalizedGrind, preparedGrindSize, preparedGrinderId, fromCompleted = false } = body;
   if (typeof fromCompleted !== 'boolean' || (fromCompleted && !body.from)) {
     return { status: 400, jsonBody: { error: 'From completed must be true or false. Specify the previous status for a completed order.' } };
   }
@@ -202,16 +223,19 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
     if (existing.status === 'preparing') {
       from = 'preparing';
       const { key, size } = orderGrind(existing);
+      const grinder = savedGrinder(existing, size);
       if (recordsGrindChoice && (!key || size === null)) {
         return { status: 400, jsonBody: { error: 'Save a grind size for the bean or blend before recording a shot result or finalizing.' } };
       }
       if (recordsGrindChoice && size !== grindSize(preparedGrindSize)) return orderChanged;
+      if (preparedGrinderId !== undefined && grinder?.id !== preparedGrinderId) return orderChanged;
+      if (recordsGrindChoice && preparedGrinderId === undefined && grinder.id !== originalGrinder.id) return orderChanged;
       // Skipping a rating after reopening an order should not erase a previously rated shot.
       const recordTrial = key && size !== null && (shotResult !== undefined || !existing.grindTrial?.result);
       if (recordsGrindChoice || recordTrial) {
         grindUpdate = {
           etag: existing._etag,
-          ...(recordTrial && { trial: { key, grindSize: size, result: shotResult ?? null, at } }),
+          ...(recordTrial && { trial: { key, grinderId: grinder.id, grindSize: size, result: shotResult ?? null, at } }),
         };
       }
     } else if (recordsGrindChoice || from === 'preparing') {
@@ -284,8 +308,26 @@ function orderGrindSize(value) {
   return typeof size === 'string' && /^-?\d+(\.\d+)?$/.test(size) ? Number(size) : size;
 }
 
+async function saveOrderGrind(existing, body, menu, update) {
+  const assigned = savedGrinder(existing);
+  const grinder = body.grinderId === undefined
+    ? assigned ?? await resolveGrinder(menu)
+    : await resolveGrinder(menu, body.grinderId);
+  if (!grinder) return unknownGrinder;
+  if (existing.status === 'preparing' && assigned && assigned.id !== grinder.id) return orderChanged;
+  let order;
+  try {
+    order = await update(grinder);
+  } catch (error) {
+    if (error.code !== 412) throw error;
+    return orderChanged;
+  }
+  if (!order) return orderNotFound;
+  return { status: 200, jsonBody: { order: adminOrder(order) } };
+}
+
 // Changes only the single-bean snapshot on this order, including older snapshot formats.
-export async function setOrderGrindSize(id, body, repository) {
+export async function setOrderGrindSize(id, body, repository, menu) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
   }
@@ -303,13 +345,13 @@ export async function setOrderGrindSize(id, body, repository) {
   if (!path) {
     return { status: 400, jsonBody: { error: 'This order has no saved bean to update.' } };
   }
-  const order = await repository.setGrindSize(existing.id, path, size);
-  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
-  return { status: 200, jsonBody: { order: adminOrder(order) } };
+  return saveOrderGrind(existing, body, menu, (grinder) => (
+    repository.setGrindSize(existing.id, path, size, grinder, existing._etag)
+  ));
 }
 
 // Changes the grind size in a half-caff order's halfCaffBlend snapshot, for that order only.
-export async function setHalfCaffGrindSize(id, body, repository) {
+export async function setHalfCaffGrindSize(id, body, repository, menu) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
   }
@@ -326,10 +368,7 @@ export async function setHalfCaffGrindSize(id, body, repository) {
   const blend = existing.halfCaffBlend && typeof existing.halfCaffBlend === 'object'
     ? existing.halfCaffBlend
     : { id: null, caffeinatedBeanId: existing.beans?.caffeinated?.id ?? null, decafBeanId: existing.beans?.decaf?.id ?? null };
-  const order = await repository.setHalfCaffBlend(existing.id, {
-    ...blend,
-    grindSize: size,
-  });
-  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
-  return { status: 200, jsonBody: { order: adminOrder(order) } };
+  return saveOrderGrind(existing, body, menu, (grinder) => (
+    repository.setHalfCaffBlend(existing.id, { ...blend, grindSize: size }, grinder, existing._etag)
+  ));
 }

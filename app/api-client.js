@@ -118,9 +118,9 @@ export function fetchAdminGrindHistory(admin, id, signal) {
 }
 
 // from is the status the admin saw, so the change fails (409) if the order changed meanwhile.
-export async function updateAdminOrderStatus(admin, id, status, from, { shotResult, finalizedGrind, preparedGrindSize, fromCompleted } = {}) {
+export async function updateAdminOrderStatus(admin, id, status, from, { shotResult, finalizedGrind, preparedGrindSize, preparedGrinderId, fromCompleted } = {}) {
   const { order } = await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}`, 'PATCH', {
-    status, from, shotResult, finalizedGrind, preparedGrindSize, fromCompleted,
+    status, from, shotResult, finalizedGrind, preparedGrindSize, preparedGrinderId, fromCompleted,
   });
   return order;
 }
@@ -142,17 +142,17 @@ export async function updateAdminOrderNote(admin, id, note) {
   return order;
 }
 
-export async function updateAdminHalfCaffGrind(admin, id, halfCaffGrindSize) {
+export async function updateAdminHalfCaffGrind(admin, id, halfCaffGrindSize, grinderId) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/half-caff-grind`, {
     method: 'PUT',
     headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ halfCaffGrindSize }),
+    body: JSON.stringify({ halfCaffGrindSize, grinderId }),
   });
   return order;
 }
 
-export async function updateAdminOrderGrind(admin, id, grindSize) {
-  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/grind`, 'PUT', { grindSize })).order;
+export async function updateAdminOrderGrind(admin, id, grindSize, grinderId) {
+  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/grind`, 'PUT', { grindSize, grinderId })).order;
 }
 
 // photo is a JPEG Blob.
@@ -167,12 +167,20 @@ export async function uploadAdminOrderPhoto(admin, id, photo) {
 
 export const photoUrl = (photoId) => `${apiBaseUrl}/photos/${encodeURIComponent(photoId)}.jpg`;
 
-export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, initialGrindSize) {
-  return (await sendAdminJson(admin, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, initialGrindSize })).blend;
+export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, initialGrindSize, grinderId) {
+  return (await sendAdminJson(admin, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, initialGrindSize, grinderId })).blend;
 }
 
 export function fetchAdminMenu(admin, signal) {
   return request('/manage/menu', { headers: adminHeaders(admin), signal });
+}
+
+export function createAdminGrinder(admin, name) {
+  return sendAdminJson(admin, '/manage/grinders', 'POST', { name });
+}
+
+export function selectAdminGrinder(admin, grinderId) {
+  return sendAdminJson(admin, '/manage/grinders', 'PUT', { grinderId });
 }
 
 function sendAdminJson(admin, path, method, body) {
@@ -191,8 +199,8 @@ export async function updateAdminBean(admin, id, bean) {
   return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
 }
 
-export async function setAdminBeanGrind(admin, id, caffeine, initialGrindSize) {
-  return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}/grind`, 'PUT', { caffeine, initialGrindSize })).bean;
+export async function setAdminBeanGrind(admin, id, caffeine, initialGrindSize, grinderId) {
+  return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}/grind`, 'PUT', { caffeine, initialGrindSize, grinderId })).bean;
 }
 
 // caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.

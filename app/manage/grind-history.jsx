@@ -13,7 +13,7 @@ export function useGrindHistory(admin, orderId, onUnauthorized) {
     const controller = new AbortController();
     fetchAdminGrindHistory(admin, orderId, controller.signal).then((value) => {
       if (!controller.signal.aborted) {
-        if (!Array.isArray(value.recent)) {
+        if (!Array.isArray(value.recent) || !value.grinder?.id) {
           setError('The API needs the latest grind-history update. Update the API and reopen this dialog.');
           return;
         }
@@ -37,11 +37,12 @@ export default function GrindHistory({ history, error, onSelect, saving }) {
 
   return (
     <Stack gap="xs">
+      <Text size="sm" c="dimmed">Grinder profile: {history.grinder.name}</Text>
       {history.lastGood ? (
         <Alert color="green" title={`Suggested grind: ${history.lastGood.grindSize}`}>
           <Stack gap="xs">
             <Text size="sm">
-              Based on the latest Good shot from another order with this bean or exact blend,
+              Based on the latest Good shot from another order with this grinder and bean or exact blend,
               recorded {new Date(history.lastGood.at).toLocaleString()}.
             </Text>
             {onSelect && (
@@ -62,7 +63,7 @@ export default function GrindHistory({ history, error, onSelect, saving }) {
         </Alert>
       ) : trials.length > 0 && (
         <Text size="sm" c="dimmed">
-          No proven grind suggestion yet. Record a Good shot on another order with this bean or blend to get a suggestion.
+          No proven grind suggestion yet. Record a Good shot with this grinder and bean or blend to get a suggestion.
         </Text>
       )}
       {trials.length > 0 ? (
@@ -89,7 +90,7 @@ export default function GrindHistory({ history, error, onSelect, saving }) {
         </>
       ) : !history.lastGood && (
         <Text size="sm" c="dimmed">
-          No recorded grind results yet for this bean or blend. Record a shot result when marking an order Ready.
+          No grind results for this grinder and bean or blend yet. Mark an order Ready to record the grind used.
         </Text>
       )}
     </Stack>

@@ -9,6 +9,7 @@ import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowe
 import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
+import { originalGrinder, setGrinderProfile } from './grinders.js';
 import {
   addPhone, createBean, createCreamer, getMenu, removePhone, setCreamerAvailability, setCurrentBean, setHalfCaffBlend,
   setBeanGrindSize, updateBean, updateCreamer, updatePhone,
@@ -50,6 +51,18 @@ async function listByType(container, type) {
 
 function repository(setting) {
   const container = getContainer(setting);
+  async function patchOrderGrind(id, path, value, grinder, etag) {
+    try {
+      const { resource } = await container.item(id, id).patch({
+        condition: `FROM c WHERE c._etag = ${JSON.stringify(etag)}`,
+        operations: [{ op: 'set', path, value }, { op: 'set', path: '/grinder', value: grinder }],
+      });
+      return resource;
+    } catch (error) {
+      if (error.code === 404) return undefined;
+      throw error;
+    }
+  }
   return {
     create: (document) => container.items.create(document),
     read: async (id) => {
@@ -74,13 +87,14 @@ function repository(setting) {
         .fetchAll();
       return resources;
     },
-    listGrindTrials: async (key, limit, goodShotExcludingId) => {
+    listGrindTrials: async (key, limit, goodShotExcludingId, grinderId) => {
       const filter = goodShotExcludingId === undefined ? '' : "AND c.id != @excludeId AND c.grindTrial.result = 'good'";
-      const parameters = [{ name: '@key', value: key }, { name: '@limit', value: limit }];
+      const parameters = [{ name: '@key', value: key }, { name: '@limit', value: limit }, { name: '@grinderId', value: grinderId }];
       if (goodShotExcludingId !== undefined) parameters.push({ name: '@excludeId', value: goodShotExcludingId });
+      const legacy = grinderId === originalGrinder.id ? ' OR NOT IS_DEFINED(c.grindTrial.grinderId)' : '';
       const { resources } = await container.items.query({
         query: `SELECT TOP @limit VALUE c.grindTrial FROM c
-          WHERE c.grindTrial.key = @key ${filter}
+          WHERE c.grindTrial.key = @key AND (c.grindTrial.grinderId = @grinderId${legacy}) ${filter}
           ORDER BY c.grindTrial.at DESC`,
         parameters,
       }).fetchAll();
@@ -197,25 +211,8 @@ function repository(setting) {
         throw error;
       }
     },
-    setGrindSize: async (id, path, size) => {
-      const operations = [{ op: 'set', path, value: size }];
-      try {
-        const { resource } = await container.item(id, id).patch(operations);
-        return resource;
-      } catch (error) {
-        if (error.code === 404) return undefined;
-        throw error;
-      }
-    },
-    setHalfCaffBlend: async (id, blend) => {
-      try {
-        const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/halfCaffBlend', value: blend }]);
-        return resource;
-      } catch (error) {
-        if (error.code === 404) return undefined;
-        throw error;
-      }
-    },
+    setGrindSize: patchOrderGrind,
+    setHalfCaffBlend: (id, blend, grinder, etag) => patchOrderGrind(id, '/halfCaffBlend', blend, grinder, etag),
     setNote: async (id, note) => {
       try {
         const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/note', value: note }]);
@@ -591,7 +588,9 @@ app.http('manageOrderGrindHistory', {
   route: 'manage/orders/{id}/grind-history',
   methods: ['GET'],
   authLevel: 'anonymous',
-  handler: adminHandler((request) => getGrindHistory(request.params.id, repository('COSMOS_CONTAINER'))),
+  handler: adminHandler((request) => getGrindHistory(
+    request.params.id, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'),
+  )),
 });
 
 app.http('manageOrderComplete', {
@@ -606,7 +605,7 @@ app.http('manageOrderGrind', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setOrderGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'))
+    setOrderGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'))
   ))),
 });
 
@@ -615,7 +614,7 @@ app.http('manageOrderHalfCaffGrind', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setHalfCaffGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'))
+    setHalfCaffGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'))
   ))),
 });
 
@@ -659,6 +658,18 @@ app.http('manageMenu', {
   methods: ['GET'],
   authLevel: 'anonymous',
   handler: adminHandler(() => getMenu(repository('COSMOS_MENU_CONTAINER'))),
+});
+
+app.http('manageGrinders', {
+  route: 'manage/grinders',
+  methods: ['POST', 'PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody(async (request, body) => {
+    const menu = repository('COSMOS_MENU_CONTAINER');
+    const result = await setGrinderProfile(body, menu, request.method === 'POST');
+    if (result.status !== 200 && result.status !== 201) return result;
+    return { ...(await getMenu(menu)), status: result.status };
+  })),
 });
 
 app.http('manageBeans', {

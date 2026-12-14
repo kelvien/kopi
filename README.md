@@ -256,10 +256,11 @@ the menu container as:
 }
 ```
 
-Each new order snapshots its beans in `beans`. Single-bean orders snapshot the
-bean's `initialGrindSize`, and half-caff orders snapshot the pair's
-`initialGrindSize` under `halfCaffBlend`. The actual `grindSize` starts unset
-and is saved separately when the barista chooses a setting:
+Each new order snapshots its beans in `beans` and records the original
+grinder's initial setting as a legacy fallback: in the bean snapshot for
+single-bean orders and under `halfCaffBlend` for half-caff orders. The actual
+`grindSize` starts unset and is saved with the grinder profile when the
+barista chooses a setting:
 
 ```json
 "beans": {
@@ -275,12 +276,17 @@ and is saved separately when the barista chooses a setting:
 }
 ```
 
-In **Manage → Menu**, enter an **Initial grind size** if you know a starting
-point, or leave it blank. **Preparing** opens grind history for orders with
-saved beans, even when the menu has an initial setting. If a grind is already
-saved on the order, it stays selected. Otherwise, the latest matching **Good
-shot** is prefilled, falling back to the initial setting if there is no Good
-shot. Confirm or adjust the grind before saving it to the order.
+In **Manage → Menu**, use **Active grinder** to switch between named profiles.
+Use **Add & use grinder** for a new grinder or a calibration that needs fresh
+settings. Each profile has its own **Initial grind size** for each bean or
+blend. Existing untagged shots and starting settings belong to **Original
+grinder**. Switching back restores that profile's settings and history; work
+already in **Preparing** keeps its recorded grinder.
+
+**Preparing** opens grind history for orders with saved beans. An order's
+saved grind is prefilled only if it matches the profile being used. Otherwise,
+the latest matching **Good shot** is prefilled, falling back to that profile's
+initial setting. Confirm or adjust the grind before saving it to the order.
 On grinders where lower numbers mean finer, go lower to slow a fast,
 underextracted shot, or go higher to speed up a slow, overextracted shot.
 At **Ready**, the grind used is recorded in history even without a shot rating
@@ -288,15 +294,15 @@ At **Ready**, the grind used is recorded in history even without a shot rating
 if the order's grind is edited later.
 Current orders with saved beans also have a **Grind history** button, even when
 a grind size is already set. It shows the 10 latest recorded grind sizes,
-results, and dates for that bean or exact blend, including matching shots from
-past orders. The **Past orders** tab doesn't show the history button.
+results, and dates for that grinder and bean or exact blend, including matching
+shots from past orders. The **Past orders** tab doesn't show the history button.
 Both history views suggest the grind from the latest **Good shot** on another
-order with the same bean or exact blend, even if it is older than the latest 10
+order with the same grinder and bean or exact blend, even if it is older than the latest 10
 trials. **Use suggested grind** fills the Preparing input or saves it to the
 current order from the history dialog; it does not change the menu setting.
-Without a recorded Good shot, no grind setting is guessed.
+Without a saved setting or a recorded Good shot, no grind setting is guessed.
 Choosing **Use this grind for future orders** is a separate, explicit action
-that updates the initial setting and can create a blend for the pair. Grind history and
+that updates the grind's own profile and can create a blend for the pair. Grind history and
 shot feedback aren't returned to customers, and they expire with the order.
 
 ## Admin page
@@ -870,12 +876,17 @@ Include `"fromCompleted": true` and `from` to change a completed order.
 The same status update clears `isCompleted` and returns 409 if the order
 no longer matches or reactivating it would conflict with another order.
 Moving from Preparing to Ready can include `shotResult` (`good`, `too-fast`,
-or `too-slow`) and the order's `preparedGrindSize`.
-`GET /api/manage/orders/{id}/grind-history` returns `{ lastGood, recent }`
-for that order's bean or exact half-caff pair. Each entry contains
+or `too-slow`), the order's `preparedGrindSize`, and `preparedGrinderId`.
+`GET /api/manage/orders/{id}/grind-history` returns
+`{ lastGood, recent, grinder, initialGrindSize }` for that order's bean or
+exact half-caff pair on the active grinder (or the order's assigned grinder
+while Preparing). Each history entry contains
 `grindSize`, `result` (possibly `null`), and `at`.
 `lastGood` excludes the selected order; `recent` includes it if it is among the
 latest 10 trials, ordered newest first.
+`POST /api/manage/grinders` with `{ "name": "Espresso grinder" }` creates and
+activates a profile; `PUT /api/manage/grinders` with `{ "grinderId": "..." }`
+activates a saved profile. Both return the updated menu.
 `POST /api/manage/orders/{id}/complete` (no body) completes a picked-up order
 and returns `{ order }` with `isCompleted: true`. It records a `completed`
 history entry with `by: "admin"` without changing the `picked-up` status or
@@ -895,14 +906,16 @@ sets the order's `halfCaffBlend.grindSize` without changing the menu blend
 `PUT /api/manage/orders/{id}/grind` with `{ "grindSize": 12 }` sets the
 decaf or full-caff order's saved bean grind without changing menu settings
 (`null` or an empty string clears it; half-caff orders and orders without
-a saved bean return 400). Both grind endpoints accept numbers or text up to 40 characters.
-`GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones, flavors }`, where
-`currentBeanIds` is `{ caffeinated, decaf }`;
+a saved bean return 400). Both grind endpoints accept numbers or text up to 40 characters
+and can include `grinderId` to save the profile the barista used.
+`GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones, flavors, profiles, activeGrinderId }`.
+The starting sizes shown belong to `activeGrinderId` and `currentBeanIds` is `{ caffeinated, decaf }`.
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
 its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
 `initialGrindSize`. `PUT /api/manage/beans/{id}/grind` updates a bean's
 initial setting without changing existing orders; send `caffeine` and
-`initialGrindSize`. Menu writes also accept the legacy `grindSize` field.
+`initialGrindSize`. Bean and blend writes can include `grinderId` to set the
+starting size for that profile, and still accept the legacy `grindSize` field.
 `PUT /api/manage/current-bean` with
 `{ "caffeine": "decaf", "beanId": "..." }` sets the current bean of that type,
 or takes it off the menu when `beanId` is `null`; `POST /api/manage/phones` with
