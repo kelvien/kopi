@@ -12,6 +12,9 @@ const maxShotScore = 5;
 const invalidShotScore = {
   status: 400, jsonBody: { error: 'Shot quality must be a whole number from -5 to 5.' },
 };
+const invalidGrindSize = {
+  status: 400, jsonBody: { error: 'The grind size must be a number or text of at most 40 characters.' },
+};
 export const maxShotSeconds = 600;
 const orderNotFound = { status: 404, jsonBody: { error: 'Order not found.' } };
 const orderChanged = {
@@ -146,6 +149,7 @@ function snapshotInitialGrind(order) {
 
 export function adminOrder(order) {
   const grindRecord = order.grindRecord ?? order.grindTrial;
+  const canEditShotRating = order.isCompleted === true && isRecordedShot(grindRecord);
   return {
     id: order.id,
     number: order.number ?? null,
@@ -163,7 +167,8 @@ export function adminOrder(order) {
     initialGrindSize: snapshotInitialGrind(order),
     grinder: savedGrinder(order),
     halfCaffGrindSize: order.caffeine === 1 ? halfCaffGrindSize(order) : null,
-    canEditShotRating: order.isCompleted === true && isRecordedShot(grindRecord),
+    canEditShotRating,
+    recordedGrindSize: canEditShotRating ? grindRecord.grindSize : null,
     shotFeedback: grindRecord?.result || grindRecord?.shotScore != null || grindRecord?.shotSeconds != null
       ? grindRecordSummary(grindRecord)
       : null,
@@ -334,20 +339,29 @@ export async function completeOrder(id, repository, now = new Date()) {
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
 
-export async function setOrderShotRating(id, body, repository) {
+export async function setOrderShotDetails(id, body, repository) {
   if (typeof id !== 'string' || !uuid.test(id)) return orderNotFound;
-  const score = body?.shotScore;
-  if (!validShotScore(score)) return invalidShotScore;
+  const { grindSize: value, shotScore } = body ?? {};
+  if (value === undefined && shotScore === undefined) {
+    return { status: 400, jsonBody: { error: 'Provide a grind size, shot quality, or both.' } };
+  }
+  const size = value === undefined ? undefined : orderGrindSize(value);
+  if (size === null) return invalidGrindSize;
+  if (shotScore !== undefined && !validShotScore(shotScore)) return invalidShotScore;
   const existing = await repository.read(id.toLowerCase());
   if (!existing) return orderNotFound;
   if (existing.isCompleted !== true) {
-    return { status: 409, jsonBody: { error: 'Only completed orders can be rated here.' } };
+    return { status: 409, jsonBody: { error: 'Only completed orders can have their shot details edited here.' } };
   }
   const record = existing.grindRecord ?? existing.grindTrial;
   if (!isRecordedShot(record)) {
-    return { status: 400, jsonBody: { error: 'This order has no recorded grind to rate.' } };
+    return { status: 400, jsonBody: { error: 'This order has no recorded shot to edit.' } };
   }
-  return writeGrindRecord(existing, { ...record, shotScore: score, result: shotResultFromScore(score) }, repository);
+  return writeGrindRecord(existing, {
+    ...record,
+    ...(size !== undefined && { grindSize: size }),
+    ...(shotScore !== undefined && { shotScore, result: shotResultFromScore(shotScore) }),
+  }, repository);
 }
 
 // Notes are for admins only: publicOrder never returns them and notifications never include them.
@@ -414,7 +428,7 @@ export async function setOrderGrindSize(id, body, repository, menu) {
   const value = body?.grindSize;
   const size = orderGrindSize(value);
   if (value === undefined || (size === null && value !== null && value !== '')) {
-    return { status: 400, jsonBody: { error: 'The grind size must be a number or text of at most 40 characters.' } };
+    return invalidGrindSize;
   }
   const existing = await repository.read(id.toLowerCase());
   if (!existing) return { status: 404, jsonBody: { error: 'Order not found.' } };
@@ -435,7 +449,7 @@ export async function setHalfCaffGrindSize(id, body, repository, menu) {
   const value = body?.halfCaffGrindSize;
   const size = orderGrindSize(value);
   if (!body || typeof body !== 'object' || value === undefined || (size === null && value !== null && value !== '')) {
-    return { status: 400, jsonBody: { error: 'The grind size must be a number or text of at most 40 characters.' } };
+    return invalidGrindSize;
   }
   const existing = await repository.read(id.toLowerCase());
   if (!existing) return { status: 404, jsonBody: { error: 'Order not found.' } };

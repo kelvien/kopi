@@ -293,8 +293,8 @@ automatically. Named (non-numeric) settings can still be typed manually.
 On grinders where lower numbers mean finer, go lower to slow a fast,
 underextracted shot, or go higher to speed up a slow, overextracted shot.
 At **Ready**, the grind used enters history even when the shot-quality slider
-is untouched. The grind can only be edited while
-the order is **Received** or **Preparing**. Move a **Ready** order back to
+is untouched. On an active order, the grind can be edited while the order is
+**Received** or **Preparing**. Move a **Ready** order back to
 **Preparing** to change it; a different size clears the old rating and the
 new size enters history when the order is marked **Ready** again.
 **Ready** also has an optional 11-point shot-quality slider: **-5** is much too
@@ -305,9 +305,10 @@ time in seconds can also be recorded. Grind history uses prior results to
 translate the physical direction (finer or coarser) into a numeric grind
 setting when it has enough information about how that grinder is numbered;
 otherwise it recommends physical steps without guessing a number.
-In **Past orders**, admins can add or edit the shot rating on a **Completed**
-order with a recorded grind. Saving changes the rating in grind history
-without reopening the order or changing the grind or shot time.
+In **Past orders → Edit shot details**, admins can correct the grind size and
+add or edit the shot rating in one place on a **Completed** order with a recorded
+grind. Saving updates grind history without reopening the order or changing its
+shot time or the grinder's initial size.
 Current orders with saved beans also have a **Grind history** button, even when
 a grind size is already set. It shows the 10 latest recorded grind sizes,
 results, and dates for that grinder and bean or exact blend, including matching
@@ -924,9 +925,10 @@ Admin order responses also include `customerNote` (or `null` when absent);
 the admin-only `note` remains separate.
 `PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
 admin-only note (an empty string or `null` clears it).
-`PUT /api/manage/orders/{id}/shot-rating` with `{ "shotScore": -3 }` sets the
-severity and matching result for a completed order with a recorded grind.
-It returns `{ order }` without changing the order status, grind, or shot time.
+`PUT /api/manage/orders/{id}/shot-rating` with `{ "grindSize": 12, "shotScore": -3 }`
+corrects the grind size and sets the severity and matching result for a completed
+order with a recorded grind. Either field can be omitted to leave it unchanged.
+It returns `{ order }` without changing the order status, shot time, or menu settings.
 `PUT /api/manage/half-caff-blends` with
 `{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "initialGrindSize": 13 }`
 sets a pair's initial grind.

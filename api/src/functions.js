@@ -2,7 +2,7 @@ import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
-  completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, setOrderShotRating, statusChangeCondition,
+  completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, setOrderShotDetails, statusChangeCondition,
   updateOrderStatus,
 } from './admin.js';
 import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowed-phones.js';
@@ -599,7 +599,7 @@ app.http('manageOrderShotRating', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setOrderShotRating(request.params.id, body, repository('COSMOS_CONTAINER'))
+    setOrderShotDetails(request.params.id, body, repository('COSMOS_CONTAINER'))
   ))),
 });
 

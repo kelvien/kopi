@@ -7,7 +7,7 @@ import {
 } from '@mantine/core';
 import {
   apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl,
-  updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus, updateAdminShotRating, uploadAdminOrderPhoto,
+  updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus, updateAdminShotDetails, uploadAdminOrderPhoto,
 } from '../api-client';
 import CancelOrderDialog from '../cancel-order-dialog';
 import MenuManager from './menu-manager';
@@ -243,19 +243,34 @@ function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, on
   );
 }
 
-function EditShotRatingDialog({ order, saving, error, onClose, onSave }) {
+function EditShotDetailsDialog({ order, saving, error, onClose, onSave }) {
   const previous = order.shotFeedback;
+  const previousSize = String(order.recordedGrindSize).trim();
+  const [size, setSize] = useState(previousSize);
   const [score, setScore] = useState(previous?.shotScore ?? null);
-  const canSave = !saving && score !== null && score !== previous?.shotScore;
-  const title = previous?.result ? 'Edit shot rating' : 'Add shot rating';
+  const grindSize = size.trim();
+  const sizeChanged = grindSize !== previousSize;
+  const scoreChanged = score !== null && score !== previous?.shotScore;
+  const canSave = !saving && !!grindSize && (sizeChanged || scoreChanged);
 
   return (
-    <Modal opened title={title} onClose={onClose} closeOnEscape={!saving} closeOnClickOutside={!saving} withCloseButton={!saving} centered>
+    <Modal opened title="Edit shot details" onClose={onClose} closeOnEscape={!saving} closeOnClickOutside={!saving} withCloseButton={!saving} centered>
       <form onSubmit={(event) => {
         event.preventDefault();
-        if (canSave) onSave(score);
+        if (canSave) onSave({
+          grindSize: sizeChanged ? grindSize : undefined,
+          shotScore: scoreChanged ? score : undefined,
+        });
       }}>
         <Stack gap="sm">
+          <GrindSizeInput
+            label={order.caffeine === 1 ? 'Half-caff grind size' : 'Grind size'}
+            description="Corrects this shot's grind in history. Initial grind sizes in Menu stay unchanged."
+            value={size}
+            onChange={setSize}
+            disabled={saving}
+            required
+          />
           {previous?.shotScore == null && previous?.result && (
             <Text size="sm">Previous result: {shotResultLabels[previous.result]} (no severity recorded).</Text>
           )}
@@ -263,7 +278,7 @@ function EditShotRatingDialog({ order, saving, error, onClose, onSave }) {
           {error && <Alert color="red" role="alert">{error}</Alert>}
           <Group justify="flex-end">
             <Button type="button" variant="subtle" color="gray" disabled={saving} onClick={onClose}>Cancel</Button>
-            <Button type="submit" color={coffeeBrown} disabled={!canSave} loading={saving}>Save rating</Button>
+            <Button type="submit" color={coffeeBrown} disabled={!canSave} loading={saving}>Save shot details</Button>
           </Group>
         </Stack>
       </form>
@@ -336,13 +351,13 @@ export default function AdminApp() {
   const [photoAction, setPhotoAction] = useState(null);
   const [preparingOrderId, setPreparingOrderId] = useState(null);
   const [historyOrderId, setHistoryOrderId] = useState(null);
-  const [ratingOrderId, setRatingOrderId] = useState(null);
+  const [shotOrderId, setShotOrderId] = useState(null);
   const photoOrderId = photoAction?.id;
   const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
   const photoGrindSize = photoAction?.ready && photoOrder?.status === 'preparing' ? savedOrderGrindSize(photoOrder) : null;
   const preparingOrder = orders?.find((order) => order.id === preparingOrderId) ?? null;
   const historyOrder = orders?.find((order) => order.id === historyOrderId) ?? null;
-  const ratingOrder = orders?.find((order) => order.id === ratingOrderId && order.canEditShotRating);
+  const shotOrder = orders?.find((order) => order.id === shotOrderId && order.recordedGrindSize != null);
   const orderTab = orderTabs[tab];
   // Current orders are served oldest first (the API's order); past orders show the most recent first.
   const visibleOrders = orders && orderTab && (() => {
@@ -623,7 +638,7 @@ export default function AdminApp() {
                             ].filter(Boolean).join(', ')} (grind {order.shotFeedback.grindSize})
                           </Text>
                         )}
-                        {order.canEditShotRating && (
+                        {order.recordedGrindSize != null && (
                           <Button
                             size="compact-xs"
                             variant="subtle"
@@ -632,10 +647,10 @@ export default function AdminApp() {
                             style={{ alignSelf: 'flex-start' }}
                             onClick={() => {
                               setError('');
-                              setRatingOrderId(order.id);
+                              setShotOrderId(order.id);
                             }}
                           >
-                            {order.shotFeedback?.result ? 'Edit shot rating' : 'Add shot rating'}
+                            Edit shot details
                           </Button>
                         )}
                         {tab === 'current' && order.beans.length > 0 && (
@@ -749,16 +764,16 @@ export default function AdminApp() {
           onUnauthorized={leaveAdmin}
         />
       )}
-      {ratingOrder && (
-        <EditShotRatingDialog
-          key={ratingOrder.id}
-          order={ratingOrder}
-          saving={!!saving[ratingOrder.id]}
+      {shotOrder && (
+        <EditShotDetailsDialog
+          key={JSON.stringify([shotOrder.id, shotOrder.recordedGrindSize, shotOrder.shotFeedback?.shotScore])}
+          order={shotOrder}
+          saving={!!saving[shotOrder.id]}
           error={error}
-          onClose={() => setRatingOrderId(null)}
-          onSave={async (score) => {
-            if (await saveOrder(ratingOrder.id, () => updateAdminShotRating(admin, ratingOrder.id, score))) {
-              setRatingOrderId(null);
+          onClose={() => setShotOrderId(null)}
+          onSave={async (details) => {
+            if (await saveOrder(shotOrder.id, () => updateAdminShotDetails(admin, shotOrder.id, details))) {
+              setShotOrderId(null);
             }
           }}
         />
