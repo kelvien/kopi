@@ -193,21 +193,39 @@ function CoffeeIcon({ type, selected }) {
 
 function BeachMug() {
   return (
-    <svg width="192" height="128" viewBox="0 0 192 128" aria-hidden="true" focusable="false">
-      <circle cx="142" cy="33" r="13" fill="#edbc75" />
-      <path d="M12 69c13-5 20 5 33 0s20-5 30 0m55 0c13-5 20 5 33 0 6-2 12-2 17 0"
-        fill="none" stroke="#719a94" strokeWidth="2" strokeLinecap="round" />
-      <path d="M14 101c26-20 58-19 85-13s52 3 81 13c-39 17-128 17-166 0Z" fill="#efdbb6" />
-      <ellipse cx="93" cy="97" rx="33" ry="5" fill="#d9b786" />
-      <g stroke={coffeeBrown} strokeWidth="2" strokeLinejoin="round">
-        <path d="M117 56h9a10 10 0 0 1 0 20h-10v-6h10a4 4 0 0 0 0-8h-9Z" fill="#fff5df" />
-        <path d="M64 50h58l-5 33a13 13 0 0 1-13 11H82a13 13 0 0 1-13-11Z" fill="#fff5df" />
-        <ellipse cx="93" cy="50" rx="29" ry="9" fill="#ae744c" />
+    <svg width="260" viewBox="0 0 260 190" style={{ maxWidth: '100%', height: 'auto' }} aria-hidden="true" focusable="false">
+      <path d="M20 155c35-13 60-13 104-9 39 3 74-8 118 10-41 19-175 24-222-1Z" fill="#ecd7ad" />
+      <circle cx="207" cy="49" r="18" fill="#eab56d" />
+      <g fill="none" stroke="#2b5948" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M191 87q7-4 14 0t14 0 14 0m-34 9q6-3 12 0t12 0M22 116q6-3 12 0t12 0" />
+        <path d="M49 148l17-105" strokeWidth="3" />
+        <path d="M20 75c10-20 27-32 46-32s36 20 38 40c-8-7-17-8-26-2-9-8-20-9-29-3-7-6-18-8-29-3Z" fill="#fff1d2" />
+        <path d="M49 78c2-15 8-27 17-35 8 11 13 24 12 38-9-8-20-9-29-3Z" fill="#2b5948" />
+        <path d="M34 157h9m11 7h15m145-4h13m-30 6h7M189 27l-5-5m25 1v-7m18 13 5-5" />
       </g>
-      <path d="M87 49c2-3 5-2 6 0 2-2 5-3 7 0 1 2-3 4-7 6-4-2-7-4-6-6Z" fill="#fff5df" />
-      <path d="M74 66l8 1 8-1-2 7c-1 4-9 4-11 0Zm22 0 8 1 8-1-3 7c-2 4-10 4-11 0Z"
-        fill="#305b50" />
-      <path d="M90 69q3-3 6 0" fill="none" stroke="#305b50" strokeWidth="2" />
+      <g stroke="#183e31" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M86 164l37-48m56 21 22 25" fill="none" />
+        <path d="M75 100l11-8 46 41 61 7 8 10-75-3Z" fill="#fff1d2" />
+        <path d="M83 94l47 43 67 8" fill="none" stroke="#679080" strokeWidth="5" />
+        <path d="M140 123q13 13 35 13m-18-17q11 11 30 10" fill="none" strokeWidth="6" />
+        <path d="M184 126q8-10 14-7c5 2 4 7 0 11l-10 6q-8 2-8-3Zm-12 9q10-8 16-4c5 3 2 9-3 12l-12 3q-8 0-7-5Z" fill="#fff1d2" />
+      </g>
+      <g transform="rotate(-12 135 99)" stroke="#183e31" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M166 78c24-9 35 22 10 33l-13 4 2-10 8-3c14-6 10-21-5-15Z" fill="#fff1d2" />
+        <path d="M97 70h75l-5 46c-2 16-62 16-64 0Z" fill="#fff1d2" />
+        <ellipse cx="134.5" cy="70" rx="37.5" ry="12" fill="#fff1d2" />
+        <ellipse cx="134.5" cy="72" rx="29" ry="6" fill="#183e31" stroke="none" />
+        <path d="M122 72q10-6 21 0m-13 1q5-2 9 0" fill="none" stroke="#fff1d2" strokeWidth="1.5" />
+        <path d="M127 57c-10-12 4-14 3-24 13 14-5 15 3 24m9-4c-4-8 6-10 6-16 7 9-4 12-3 16" fill="none" stroke="#2b5948" strokeWidth="2" />
+        <path d="M100 88l9 1m20 1q5-4 10 0m20-1 12-2" fill="none" />
+        <path d="M106 87q10-2 23 0l-2 8q-8 12-18 1Zm33 0q11-3 23-1l-2 9q-8 11-18 2Z" fill="#183e31" />
+        <path d="M111 93l6-4m28 6 9-7" fill="none" stroke="#fff1d2" strokeWidth="2" />
+        <path d="M124 108q9 6 19 0c-4 14-15 14-19 0Z" fill="#183e31" />
+        <path d="M128 115q4-3 9-2" fill="none" stroke="#fff1d2" strokeWidth="2" />
+        <path d="M157 109l6-3m-7 8 6-3m-7 8 6-3" fill="none" strokeWidth="1.5" />
+        <path d="M105 109q-17 2-20-13" fill="none" strokeWidth="5" />
+        <path d="M86 100c-6 0-10-5-9-9-4-4-1-7 3-5-1-6 5-7 7-2 3-4 8-1 5 4 6 1 5 6 0 7l-4 4Z" fill="#fff1d2" />
+      </g>
     </svg>
   );
 }
@@ -383,8 +401,8 @@ export default function OrderApp({ phone, passcode, name }) {
                 </Alert>
               ) : shopOpen === false ? (
                 <Stack gap="sm">
-                  <Group justify="center"><BeachMug /></Group>
                   <Alert color="yellow" role="status">{shopClosedMessage}</Alert>
+                  <Group justify="center"><BeachMug /></Group>
                 </Stack>
               ) : (
                 <Text size="sm" c="dimmed" role="status">Checking whether the shop is open...</Text>
