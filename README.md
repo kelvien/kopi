@@ -14,9 +14,9 @@ While the API checks the number, a full-screen latte wave with a waving white
 foam layer directly on the coffee fills halfway with "Checking if you are on
 the coffee club...", held for at least an extra second so it can be read.
 The message rides up with the coffee instead of appearing after it.
-It drains on failure or fills completely with "Something is brewing" before
-opening the order page on success. The foam overlaps the coffee without a seam, and the wave rises past
-the top edge to cover the entire screen. Full-screen fill and drain movements
+It drains on failure or rises to about 80% with "Something is brewing" before
+opening the order page on success. The foam overlaps the coffee without a seam.
+Full-screen fill and drain movements
 share a 1-second duration across phone checks, order submission, and page transitions.
 Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the phone field to continue to the order
@@ -66,7 +66,7 @@ The Place order button stays at the bottom of the screen. While the order is
 being saved it is disabled and shows a loading spinner, while the full-screen
 latte wave fills halfway with "Something is brewing", held for at least an extra
 400 ms so it can be read. On failure, the wave drains before showing the error
-and allowing a retry. On success, it fills completely before opening `/orders/`,
+and allowing a retry. On success, it rises to about 80% before opening `/orders/`,
 then drains to reveal the queue. Reduced-motion preferences skip the movement.
 The new-order confirmation on that page shows the order number and can turn on
 browser notifications for when the order is being prepared and when it's ready
