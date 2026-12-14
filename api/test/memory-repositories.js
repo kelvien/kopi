@@ -63,11 +63,10 @@ export function memoryRepositories() {
       listRecent: async () => [...orders.values()]
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 200),
-      listGrindTrials: async (key, excludeId, filter, limit) => [...orders.values()]
-        .filter((order) => order.id !== excludeId && order.grindTrial?.key === key)
+      listGrindTrials: async (key, limit, goodShotExcludingId) => [...orders.values()]
+        .filter((order) => order.grindTrial?.key === key
+          && (goodShotExcludingId === undefined || (order.id !== goodShotExcludingId && order.grindTrial.result === 'good')))
         .map((order) => order.grindTrial)
-        .filter((trial) => filter === 'good' ? trial.result === 'good'
-          : filter === 'experimental' ? trial.experimental : true)
         .sort((a, b) => b.at.localeCompare(a.at))
         .slice(0, limit),
       listActive: async () => [...orders.values()]
@@ -91,18 +90,7 @@ export function memoryRepositories() {
           throw Object.assign(new Error('Precondition failed.'), { code: 412 });
         }
         const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, { status, at: updatedAt }] };
-        if (grindUpdate) {
-          updated.grindTrial = grindUpdate.trial;
-          if (grindUpdate.clearExperimentalPath) {
-            const keys = grindUpdate.clearExperimentalPath.slice(1).split('/');
-            let target = updated;
-            for (const key of keys.slice(0, -1)) {
-              target[key] = { ...target[key] };
-              target = target[key];
-            }
-            target[keys.at(-1)] = false;
-          }
-        }
+        if (grindUpdate?.trial) updated.grindTrial = grindUpdate.trial;
         orders.set(id, updated);
         return updated;
       },

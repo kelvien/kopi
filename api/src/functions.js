@@ -74,15 +74,13 @@ function repository(setting) {
         .fetchAll();
       return resources;
     },
-    listGrindTrials: async (key, excludeId, filter, limit) => {
-      const predicate = filter === 'good' ? "c.grindTrial.result = 'good'"
-        : filter === 'experimental' ? 'c.grindTrial.experimental = true' : 'true';
-      const exclusion = excludeId === null ? '' : 'AND c.id != @excludeId';
+    listGrindTrials: async (key, limit, goodShotExcludingId) => {
+      const filter = goodShotExcludingId === undefined ? '' : "AND c.id != @excludeId AND c.grindTrial.result = 'good'";
       const parameters = [{ name: '@key', value: key }, { name: '@limit', value: limit }];
-      if (excludeId !== null) parameters.push({ name: '@excludeId', value: excludeId });
+      if (goodShotExcludingId !== undefined) parameters.push({ name: '@excludeId', value: goodShotExcludingId });
       const { resources } = await container.items.query({
         query: `SELECT TOP @limit VALUE c.grindTrial FROM c
-          WHERE c.grindTrial.key = @key ${exclusion} AND ${predicate}
+          WHERE c.grindTrial.key = @key ${filter}
           ORDER BY c.grindTrial.at DESC`,
         parameters,
       }).fetchAll();
@@ -127,10 +125,7 @@ function repository(setting) {
       if (grindUpdate) {
         // The grind must still match the order version used to record the shot.
         condition += ` AND c._etag = ${JSON.stringify(grindUpdate.etag)}`;
-        operations.push({ op: 'set', path: '/grindTrial', value: grindUpdate.trial });
-        if (grindUpdate.clearExperimentalPath) {
-          operations.push({ op: 'set', path: grindUpdate.clearExperimentalPath, value: false });
-        }
+        if (grindUpdate.trial) operations.push({ op: 'set', path: '/grindTrial', value: grindUpdate.trial });
       }
       try {
         const { resource } = await container.item(id, id).patch({ condition, operations });
@@ -198,9 +193,8 @@ function repository(setting) {
         throw error;
       }
     },
-    setGrindSize: async (id, path, size, experimentalPath, experimental) => {
+    setGrindSize: async (id, path, size) => {
       const operations = [{ op: 'set', path, value: size }];
-      if (experimental !== undefined) operations.push({ op: 'set', path: experimentalPath, value: experimental });
       try {
         const { resource } = await container.item(id, id).patch(operations);
         return resource;

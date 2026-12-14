@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Alert, Badge, Button, Card, Container, Group, Modal, Stack, Switch, Tabs, Text, Textarea, TextInput, Title,
+  Alert, Badge, Button, Card, Container, Group, Modal, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
   apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl, setAdminBeanGrind, setAdminHalfCaffBlend,
@@ -74,12 +74,11 @@ function savedOrderGrind(order) {
       caffeinatedId: caffeinated.id,
       decafId: decaf.id,
       size: order.halfCaffGrindSize,
-      experimental: order.halfCaffExperimental,
     };
   }
   const type = order.caffeine === 0 ? 'decaf' : 'caffeinated';
   const bean = order.beans.find((entry) => entry.type === type);
-  return bean?.id && bean.grindSize != null ? { beanId: bean.id, type, size: bean.grindSize, experimental: bean.experimental } : null;
+  return bean?.id && bean.grindSize != null ? { beanId: bean.id, type, size: bean.grindSize } : null;
 }
 
 function formatDuration(ms) {
@@ -95,20 +94,18 @@ function describe(order) {
   return parts.join(' · ');
 }
 
-function OrderGrind({ label, value, experimental: isExperimental = false, saving, onSave }) {
+function OrderGrind({ label, value, saving, onSave }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
-  const [experimental, setExperimental] = useState(false);
 
   function edit() {
     setText(value == null ? '' : String(value));
-    setExperimental(isExperimental);
     setEditing(true);
   }
 
   async function save(event) {
     event.preventDefault();
-    if (await onSave(text.trim(), experimental)) setEditing(false);
+    if (await onSave(text.trim())) setEditing(false);
   }
 
   if (editing) {
@@ -116,13 +113,6 @@ function OrderGrind({ label, value, experimental: isExperimental = false, saving
       <form onSubmit={save}>
         <Group gap="xs" align="flex-end">
           <TextInput label={label} size="xs" maxLength={40} value={text} onChange={(event) => setText(event.currentTarget.value)} data-autofocus />
-          <Switch
-            size="xs"
-            label="Experimental"
-            checked={experimental}
-            disabled={saving}
-            onChange={(event) => setExperimental(event.currentTarget.checked)}
-          />
           <Button type="submit" size="xs" color={coffeeBrown} loading={saving}>Save</Button>
           <Button size="xs" variant="subtle" color="gray" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
         </Group>
@@ -131,25 +121,12 @@ function OrderGrind({ label, value, experimental: isExperimental = false, saving
   }
 
   return (
-    <Stack gap={2}>
-      <Group gap="xs">
-        <Text size="sm">{label} {value == null ? <Text span c="dimmed">not set</Text> : <b>{value}</b>}</Text>
-        {isExperimental && <Badge color="orange" variant="light">Experimental</Badge>}
-        <Button size="compact-xs" variant="subtle" color={coffeeBrown} disabled={saving} onClick={edit}>
-          {value == null ? 'Set' : 'Edit'}
-        </Button>
-      </Group>
-      <Switch
-        size="xs"
-        label="Experimental"
-        checked={isExperimental}
-        disabled={saving}
-        onChange={(event) => {
-          const next = event.currentTarget.checked;
-          onSave(value == null ? '' : String(value), next);
-        }}
-      />
-    </Stack>
+    <Group gap="xs">
+      <Text size="sm">{label} {value == null ? <Text span c="dimmed">not set</Text> : <b>{value}</b>}</Text>
+      <Button size="compact-xs" variant="subtle" color={coffeeBrown} disabled={saving} onClick={edit}>
+        {value == null ? 'Set' : 'Edit'}
+      </Button>
+    </Group>
   );
 }
 
@@ -162,7 +139,7 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
   }
 
   return (
-    <Modal opened onClose={saving ? () => {} : onClose} title="Record the experimental grind" centered>
+    <Modal opened onClose={saving ? () => {} : onClose} title="Record the grind size" centered>
       <form onSubmit={submit}>
         <Stack gap="sm">
           <Text size="sm">What grind size did you use for {order.number ?? 'this order'}?</Text>
@@ -182,7 +159,6 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
             data-autofocus
           />
           {error && <Alert color="red" role="alert">{error}</Alert>}
-          <Text size="xs" c="dimmed">This grind will be saved as experimental until you finalize it when the coffee is ready.</Text>
           <Group justify="flex-end">
             <Button variant="subtle" color="gray" disabled={saving} onClick={onClose}>Cancel</Button>
             <Button type="submit" color={coffeeBrown} loading={saving} disabled={!grindSize.trim()}>Save &amp; start preparing</Button>
@@ -336,8 +312,8 @@ export default function AdminApp() {
     if (!preparingOrder) return false;
     const { id, caffeine, status } = preparingOrder;
     const updateGrind = caffeine === 1
-      ? () => updateAdminHalfCaffGrind(admin, id, grindSize, true)
-      : () => updateAdminOrderGrind(admin, id, grindSize, true);
+      ? () => updateAdminHalfCaffGrind(admin, id, grindSize)
+      : () => updateAdminOrderGrind(admin, id, grindSize);
     if (!await saveOrder(id, updateGrind)) return false;
     const started = await changeStatus(id, 'preparing', status);
     if (started) setPreparingOrderId(null);
@@ -465,11 +441,10 @@ export default function AdminApp() {
                                   <OrderGrind
                                     label="Grind"
                                     value={bean.grindSize}
-                                    experimental={bean.experimental}
                                     saving={!!saving[order.id]}
-                                    onSave={(size, isExperimental) => saveOrder(
+                                    onSave={(size) => saveOrder(
                                       order.id,
-                                      () => updateAdminOrderGrind(admin, order.id, size || null, isExperimental),
+                                      () => updateAdminOrderGrind(admin, order.id, size || null),
                                     )}
                                   />
                                 )}
@@ -519,11 +494,10 @@ export default function AdminApp() {
                           <OrderGrind
                             label="Half-caff grind"
                             value={order.halfCaffGrindSize}
-                            experimental={order.halfCaffExperimental}
                             saving={!!saving[order.id]}
-                            onSave={(size, isExperimental) => saveOrder(
+                            onSave={(size) => saveOrder(
                               order.id,
-                              () => updateAdminHalfCaffGrind(admin, order.id, size || null, isExperimental),
+                              () => updateAdminHalfCaffGrind(admin, order.id, size || null),
                             )}
                           />
                         )}
@@ -613,7 +587,7 @@ export default function AdminApp() {
         onUpload={uploadPhoto}
         onReady={photoAction?.ready ? markPhotoOrderReady : undefined}
         grindSize={photoGrind?.size}
-        canFinalize={photoGrind?.experimental === true}
+        canFinalize={!!photoGrind}
         saveError={error}
       />
       {preparingOrder && (

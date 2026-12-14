@@ -29,7 +29,7 @@ export default function GrindHistory({ admin, orderId, onSelect, saving, onUnaut
 
   if (error) return <Alert color="red" role="alert">Could not load grind history: {error}</Alert>;
   if (!history) return <Text size="sm" c="dimmed" role="status">Loading grind history...</Text>;
-  const trials = onSelect ? history.experiments : history.recent;
+  const trials = history.recent;
 
   return (
     <Stack gap="xs">
@@ -45,7 +45,7 @@ export default function GrindHistory({ admin, orderId, onSelect, saving, onUnaut
       )}
       {trials.length > 0 ? (
         <>
-          <Text size="sm" fw={600}>{onSelect ? 'Recent experiments' : 'Recent grind results'}</Text>
+          <Text size="sm" fw={600}>Recent grind results</Text>
           <Table>
             <Table.Thead>
               <Table.Tr>

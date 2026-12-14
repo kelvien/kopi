@@ -41,7 +41,6 @@ function adminBeans(order) {
         type,
         id: bean.id ?? null,
         name: bean.name,
-        experimental: bean.experimental === true,
         // Half-caff orders have one grind size for the mix (halfCaffGrindSize) instead of one per bean.
         // Some earlier orders named the bean's grind by level.
         grindSize: order.caffeine === 1 ? null : bean.grindSize !== undefined
@@ -54,7 +53,6 @@ function adminBeans(order) {
     type: 'caffeinated',
     id: order.bean.id ?? null,
     name: order.bean.name,
-    experimental: order.bean.experimental === true,
     grindSize: order.bean[legacyGrindKeys[order.caffeine]] ?? null,
   }];
   if (order.caffeine === 1 && order.bean.decafBean) {
@@ -62,7 +60,6 @@ function adminBeans(order) {
       type: 'decaf',
       id: order.bean.decafBean.id ?? null,
       name: order.bean.decafBean.name,
-      experimental: order.bean.decafBean.experimental === true,
       grindSize: null,
     });
   }
@@ -76,17 +73,13 @@ function halfCaffGrindSize(order) {
     : order.beans?.halfCaffGrindSize ?? order.bean?.halfCaffGrindSize ?? null;
 }
 
-function halfCaffExperimental(order) {
-  return (order.halfCaffBlend?.experimental ?? order.beans?.halfCaffExperimental) === true;
-}
-
-function singleBeanGrindPaths(order) {
+function singleBeanGrindPath(order) {
   const type = order.caffeine === 0 ? 'decaf' : 'caffeinated';
   if (order.beans?.[type]) {
-    return { size: `/beans/${type}/grindSize`, experimental: `/beans/${type}/experimental` };
+    return `/beans/${type}/grindSize`;
   }
   if (!order.beans && order.bean) {
-    return { size: `/bean/${legacyGrindKeys[order.caffeine]}`, experimental: '/bean/experimental' };
+    return `/bean/${legacyGrindKeys[order.caffeine]}`;
   }
   return null;
 }
@@ -99,8 +92,6 @@ function orderGrind(order) {
     return {
       key: caffeinatedId && decafId ? JSON.stringify([1, caffeinatedId, decafId]) : null,
       size: grindSize(halfCaffGrindSize(order)),
-      experimental: halfCaffExperimental(order),
-      experimentalPath: order.halfCaffBlend ? '/halfCaffBlend/experimental' : '/beans/halfCaffExperimental',
     };
   }
   const type = order.caffeine === 0 ? 'decaf' : 'caffeinated';
@@ -108,8 +99,6 @@ function orderGrind(order) {
   return {
     key: bean?.id ? JSON.stringify([order.caffeine, bean.id]) : null,
     size: grindSize(bean?.grindSize),
-    experimental: bean?.experimental === true,
-    experimentalPath: singleBeanGrindPaths(order)?.experimental,
   };
 }
 
@@ -133,7 +122,6 @@ export function adminOrder(order) {
     prepMs: prepDurationMs(order),
     beans: adminBeans(order),
     halfCaffGrindSize: order.caffeine === 1 ? halfCaffGrindSize(order) : null,
-    halfCaffExperimental: order.caffeine === 1 && halfCaffExperimental(order),
     shotFeedback: order.grindTrial?.result ? grindTrialSummary(order.grindTrial) : null,
     note: typeof order.note === 'string' && order.note ? order.note : null,
     customerNote: typeof order.customerNote === 'string' && order.customerNote ? order.customerNote : null,
@@ -153,16 +141,14 @@ export async function getGrindHistory(id, repository) {
   const order = await repository.read(id.toLowerCase());
   if (!order) return orderNotFound;
   const { key } = orderGrind(order);
-  const [[lastGood], experiments, recent] = key ? await Promise.all([
-    repository.listGrindTrials(key, order.id, 'good', 1),
-    repository.listGrindTrials(key, order.id, 'experimental', 3),
-    repository.listGrindTrials(key, null, 'recent', 10),
-  ]) : [[], [], []];
+  const [[lastGood], recent] = key ? await Promise.all([
+    repository.listGrindTrials(key, 1, order.id),
+    repository.listGrindTrials(key, 10),
+  ]) : [[], []];
   return {
     status: 200,
     jsonBody: {
       lastGood: lastGood ? grindTrialSummary(lastGood) : null,
-      experiments: experiments.map(grindTrialSummary),
       recent: recent.map(grindTrialSummary),
     },
   };
@@ -206,16 +192,17 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
     if (!existing) return orderNotFound;
     if (existing.status === 'preparing') {
       from = 'preparing';
-      const { key, size, experimental, experimentalPath } = orderGrind(existing);
+      const { key, size } = orderGrind(existing);
       if (recordsGrindChoice && (!key || size === null)) {
         return { status: 400, jsonBody: { error: 'Save a grind size for the bean or blend before recording a shot result or finalizing.' } };
       }
-      if (recordsGrindChoice && (size !== grindSize(preparedGrindSize) || (finalizedGrind && !experimental))) return orderChanged;
-      if (key && size !== null && (shotResult !== undefined || experimental)) {
+      if (recordsGrindChoice && size !== grindSize(preparedGrindSize)) return orderChanged;
+      // Skipping a rating after reopening an order should not erase a previously rated shot.
+      const recordTrial = key && size !== null && (shotResult !== undefined || !existing.grindTrial?.result);
+      if (recordsGrindChoice || recordTrial) {
         grindUpdate = {
           etag: existing._etag,
-          trial: { key, grindSize: size, result: shotResult ?? null, experimental, at },
-          clearExperimentalPath: finalizedGrind ? experimentalPath : undefined,
+          ...(recordTrial && { trial: { key, grindSize: size, result: shotResult ?? null, at } }),
         };
       }
     } else if (recordsGrindChoice || from === 'preparing') {
@@ -284,9 +271,6 @@ export async function setOrderGrindSize(id, body, repository) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
   }
-  if (body?.experimental !== undefined && typeof body.experimental !== 'boolean') {
-    return { status: 400, jsonBody: { error: 'Experimental must be true or false.' } };
-  }
   const value = body?.grindSize;
   const size = orderGrindSize(value);
   if (value === undefined || (size === null && value !== null && value !== '')) {
@@ -297,11 +281,11 @@ export async function setOrderGrindSize(id, body, repository) {
   if (![0, 2].includes(existing.caffeine)) {
     return { status: 400, jsonBody: { error: 'Use the half-caff grind size for half-caff orders.' } };
   }
-  const paths = singleBeanGrindPaths(existing);
-  if (!paths) {
+  const path = singleBeanGrindPath(existing);
+  if (!path) {
     return { status: 400, jsonBody: { error: 'This order has no saved bean to update.' } };
   }
-  const order = await repository.setGrindSize(existing.id, paths.size, size, paths.experimental, body.experimental);
+  const order = await repository.setGrindSize(existing.id, path, size);
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
@@ -316,9 +300,6 @@ export async function setHalfCaffGrindSize(id, body, repository) {
   if (!body || typeof body !== 'object' || value === undefined || (size === null && value !== null && value !== '')) {
     return { status: 400, jsonBody: { error: 'The grind size must be a number or text of at most 40 characters.' } };
   }
-  if (body.experimental !== undefined && typeof body.experimental !== 'boolean') {
-    return { status: 400, jsonBody: { error: 'Experimental must be true or false.' } };
-  }
   const existing = await repository.read(id.toLowerCase());
   if (!existing) return { status: 404, jsonBody: { error: 'Order not found.' } };
   if (existing.caffeine !== 1) {
@@ -330,7 +311,6 @@ export async function setHalfCaffGrindSize(id, body, repository) {
   const order = await repository.setHalfCaffBlend(existing.id, {
     ...blend,
     grindSize: size,
-    ...(body.experimental !== undefined && { experimental: body.experimental }),
   });
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };

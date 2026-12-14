@@ -142,17 +142,17 @@ export async function updateAdminOrderNote(admin, id, note) {
   return order;
 }
 
-export async function updateAdminHalfCaffGrind(admin, id, halfCaffGrindSize, experimental) {
+export async function updateAdminHalfCaffGrind(admin, id, halfCaffGrindSize) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/half-caff-grind`, {
     method: 'PUT',
     headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ halfCaffGrindSize, experimental }),
+    body: JSON.stringify({ halfCaffGrindSize }),
   });
   return order;
 }
 
-export async function updateAdminOrderGrind(admin, id, grindSize, experimental) {
-  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/grind`, 'PUT', { grindSize, experimental })).order;
+export async function updateAdminOrderGrind(admin, id, grindSize) {
+  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/grind`, 'PUT', { grindSize })).order;
 }
 
 // photo is a JPEG Blob.
