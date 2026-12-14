@@ -555,11 +555,14 @@ node api/scripts/seed-cosmos-emulator.js
 
 The sample menu allows an admin account (printed by `npm run setup`) and a
 non-admin Developer account, and sets a sample caffeinated bean and a sample
-decaf bean as current. The half-caff blend has an initial grind of 13.
-Developer has two sample orders: `K-001` is completed with a **Good shot** at
-grind 14, and `K-002` is a received half-caff latte with gingerbread creamer
-and no chosen grind. Open **Preparing** on `K-002` to see history suggest 14
-instead of the initial 13. The next order that day is `K-003`.
+decaf bean as current. It seeds **Original grinder** and **Demo grinder**,
+with Original active. The sample beans and half-caff blend have different
+starting grinds for Demo. Developer has three sample orders: `K-001` is
+completed with a **Good shot** at grind 14 on Original; `K-002` is a received
+half-caff latte with gingerbread creamer and no chosen grind; and `K-003` is
+completed with a **Good shot** at grind 18 on Demo. Open **Preparing** on
+`K-002`: Original suggests 14, while switching to Demo suggests 18 (or its
+initial grind of 19 if the shot is unrated). The next order that day is `K-004`.
 
 `npm run dev:all` in any terminal starts the Cosmos emulator container, Azurite (data in
 `.azurite/`), the Functions API, and the site with labeled output in one
