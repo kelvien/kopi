@@ -8,7 +8,9 @@ const html = readFileSync(new URL('start/index.html', output), 'utf8');
 test('exports the phone entry page at /start/ and the gated order page at /', () => {
   assert.match(html, /<input\b[^>]*\bname="phone"/);
   assert.match(html, /<label\b[^>]*>Phone number<\/label>/);
-  assert.match(html, /11 digits including the country code\. No plus sign needed\./);
+  assert.match(html, /11 digits including the country code \(\+1 is filled in\)\. No plus sign needed\./);
+  // +1 is the default country code.
+  assert.match(html, /<input\b[^>]*\btype="tel"[^>]*\bvalue="1"/);
   assert.match(html, /<div\b(?=[^>]*\bdata-position="left")(?=[^>]*\baria-hidden="true")[^>]*>\+<\/div>/);
   assert.match(html, /placeholder="1 \(234\) 567-8901"/);
   assert.doesNotMatch(html, /WhatsApp phone number/);

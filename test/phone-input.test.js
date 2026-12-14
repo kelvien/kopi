@@ -18,6 +18,12 @@ test('accepts typed, autofilled, and pasted numbers and rejects letters or extra
   assert.equal(pastedPhone('call 12345678901'), null);
 });
 
+test('assumes the +1 country code for pasted 10-digit numbers', () => {
+  assert.equal(pastedPhone('(234) 567-8901'), '12345678901');
+  // An explicit + means the country code is included, so 10 digits are incomplete.
+  assert.equal(pastedPhone('+234 567 8901'), null);
+});
+
 test('edits in the middle keep the caret next to the edited digit', () => {
   // Typing 9 after the 2 in "1 (234) 5".
   const inserted = editPhone('12345', '1 (2934) 5', 5, 'insertText');

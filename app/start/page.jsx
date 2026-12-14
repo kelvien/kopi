@@ -9,13 +9,13 @@ import CoffeeOverlay, {
   brewingHoldMs, brewingMessage, coffeeWaveDurationMs, runCoffeeWave, useCoffeeCover,
 } from '../coffee-overlay';
 import { getStoredCustomer, storeCustomer } from '../phone-cookie';
-import { editPhone, formatPhone, pastedPhone } from '../phone-input';
+import { defaultCountryCode, editPhone, formatPhone, pastedPhone } from '../phone-input';
 
 const checkingMessage = 'Checking if you are on the coffee club...';
 
 export default function Page() {
   const router = useRouter();
-  const [digits, setDigits] = useState('');
+  const [digits, setDigits] = useState(defaultCountryCode);
   const input = useRef(null);
   const pendingCaret = useRef(null);
   const [error, setError] = useState('');
@@ -106,7 +106,7 @@ export default function Page() {
           <TextInput
             ref={input}
             label="Phone number"
-            description="11 digits including the country code. No plus sign needed."
+            description="11 digits including the country code (+1 is filled in). No plus sign needed."
             placeholder="1 (234) 567-8901"
             leftSection="+"
             leftSectionWidth={26}
