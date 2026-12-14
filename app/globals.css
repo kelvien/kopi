@@ -230,6 +230,8 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 }
 
 .bean-card {
+  display: flex;
+  flex-direction: column;
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
   transition: border-color 150ms ease, background-color 150ms ease;
 }
