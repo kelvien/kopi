@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { VisuallyHidden } from '@mantine/core';
 
-// Pages start covered in coffee and drain once ready. Set before a client-side redirect so the next
+// Pages start with the coffee overlay and drain once ready. Set before a client-side redirect so the next
 // page keeps the brewing message up briefly instead of uncovering right away. Lost on full page loads.
 let carryOver = false;
 
 export const brewingMessage = 'Something is brewing';
 // Shared by full-screen rises and drains, including the timers that wait for them.
 export const coffeeWaveDurationMs = 1000;
-// How long the full coffee stays up before draining, so the brewing message can be read.
+// How long the final fill stays up before draining, so the brewing message can be read.
 export const brewingHoldMs = 400;
 export const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 // Two frames ensure the empty state is painted before the fill transition starts.
@@ -30,7 +30,7 @@ export function carriedCoffeeOver() {
   return carryOver;
 }
 
-// Page cover that starts full (so it's in the prerendered HTML and nothing flashes before a redirect).
+// Page cover that starts at its final fill (so it's prerendered and nothing flashes before a redirect).
 // uncover(holdMs) drains it once holdMs has passed since arrival; leave(path) refills it, then redirects so
 // the next page keeps the brewing message up. carried() says whether another page sent the visitor here;
 // it's read on arrival, so call it from effects declared after this hook.
@@ -86,7 +86,7 @@ export function useCoffeeCover(duration) {
   return { stage, uncover, leave, carried };
 }
 
-// Runs a wave around task(): half full while it runs (at least duration + minHoldMs), then fills on success or
+// Runs a wave around task(): half full while it runs (at least duration + minHoldMs), then rises on success or
 // drains on failure. setStage receives empty → checking → success or failure. Resolves to the settled result.
 export async function runCoffeeWave({ setStage, duration, task, minHoldMs = 0 }) {
   setStage('empty');
@@ -99,7 +99,7 @@ export async function runCoffeeWave({ setStage, duration, task, minHoldMs = 0 })
   return result;
 }
 
-// Full-screen latte wave. Stages: checking (half), success/full (full), failure/drain (empty).
+// Full-screen latte wave. Stages: checking (half), success/full (80%), failure/drain (empty).
 export default function CoffeeOverlay({ stage, duration, label, message }) {
   return (
     <div

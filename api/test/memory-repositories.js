@@ -60,9 +60,25 @@ export function memoryRepositories() {
         orders.set(order.id, order);
       },
       read: async (id) => orders.get(id),
+      async setGrindSize(id, path, size) {
+        const order = orders.get(id);
+        if (!order) return undefined;
+        const updated = structuredClone(order);
+        const keys = path.slice(1).split('/');
+        const parent = keys.slice(0, -1).reduce((current, key) => current[key], updated);
+        parent[keys.at(-1)] = size;
+        orders.set(id, updated);
+        return updated;
+      },
       listRecent: async () => [...orders.values()]
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 200),
+      listGrindTrials: async (key, limit, goodShotExcludingId) => [...orders.values()]
+        .filter((order) => order.grindTrial?.key === key
+          && (goodShotExcludingId === undefined || (order.id !== goodShotExcludingId && order.grindTrial.result === 'good')))
+        .map((order) => order.grindTrial)
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .slice(0, limit),
       listActive: async () => [...orders.values()]
         .filter((order) => ['received', 'preparing', 'ready'].includes(order.status))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
@@ -76,13 +92,15 @@ export function memoryRepositories() {
         .some((order) => order.customer.phone === phone
           && (['received', 'preparing', 'ready'].includes(order.status)
             || (order.status === 'picked-up' && order.isCompleted !== true))),
-      async updateStatus(id, status, updatedAt, from) {
+      async updateStatus(id, status, updatedAt, from, grindUpdate) {
         const order = orders.get(id);
         if (!order) return undefined;
-        if (from === undefined ? order.status === 'cancelled' : order.status !== from) {
+        if ((from === undefined ? order.status === 'cancelled' : order.status !== from)
+          || (grindUpdate && order._etag !== grindUpdate.etag)) {
           throw Object.assign(new Error('Precondition failed.'), { code: 412 });
         }
         const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, { status, at: updatedAt }] };
+        if (grindUpdate?.trial) updated.grindTrial = grindUpdate.trial;
         orders.set(id, updated);
         return updated;
       },

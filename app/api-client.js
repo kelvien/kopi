@@ -113,12 +113,14 @@ export async function fetchAdminOrders(admin, signal) {
   return orders;
 }
 
+export function fetchAdminGrindHistory(admin, id, signal) {
+  return request(`/manage/orders/${encodeURIComponent(id)}/grind-history`, { headers: adminHeaders(admin), signal });
+}
+
 // from is the status the admin saw, so the change fails (409) if the order changed meanwhile.
-export async function updateAdminOrderStatus(admin, id, status, from) {
-  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ status, from }),
+export async function updateAdminOrderStatus(admin, id, status, from, { shotResult, finalizedGrind, preparedGrindSize } = {}) {
+  const { order } = await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}`, 'PATCH', {
+    status, from, shotResult, finalizedGrind, preparedGrindSize,
   });
   return order;
 }
@@ -165,8 +167,8 @@ export async function uploadAdminOrderPhoto(admin, id, photo) {
 
 export const photoUrl = (photoId) => `${apiBaseUrl}/photos/${encodeURIComponent(photoId)}.jpg`;
 
-export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, grindSize) {
-  return (await sendAdminJson(admin, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, grindSize })).blend;
+export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, initialGrindSize) {
+  return (await sendAdminJson(admin, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, initialGrindSize })).blend;
 }
 
 export function fetchAdminMenu(admin, signal) {
@@ -187,6 +189,10 @@ export async function createAdminBean(admin, bean) {
 
 export async function updateAdminBean(admin, id, bean) {
   return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
+}
+
+export async function setAdminBeanGrind(admin, id, caffeine, initialGrindSize) {
+  return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}/grind`, 'PUT', { caffeine, initialGrindSize })).bean;
 }
 
 // caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.

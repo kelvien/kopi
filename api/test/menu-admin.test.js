@@ -4,6 +4,7 @@ import { findCustomer } from '../src/allowed-phones.js';
 import { loadOrderBeans } from '../src/beans.js';
 import {
   addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
+  setBeanGrindSize,
 } from '../src/menu-admin.js';
 import { memoryRepositories } from './memory-repositories.js';
 
@@ -13,20 +14,49 @@ test('adds and edits typed beans with one grind size', async () => {
   const menu = menuRepository();
   assert.equal((await createBean({ name: 'Peru Medium' }, menu)).status, 400);
   const created = await createBean({
-    name: 'Peru Medium', url: 'https://example.com/peru', caffeine: 'caffeinated', grindSize: '12',
+    name: 'Peru Medium', url: 'https://example.com/peru', caffeine: 'caffeinated', initialGrindSize: '12',
   }, menu);
   assert.equal(created.status, 201);
   assert.equal(created.jsonBody.bean.id, 'peru-medium');
-  assert.equal(created.jsonBody.bean.grindSize, 12);
+  assert.equal(created.jsonBody.bean.initialGrindSize, 12);
   assert.equal((await createBean({ name: 'Peru  medium', caffeine: 'decaf' }, menu)).status, 409);
   assert.equal((await createBean({ name: 'Bad', caffeine: 'decaf', url: 'http://example.com' }, menu)).status, 400);
 
-  const updated = await updateBean('peru-medium', { name: 'Peru Decaf', caffeine: 'decaf', grindSize: 'fine' }, menu);
+  const updated = await updateBean('peru-medium', { name: 'Peru Decaf', caffeine: 'decaf', initialGrindSize: 'fine' }, menu);
   assert.equal(updated.jsonBody.bean.name, 'Peru Decaf');
   assert.equal(updated.jsonBody.bean.caffeine, 'decaf');
   assert.equal(updated.jsonBody.bean.url, null);
-  assert.equal(updated.jsonBody.bean.grindSize, 'fine');
+  assert.equal(updated.jsonBody.bean.initialGrindSize, 'fine');
   assert.equal((await updateBean('current-beans', { name: 'X', caffeine: 'decaf' }, menu)).status, 404);
+});
+
+test('updates the initial bean grind for future orders without setting their actual grind', async () => {
+  const menu = menuRepository();
+  const result = await setBeanGrindSize('local-test-bean', { caffeine: 'caffeinated', initialGrindSize: '13' }, menu);
+  assert.equal(result.status, 200);
+  const saved = await menu.read('local-test-bean');
+  assert.equal(saved.initialGrindSize, 13);
+  assert.equal(saved.grindSize, undefined);
+  const { caffeinated } = (await loadOrderBeans(menu, 2)).beans;
+  assert.equal(caffeinated.initialGrindSize, 13);
+  assert.equal(caffeinated.grindSize, null);
+  assert.equal((await setBeanGrindSize('local-test-bean', { caffeine: 'decaf', grindSize: 13 }, menu)).status, 400);
+  assert.equal((await setBeanGrindSize('local-test-bean', { caffeine: 'caffeinated', grindSize: null }, menu)).status, 400);
+  assert.equal((await setBeanGrindSize('missing', { caffeine: 'caffeinated', grindSize: 13 }, menu)).status, 404);
+});
+
+test('reads old menu grind fields and respects a cleared initial setting', async () => {
+  const menu = menuRepository();
+  await setHalfCaffBlend({ caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf', grindSize: 13 }, menu);
+  const legacy = (await getMenu(menu)).jsonBody;
+  assert.equal(legacy.beans.find((bean) => bean.id === 'local-test-bean').initialGrindSize, 12);
+  assert.equal(legacy.blends[0].initialGrindSize, 13);
+  const update = await updateBean('local-test-bean', {
+    name: 'Local Test Roast', caffeine: 'caffeinated', initialGrindSize: null, grindSize: 12,
+  }, menu);
+  assert.equal(update.jsonBody.bean.initialGrindSize, null);
+  assert.equal((await menu.read('local-test-bean')).grindSize, undefined);
+  assert.equal((await loadOrderBeans(menu, 2)).beans.caffeinated.initialGrindSize, null);
 });
 
 test('beans saved before types show no type and drop the old half-caff decaf link and grind when edited', async () => {
@@ -38,10 +68,10 @@ test('beans saved before types show no type and drop the old half-caff decaf lin
   await updateBean('house', { name: 'House', caffeine: 'caffeinated' }, menu);
   const saved = await menu.read('house');
   assert.equal(saved.decafBeanTypeId, undefined);
-  // Grind sizes named by level are dropped; the bean keeps one grindSize.
+  // Grind sizes named by level are dropped; the bean keeps one initial setting.
   assert.equal(saved.decafGrindSize, undefined);
   assert.equal(saved.halfCaffGrindSize, undefined);
-  assert.equal(saved.grindSize, null);
+  assert.equal(saved.initialGrindSize, null);
 });
 
 test('sets and clears the current caffeinated and decaf beans separately', async () => {
@@ -54,7 +84,7 @@ test('sets and clears the current caffeinated and decaf beans separately', async
   assert.equal((await setCurrentBean({ caffeine: 'other', beanId: 'peru' }, menu)).status, 400);
   const switched = await setCurrentBean({ caffeine: 'caffeinated', beanId: 'peru' }, menu);
   assert.deepEqual(switched.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: 'local-test-decaf' });
-  assert.equal((await loadOrderBeans(menu, 2)).beans.caffeinated.grindSize, 11);
+  assert.equal((await loadOrderBeans(menu, 2)).beans.caffeinated.initialGrindSize, 11);
 
   const cleared = await setCurrentBean({ caffeine: 'decaf', beanId: null }, menu);
   assert.deepEqual(cleared.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: null });
@@ -157,19 +187,19 @@ test('half-caff blends require explicitly caffeinated and decaf beans', async (t
 test('half-caff blends set a grind size for each caffeinated and decaf pair', async () => {
   const menu = menuRepository();
   await createBean({ name: 'Swiss', caffeine: 'decaf' }, menu);
-  const blend = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf', grindSize: '13' };
-  assert.deepEqual((await setHalfCaffBlend(blend, menu)).jsonBody.blend, { ...blend, grindSize: 13 });
-  await setHalfCaffBlend({ ...blend, decafBeanId: 'swiss', grindSize: 'fine' }, menu);
-  await setHalfCaffBlend({ ...blend, grindSize: 14 }, menu);
+  const blend = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf', initialGrindSize: '13' };
+  assert.deepEqual((await setHalfCaffBlend(blend, menu)).jsonBody.blend, { ...blend, initialGrindSize: 13 });
+  await setHalfCaffBlend({ ...blend, decafBeanId: 'swiss', initialGrindSize: 'fine' }, menu);
+  await setHalfCaffBlend({ ...blend, initialGrindSize: 14 }, menu);
   assert.deepEqual((await getMenu(menu)).jsonBody.blends, [
-    { ...blend, grindSize: 14 },
-    { ...blend, decafBeanId: 'swiss', grindSize: 'fine' },
+    { ...blend, initialGrindSize: 14 },
+    { ...blend, decafBeanId: 'swiss', initialGrindSize: 'fine' },
   ]);
-  assert.equal((await loadOrderBeans(menu, 1)).halfCaffBlend.grindSize, 14);
+  assert.equal((await loadOrderBeans(menu, 1)).halfCaffBlend.initialGrindSize, 14);
 
   assert.equal((await setHalfCaffBlend({ ...blend, caffeinatedBeanId: 'swiss' }, menu)).status, 400);
   assert.equal((await setHalfCaffBlend({ ...blend, decafBeanId: 'missing' }, menu)).status, 404);
   assert.equal((await setHalfCaffBlend({ ...blend, decafBeanId: 'current-beans' }, menu)).status, 404);
-  assert.equal((await setHalfCaffBlend({ ...blend, grindSize: 'x'.repeat(41) }, menu)).status, 400);
+  assert.equal((await setHalfCaffBlend({ ...blend, initialGrindSize: 'x'.repeat(41) }, menu)).status, 400);
   assert.equal((await setHalfCaffBlend({ grindSize: 1 }, menu)).status, 400);
 });

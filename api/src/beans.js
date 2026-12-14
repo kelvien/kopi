@@ -8,12 +8,15 @@ export const beanCaffeineTypes = ['caffeinated', 'decaf'];
 // Beans saved before caffeine types existed count as caffeinated.
 export const beanCaffeine = (document) => (document?.caffeine === 'decaf' ? 'decaf' : 'caffeinated');
 
-// Each bean has one grindSize: caffeinated beans for 100% drinks, decaf beans for decaf drinks. The half-caff grind
-// depends on which caffeinated and decaf beans are mixed, so it lives on a half-caff blend for that pair instead.
-// Beans saved earlier named it by level; editing a bean renames it.
-export const legacyGrindKeys = ['fullCaffGrindSize', 'decafGrindSize', 'halfCaffGrindSize'];
+// Read older menu documents without a migration. An explicit null initial setting stays unset.
+export const legacyGrindKeys = ['grindSize', 'fullCaffGrindSize', 'decafGrindSize', 'halfCaffGrindSize'];
 const legacyGrindKeyByType = { caffeinated: 'fullCaffGrindSize', decaf: 'decafGrindSize' };
-export const beanGrindSize = (document) => document?.grindSize ?? document?.[legacyGrindKeyByType[beanCaffeine(document)]] ?? null;
+export const beanInitialGrindSize = (document) => document?.initialGrindSize !== undefined
+  ? document.initialGrindSize
+  : document?.grindSize ?? document?.[legacyGrindKeyByType[beanCaffeine(document)]] ?? null;
+export const blendInitialGrindSize = (document) => document?.initialGrindSize !== undefined
+  ? document.initialGrindSize
+  : document?.grindSize ?? null;
 
 // Indexed by order caffeine level: 0 decaf, 1 half caff, 2 full caff.
 const beanTypesForLevel = [['decaf'], ['caffeinated', 'decaf'], ['caffeinated']];
@@ -72,14 +75,17 @@ export function isLevelAvailable(current, caffeine) {
   return set.length === 0 || beanTypesForLevel[caffeine].every((type) => set.includes(type));
 }
 
-// Snapshot of the beans an order uses. 100% and decaf orders save the bean's grindSize; half-caff orders save both
-// beans without one, since their grind is the blend's.
+// Snapshot the menu starting point separately from the grind chosen during preparation.
 export function orderBeans(current, caffeine) {
   const beans = {};
   for (const type of beanTypesForLevel[caffeine]) {
     const bean = publicBean(current[type]);
     if (!bean) continue;
-    beans[type] = { id: current[type].id, ...bean, ...(caffeine !== 1 && { grindSize: grindSize(beanGrindSize(current[type])) }) };
+    beans[type] = {
+      id: current[type].id,
+      ...bean,
+      ...(caffeine !== 1 && { initialGrindSize: grindSize(beanInitialGrindSize(current[type])), grindSize: null }),
+    };
   }
   return beans;
 }
@@ -93,7 +99,8 @@ export function orderHalfCaffBlend(current, blend) {
     id: caffeinatedBeanId && decafBeanId ? blendId(caffeinatedBeanId, decafBeanId) : null,
     caffeinatedBeanId,
     decafBeanId,
-    grindSize: grindSize(blend?.type === blendType ? blend.grindSize : null),
+    initialGrindSize: grindSize(blend?.type === blendType ? blendInitialGrindSize(blend) : null),
+    grindSize: null,
   };
 }
 

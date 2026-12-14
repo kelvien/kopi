@@ -14,9 +14,9 @@ While the API checks the number, a full-screen latte wave with a waving white
 foam layer directly on the coffee fills halfway with "Checking if you are on
 the coffee club...", held for at least an extra second so it can be read.
 The message rides up with the coffee instead of appearing after it.
-It drains on failure or fills completely with "Something is brewing" before
-opening the order page on success. The foam overlaps the coffee without a seam, and the wave rises past
-the top edge to cover the entire screen. Full-screen fill and drain movements
+It drains on failure or rises to about 80% with "Something is brewing" before
+opening the order page on success. The foam overlaps the coffee without a seam.
+Full-screen fill and drain movements
 share a 1-second duration across phone checks, order submission, and page transitions.
 Reduced-motion preferences skip the animated movement.
 Enter or paste an approved number in the phone field to continue to the order
@@ -66,7 +66,7 @@ The Place order button stays at the bottom of the screen. While the order is
 being saved it is disabled and shows a loading spinner, while the full-screen
 latte wave fills halfway with "Something is brewing", held for at least an extra
 400 ms so it can be read. On failure, the wave drains before showing the error
-and allowing a retry. On success, it fills completely before opening `/orders/`,
+and allowing a retry. On success, it rises to about 80% before opening `/orders/`,
 then drains to reveal the queue. Reduced-motion preferences skip the movement.
 The new-order confirmation on that page shows the order number and can turn on
 browser notifications for when the order is being prepared and when it's ready
@@ -194,7 +194,7 @@ choice:
   "caffeine": "caffeinated",
   "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
   "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
-  "grindSize": 12
+  "initialGrindSize": 12
 }
 ```
 
@@ -204,7 +204,7 @@ choice:
   "type": "bean",
   "caffeine": "decaf",
   "name": "Swiss Water Decaf",
-  "grindSize": 16
+  "initialGrindSize": 16
 }
 ```
 
@@ -232,20 +232,19 @@ caffeinated bean. A bean that is on the menu can't change type; take it off the
 menu first.
 
 Grind sizes are optional numbers or short text (up to 40 characters) and are
-never shown on the public page. Each bean has one `grindSize`: a caffeinated
-bean's is for 100% drinks and a decaf bean's for decaf drinks. A 50% drink mixes
-the caffeinated and decaf beans, so its grind depends on the pair rather than
-either bean. (Beans saved with grind sizes named by level, such as
-`fullCaffGrindSize`, still work; editing one renames it to `grindSize`.) A pair's
-grind is a **half-caff blend**. Blends aren't created automatically: use **Add a
-blend** on the Menu tab to choose a caffeinated bean, a decaf bean, and the grind
-size. If there's only one bean of either type, the form selects it for you.
+never shown to customers. Each menu bean has an `initialGrindSize` for its own
+drinks: 100% or decaf. A 50% drink uses the starting point for the exact pair
+instead. Existing menu records with `grindSize` (or older bean fields like
+`fullCaffGrindSize`) still work; editing them saves `initialGrindSize`.
+Use **Add a blend** on the Menu tab to choose a caffeinated bean, a decaf bean,
+and an optional initial grind size. If there's only one bean of either type,
+the form selects it for you.
 Blend creation requires at least one explicitly caffeinated bean and one
 explicitly decaf bean; beans marked **Choose a type** aren't eligible until
 their type is assigned.
 Saved blends are listed with the current pair first and can be edited. If
-today's pair has no blend, the tab warns, and half-caff orders save a `null`
-grind size. Blends are saved in the menu container as:
+today's pair has no blend, it has no initial grind size. Blends are saved in
+the menu container as:
 
 ```json
 {
@@ -253,16 +252,14 @@ grind size. Blends are saved in the menu container as:
   "type": "halfCaffBlend",
   "caffeinatedBeanId": "peru-medium",
   "decafBeanId": "swiss-water-decaf",
-  "grindSize": 13
+  "initialGrindSize": 13
 }
 ```
 
-Each new order saves the beans its caffeine level uses in its `beans` field:
-100% saves the current caffeinated bean with its `grindSize`, decaf the current
-decaf bean with its `grindSize`, and 50% both beans (each with its `id`, name,
-and link, without a grind size). A 50% order also saves a `halfCaffBlend`
-snapshot of the current pair's blend, so later menu changes don't alter past
-orders (`grindSize` is `null` if that blend has no grind size yet):
+Each new order snapshots its beans in `beans`. Single-bean orders snapshot the
+bean's `initialGrindSize`, and half-caff orders snapshot the pair's
+`initialGrindSize` under `halfCaffBlend`. The actual `grindSize` starts unset
+and is saved separately when the barista chooses a setting:
 
 ```json
 "beans": {
@@ -273,16 +270,34 @@ orders (`grindSize` is `null` if that blend has no grind size yet):
   "id": "half-caff--peru-medium--swiss-water-decaf",
   "caffeinatedBeanId": "peru-medium",
   "decafBeanId": "swiss-water-decaf",
-  "grindSize": 13
+  "initialGrindSize": 13,
+  "grindSize": null
 }
 ```
 
-Later bean edits don't change past orders, and you can still group orders by
-bean. The admin page lists each order's beans with their grind sizes ("Grind
-12"), and half-caff orders show **Half-caff grind** with
-**Set**/**Edit** to change it for that order only. On the **Current order** tab,
-decaf and full-caff orders also show **Grind** with **Set**/**Edit**. Saving
-changes only that order's bean snapshot, not the menu bean; an empty value clears it.
+In **Manage → Menu**, enter an **Initial grind size** if you know a starting
+point, or leave it blank. **Preparing** opens grind history for orders with
+saved beans, even when the menu has an initial setting. If a grind is already
+saved on the order, it stays selected. Otherwise, the latest matching **Good
+shot** is prefilled, falling back to the initial setting if there is no Good
+shot. Confirm or adjust the grind before saving it to the order.
+On grinders where lower numbers mean finer, go lower to slow a fast,
+underextracted shot, or go higher to speed up a slow, overextracted shot.
+At **Ready**, the grind used is recorded in history even without a shot rating
+(**Good shot**, **Too fast**, or **Too slow**). The recorded grind stays the same
+if the order's grind is edited later.
+Current orders with saved beans also have a **Grind history** button, even when
+a grind size is already set. It shows the 10 latest recorded grind sizes,
+results, and dates for that bean or exact blend, including matching shots from
+past orders. The **Past orders** tab doesn't show the history button.
+Both history views suggest the grind from the latest **Good shot** on another
+order with the same bean or exact blend, even if it is older than the latest 10
+trials. **Use suggested grind** fills the Preparing input or saves it to the
+current order from the history dialog; it does not change the menu setting.
+Without a recorded Good shot, no grind setting is guessed.
+Choosing **Use this grind for future orders** is a separate, explicit action
+that updates the initial setting and can create a blend for the pair. Grind history and
+shot feedback aren't returned to customers, and they expire with the order.
 
 ## Admin page
 
@@ -528,14 +543,13 @@ repository root:
 node api/scripts/seed-cosmos-emulator.js
 ```
 
-The sample menu allows admin `+12345678901` and non-admin Developer
-`+12345678900`, and sets a sample caffeinated bean and a sample decaf bean as
-current. It also adds one sample order from Developer, `K-001` (a preparing
-half-caff latte with gingerbread creamer), and sets
-the order counter so the next order that day is `K-002`. Because Developer has an
-order in progress, opening `/` as Developer goes to `/orders/`; mark the order
-picked up on the admin page, then choose **See you latte** on the receipt (or
-cancel it) to place another.
+The sample menu allows an admin account (printed by `npm run setup`) and a
+non-admin Developer account, and sets a sample caffeinated bean and a sample
+decaf bean as current. The half-caff blend has an initial grind of 13.
+Developer has two sample orders: `K-001` is completed with a **Good shot** at
+grind 14, and `K-002` is a received half-caff latte with gingerbread creamer
+and no chosen grind. Open **Preparing** on `K-002` to see history suggest 14
+instead of the initial 13. The next order that day is `K-003`.
 
 `npm run dev:all` in any terminal starts the Cosmos emulator container, Azurite (data in
 `.azurite/`), the Functions API, and the site with labeled output in one
@@ -848,6 +862,13 @@ as a rejected phone check:
 updates one. `from` is optional; the change returns 409 if the order no longer
 has that status, and without `from` a cancelled order can't be changed
 (reopen it with `"from": "cancelled"`).
+Moving from Preparing to Ready can include `shotResult` (`good`, `too-fast`,
+or `too-slow`) and the order's `preparedGrindSize`.
+`GET /api/manage/orders/{id}/grind-history` returns `{ lastGood, recent }`
+for that order's bean or exact half-caff pair. Each entry contains
+`grindSize`, `result` (possibly `null`), and `at`.
+`lastGood` excludes the selected order; `recent` includes it if it is among the
+latest 10 trials, ordered newest first.
 `POST /api/manage/orders/{id}/complete` (no body) completes a picked-up order
 and returns `{ order }` with `isCompleted: true`. It records a `completed`
 history entry with `by: "admin"` without changing the `picked-up` status or
@@ -859,8 +880,8 @@ the admin-only `note` remains separate.
 `PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
 admin-only note (an empty string or `null` clears it).
 `PUT /api/manage/half-caff-blends` with
-`{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "grindSize": 13 }`
-sets a pair's half-caff grind.
+`{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "initialGrindSize": 13 }`
+sets a pair's initial grind.
 `PUT /api/manage/orders/{id}/half-caff-grind` with `{ "halfCaffGrindSize": 13 }`
 sets the order's `halfCaffBlend.grindSize` without changing the menu blend
 (`null` clears it; non-half-caff orders return 400).
@@ -872,7 +893,10 @@ a saved bean return 400). Both grind endpoints accept numbers or text up to 40 c
 `currentBeanIds` is `{ caffeinated, decaf }`;
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
 its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
-`grindSize`; `PUT /api/manage/current-bean` with
+`initialGrindSize`. `PUT /api/manage/beans/{id}/grind` updates a bean's
+initial setting without changing existing orders; send `caffeine` and
+`initialGrindSize`. Menu writes also accept the legacy `grindSize` field.
+`PUT /api/manage/current-bean` with
 `{ "caffeine": "decaf", "beanId": "..." }` sets the current bean of that type,
 or takes it off the menu when `beanId` is `null`; `POST /api/manage/phones` with
 `{ "phone": "+12345678900", "name": "Alex Doe", "isAdmin": false }` allows a

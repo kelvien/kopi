@@ -38,7 +38,7 @@ function memoryRepository() {
       const existing = documents.get(orderId);
       if (!existing) return undefined;
       const keys = path.slice(1).split('/');
-      const parent = keys.slice(0, -1).reduce((value, key) => value[key], existing);
+      const parent = keys.slice(0, -1).reduce((current, key) => current[key], existing);
       parent[keys.at(-1)] = size;
       return existing;
     },
@@ -215,7 +215,7 @@ test('lists the beans each order used, including orders saved before bean types'
     [],
     [{ type: 'decaf', id: 'swiss', name: 'Swiss Decaf', grindSize: 16 }],
   ]);
-  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.halfCaffGrindSize), [9, null, null, null]);
+  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.halfCaffGrindSize), [9, 14, null, null]);
 });
 
 test('admins can add, change, and clear an order note that customers never see', async () => {
@@ -239,12 +239,17 @@ test('admins can add, change, and clear an order note that customers never see',
 
 test('admins set one half-caff grind size on half-caff orders only', async () => {
   const repository = memoryRepository();
-  repository.documents.get(id).caffeine = 1;
-  repository.documents.get(id).beans = { caffeinated: { id: 'peru', name: 'Peru' }, decaf: { id: 'swiss', name: 'Swiss' } };
+  Object.assign(repository.documents.get(id), {
+    caffeine: 1,
+    status: 'picked-up',
+    isCompleted: true,
+    beans: { caffeinated: { id: 'peru', name: 'Peru' }, decaf: { id: 'swiss', name: 'Swiss' } },
+  });
   repository.documents.get(id).halfCaffBlend = { id: 'half-caff--peru--swiss', caffeinatedBeanId: 'peru', decafBeanId: 'swiss', grindSize: 13 };
   const saved = await setHalfCaffGrindSize(id, { halfCaffGrindSize: ' 9 ' }, repository);
   assert.equal(saved.status, 200);
   assert.equal(saved.jsonBody.order.halfCaffGrindSize, 9);
+  assert.equal(saved.jsonBody.order.status, 'picked-up');
   // Only this order's snapshot changes; the rest of the blend snapshot is kept.
   assert.deepEqual(repository.documents.get(id).halfCaffBlend, {
     id: 'half-caff--peru--swiss', caffeinatedBeanId: 'peru', decafBeanId: 'swiss', grindSize: 9,
@@ -265,13 +270,23 @@ test('admins change and clear decaf and full-caff order snapshots without changi
     const repository = memoryRepository();
     const menuBean = { id: 'bean', name: 'Coffee', url: 'https://example.com', grindSize: 12 };
     const existing = repository.documents.get(id);
-    Object.assign(existing, { caffeine, beans: { [type]: { ...menuBean } }, statusHistory: [{ status: 'received', at: order.createdAt }] });
+    const recordedShot = { grindSize: 12, result: 'good', at: order.createdAt };
+    Object.assign(existing, {
+      caffeine,
+      beans: { [type]: { ...menuBean, experimental: true } },
+      grindTrial: { ...recordedShot, experimental: true },
+      status: 'picked-up',
+      isCompleted: true,
+      statusHistory: [{ status: 'received', at: order.createdAt }],
+    });
     const original = structuredClone(existing);
 
     const saved = await setOrderGrindSize(id.toUpperCase(), { grindSize: ' 9.5 ' }, repository);
     assert.equal(saved.status, 200);
     assert.equal(saved.jsonBody.order.beans[0].grindSize, 9.5);
-    assert.deepEqual(existing, { ...original, beans: { [type]: { ...menuBean, grindSize: 9.5 } } });
+    assert.deepEqual(saved.jsonBody.order.shotFeedback, recordedShot);
+    assert.equal('experimental' in saved.jsonBody.order.beans[0], false);
+    assert.deepEqual(existing, { ...original, beans: { [type]: { ...original.beans[type], grindSize: 9.5 } } });
     assert.equal(menuBean.grindSize, 12);
     assert.equal((await setOrderGrindSize(id, { grindSize: ' fine ' }, repository)).jsonBody.order.beans[0].grindSize, 'fine');
     assert.equal((await setOrderGrindSize(id, { grindSize: '' }, repository)).jsonBody.order.beans[0].grindSize, null);

@@ -2,7 +2,7 @@ import { app } from '@azure/functions';
 import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
-  completeOrder, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
+  completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, statusChangeCondition,
   updateOrderStatus,
 } from './admin.js';
 import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowed-phones.js';
@@ -11,7 +11,7 @@ import { getEmulatorOptions } from './cosmos-emulator.js';
 import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
 import {
   addPhone, createBean, createCreamer, getMenu, removePhone, setCreamerAvailability, setCurrentBean, setHalfCaffBlend,
-  updateBean, updateCreamer, updatePhone,
+  setBeanGrindSize, updateBean, updateCreamer, updatePhone,
 } from './menu-admin.js';
 import {
   cancelCondition, cancelOwnOrder, completeOwnOrder, createOrder, listActiveOrders, nextOrderNumber,
@@ -74,6 +74,18 @@ function repository(setting) {
         .fetchAll();
       return resources;
     },
+    listGrindTrials: async (key, limit, goodShotExcludingId) => {
+      const filter = goodShotExcludingId === undefined ? '' : "AND c.id != @excludeId AND c.grindTrial.result = 'good'";
+      const parameters = [{ name: '@key', value: key }, { name: '@limit', value: limit }];
+      if (goodShotExcludingId !== undefined) parameters.push({ name: '@excludeId', value: goodShotExcludingId });
+      const { resources } = await container.items.query({
+        query: `SELECT TOP @limit VALUE c.grindTrial FROM c
+          WHERE c.grindTrial.key = @key ${filter}
+          ORDER BY c.grindTrial.at DESC`,
+        parameters,
+      }).fetchAll();
+      return resources;
+    },
     listActive: async () => {
       const { resources } = await container.items
         .query("SELECT c.number, c.customer, c.coffee, c.caffeine, c.creamer, c.status, c.createdAt FROM c WHERE c.status IN ('received', 'preparing', 'ready') ORDER BY c.createdAt ASC")
@@ -102,17 +114,21 @@ function repository(setting) {
         .fetchAll();
       return resources.length > 0;
     },
-    updateStatus: async (id, status, updatedAt, from) => {
+    updateStatus: async (id, status, updatedAt, from, grindUpdate) => {
+      const operations = [
+        { op: 'set', path: '/status', value: status },
+        { op: 'set', path: '/updatedAt', value: updatedAt },
+        // Every order is created with statusHistory, so appending is safe.
+        { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt } },
+      ];
+      let condition = statusChangeCondition(from);
+      if (grindUpdate) {
+        // The grind must still match the order version used to record the shot.
+        condition += ` AND c._etag = ${JSON.stringify(grindUpdate.etag)}`;
+        if (grindUpdate.trial) operations.push({ op: 'set', path: '/grindTrial', value: grindUpdate.trial });
+      }
       try {
-        const { resource } = await container.item(id, id).patch({
-          condition: statusChangeCondition(from),
-          operations: [
-            { op: 'set', path: '/status', value: status },
-            { op: 'set', path: '/updatedAt', value: updatedAt },
-            // Every order is created with statusHistory, so appending is safe.
-            { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt } },
-          ],
-        });
+        const { resource } = await container.item(id, id).patch({ condition, operations });
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
@@ -178,8 +194,9 @@ function repository(setting) {
       }
     },
     setGrindSize: async (id, path, size) => {
+      const operations = [{ op: 'set', path, value: size }];
       try {
-        const { resource } = await container.item(id, id).patch([{ op: 'set', path, value: size }]);
+        const { resource } = await container.item(id, id).patch(operations);
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
@@ -566,6 +583,13 @@ app.http('manageOrderNote', {
   ))),
 });
 
+app.http('manageOrderGrindHistory', {
+  route: 'manage/orders/{id}/grind-history',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: adminHandler((request) => getGrindHistory(request.params.id, repository('COSMOS_CONTAINER'))),
+});
+
 app.http('manageOrderComplete', {
   route: 'manage/orders/{id}/complete',
   methods: ['POST'],
@@ -667,6 +691,15 @@ app.http('manageBean', {
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
     updateBean(request.params.id, body, repository('COSMOS_MENU_CONTAINER'))
+  ))),
+});
+
+app.http('manageBeanGrind', {
+  route: 'manage/beans/{id}/grind',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => (
+    setBeanGrindSize(request.params.id, body, repository('COSMOS_MENU_CONTAINER'))
   ))),
 });
 

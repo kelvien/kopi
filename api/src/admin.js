@@ -4,6 +4,8 @@ import { publicOrderCreamer } from './creamers.js';
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
 export const maxNoteLength = 500;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const shotResults = new Set(['good', 'too-fast', 'too-slow']);
+const orderNotFound = { status: 404, jsonBody: { error: 'Order not found.' } };
 const orderChanged = {
   status: 409,
   jsonBody: { error: 'This order changed since you loaded it. Refresh and try again.' },
@@ -48,15 +50,60 @@ function adminBeans(order) {
   }
   if (!order.bean) return [];
   const beans = [{
-    type: 'caffeinated',
+    type: order.caffeine === 0 ? 'decaf' : 'caffeinated',
     id: order.bean.id ?? null,
     name: order.bean.name,
     grindSize: order.bean[legacyGrindKeys[order.caffeine]] ?? null,
   }];
   if (order.caffeine === 1 && order.bean.decafBean) {
-    beans.push({ type: 'decaf', id: order.bean.decafBean.id ?? null, name: order.bean.decafBean.name, grindSize: null });
+    beans.push({
+      type: 'decaf',
+      id: order.bean.decafBean.id ?? null,
+      name: order.bean.decafBean.name,
+      grindSize: null,
+    });
   }
   return beans;
+}
+
+function halfCaffGrindSize(order) {
+  // An explicitly cleared snapshot takes precedence over older field names.
+  return order.halfCaffBlend?.grindSize !== undefined
+    ? order.halfCaffBlend.grindSize
+    : order.beans?.halfCaffGrindSize ?? order.bean?.halfCaffGrindSize ?? null;
+}
+
+function singleBeanGrindPath(order) {
+  const type = order.caffeine === 0 ? 'decaf' : 'caffeinated';
+  if (order.beans?.[type]) {
+    return `/beans/${type}/grindSize`;
+  }
+  if (!order.beans && order.bean) {
+    return `/bean/${legacyGrindKeys[order.caffeine]}`;
+  }
+  return null;
+}
+
+export function orderGrind(order) {
+  const beans = adminBeans(order);
+  if (order.caffeine === 1) {
+    const caffeinatedId = order.halfCaffBlend?.caffeinatedBeanId ?? beans.find((bean) => bean.type === 'caffeinated')?.id;
+    const decafId = order.halfCaffBlend?.decafBeanId ?? beans.find((bean) => bean.type === 'decaf')?.id;
+    return {
+      key: caffeinatedId && decafId ? JSON.stringify([1, caffeinatedId, decafId]) : null,
+      size: grindSize(halfCaffGrindSize(order)),
+    };
+  }
+  const type = order.caffeine === 0 ? 'decaf' : 'caffeinated';
+  const bean = order.beans ? beans.find((entry) => entry.type === type) : beans[0];
+  return {
+    key: bean?.id ? JSON.stringify([order.caffeine, bean.id]) : null,
+    size: grindSize(bean?.grindSize),
+  };
+}
+
+function grindTrialSummary(trial) {
+  return { grindSize: trial.grindSize, result: trial.result, at: trial.at };
 }
 
 export function adminOrder(order) {
@@ -74,8 +121,11 @@ export function adminOrder(order) {
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
     beans: adminBeans(order),
-    // Some earlier half-caff orders saved the grind as beans.halfCaffGrindSize.
-    halfCaffGrindSize: order.caffeine === 1 ? order.halfCaffBlend?.grindSize ?? order.beans?.halfCaffGrindSize ?? null : null,
+    initialGrindSize: grindSize(order.caffeine === 1
+      ? order.halfCaffBlend?.initialGrindSize
+      : order.beans?.[order.caffeine === 0 ? 'decaf' : 'caffeinated']?.initialGrindSize),
+    halfCaffGrindSize: order.caffeine === 1 ? halfCaffGrindSize(order) : null,
+    shotFeedback: order.grindTrial?.result ? grindTrialSummary(order.grindTrial) : null,
     note: typeof order.note === 'string' && order.note ? order.note : null,
     customerNote: typeof order.customerNote === 'string' && order.customerNote ? order.customerNote : null,
     photoId: order.photo?.id ?? null,
@@ -89,6 +139,24 @@ export async function listOrders(repository) {
   return { status: 200, jsonBody: { orders: fifo.map(adminOrder) } };
 }
 
+export async function getGrindHistory(id, repository) {
+  if (typeof id !== 'string' || !uuid.test(id)) return orderNotFound;
+  const order = await repository.read(id.toLowerCase());
+  if (!order) return orderNotFound;
+  const { key } = orderGrind(order);
+  const [[lastGood], recent] = key ? await Promise.all([
+    repository.listGrindTrials(key, 1, order.id),
+    repository.listGrindTrials(key, 10),
+  ]) : [[], []];
+  return {
+    status: 200,
+    jsonBody: {
+      lastGood: lastGood ? grindTrialSummary(lastGood) : null,
+      recent: recent.map(grindTrialSummary),
+    },
+  };
+}
+
 // Cosmos patch condition for an admin status change; from is a validated status, never free text.
 export function statusChangeCondition(from) {
   if (from === undefined) return "FROM c WHERE c.status != 'cancelled'";
@@ -98,7 +166,7 @@ export function statusChangeCondition(from) {
 
 export async function updateOrderStatus(id, body, repository, notifyCustomer = async () => {}) {
   if (typeof id !== 'string' || !uuid.test(id)) {
-    return { status: 404, jsonBody: { error: 'Order not found.' } };
+    return orderNotFound;
   }
   if (!body || typeof body !== 'object' || !orderStatuses.includes(body.status)) {
     return { status: 400, jsonBody: { error: `Status must be one of: ${orderStatuses.join(', ')}.` } };
@@ -106,17 +174,55 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   if (body.from !== undefined && !orderStatuses.includes(body.from)) {
     return { status: 400, jsonBody: { error: `From must be one of: ${orderStatuses.join(', ')}.` } };
   }
+  const { status, shotResult, finalizedGrind, preparedGrindSize } = body;
+  if (shotResult !== undefined && !shotResults.has(shotResult)) {
+    return { status: 400, jsonBody: { error: 'Choose a valid shot result.' } };
+  }
+  if (finalizedGrind !== undefined && typeof finalizedGrind !== 'boolean') {
+    return { status: 400, jsonBody: { error: 'Finalized grind must be true or false.' } };
+  }
+  const recordsGrindChoice = shotResult !== undefined || finalizedGrind === true;
+  const finishingPreparation = status === 'ready' && (body.from === 'preparing' || body.from === undefined);
+  if (recordsGrindChoice && !finishingPreparation) {
+    return { status: 400, jsonBody: { error: 'Shot results and grind finalization are only available when moving from Preparing to Ready.' } };
+  }
+  id = id.toLowerCase();
+  const at = new Date().toISOString();
+  let from = body.from;
+  let grindUpdate;
+  if (finishingPreparation) {
+    const existing = await repository.read(id);
+    if (!existing) return orderNotFound;
+    if (existing.status === 'preparing') {
+      from = 'preparing';
+      const { key, size } = orderGrind(existing);
+      if (recordsGrindChoice && (!key || size === null)) {
+        return { status: 400, jsonBody: { error: 'Save a grind size for the bean or blend before recording a shot result or finalizing.' } };
+      }
+      if (recordsGrindChoice && size !== grindSize(preparedGrindSize)) return orderChanged;
+      // Skipping a rating after reopening an order should not erase a previously rated shot.
+      const recordTrial = key && size !== null && (shotResult !== undefined || !existing.grindTrial?.result);
+      if (recordsGrindChoice || recordTrial) {
+        grindUpdate = {
+          etag: existing._etag,
+          ...(recordTrial && { trial: { key, grindSize: size, result: shotResult ?? null, at } }),
+        };
+      }
+    } else if (recordsGrindChoice || from === 'preparing') {
+      return orderChanged;
+    }
+  }
   // The change applies only if the order still has the status the admin saw (from). Without from, a
   // cancelled order is never changed, so a stale request can't revive an order the customer cancelled;
   // reopening needs from: 'cancelled'.
   let order;
   try {
-    order = await repository.updateStatus(id.toLowerCase(), body.status, new Date().toISOString(), body.from);
+    order = await repository.updateStatus(id, status, at, from, grindUpdate);
   } catch (error) {
     if (error.code !== 412) throw error;
     return orderChanged;
   }
-  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  if (!order) return orderNotFound;
   // The status change is already saved, so a failed notification must not fail the request.
   try {
     await notifyCustomer(order);
@@ -178,9 +284,7 @@ export async function setOrderGrindSize(id, body, repository) {
   if (![0, 2].includes(existing.caffeine)) {
     return { status: 400, jsonBody: { error: 'Use the half-caff grind size for half-caff orders.' } };
   }
-  const type = existing.caffeine === 0 ? 'decaf' : 'caffeinated';
-  const path = existing.beans?.[type] ? `/beans/${type}/grindSize`
-    : !existing.beans && existing.bean ? `/bean/${legacyGrindKeys[existing.caffeine]}` : null;
+  const path = singleBeanGrindPath(existing);
   if (!path) {
     return { status: 400, jsonBody: { error: 'This order has no saved bean to update.' } };
   }
@@ -207,7 +311,10 @@ export async function setHalfCaffGrindSize(id, body, repository) {
   const blend = existing.halfCaffBlend && typeof existing.halfCaffBlend === 'object'
     ? existing.halfCaffBlend
     : { id: null, caffeinatedBeanId: existing.beans?.caffeinated?.id ?? null, decafBeanId: existing.beans?.decaf?.id ?? null };
-  const order = await repository.setHalfCaffBlend(existing.id, { ...blend, grindSize: size });
+  const order = await repository.setHalfCaffBlend(existing.id, {
+    ...blend,
+    grindSize: size,
+  });
   if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }

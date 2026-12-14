@@ -17,7 +17,7 @@ import {
 } from '../api-client';
 
 const coffeeBrown = '#795332';
-const emptyBean = { name: '', url: '', caffeine: '', grindSize: '' };
+const emptyBean = { name: '', url: '', caffeine: '', initialGrindSize: '' };
 const emptyFlavor = { flavor: '', manufacturer: '', available: false };
 const caffeineTypes = [
   { value: 'caffeinated', label: 'Caffeinated' },
@@ -65,7 +65,12 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
           />
           {!draft.caffeine && <Text size="xs" c="dimmed">Choose caffeinated or decaf.</Text>}
         </Stack>
-        <TextInput label="Grind size" maxLength={40} {...field('grindSize')} />
+        <TextInput
+          label="Initial grind size (optional)"
+          description="Starting point when there is no Good shot in grind history."
+          maxLength={40}
+          {...field('initialGrindSize')}
+        />
         <Group gap="xs">
           <Button type="submit" size="xs" color={coffeeBrown} loading={busy} disabled={!draft.caffeine}>{submitLabel}</Button>
           {onCancel && <Button size="xs" variant="subtle" color="gray" onClick={onCancel}>Cancel</Button>}
@@ -115,7 +120,7 @@ function FlavorForm({ initial, submitLabel, onSubmit, onCancel }) {
 }
 
 // One caffeinated + decaf pair and the grind size for mixing them.
-function BlendRow({ caffeinated, decaf, grindSize, current, onSave }) {
+function BlendRow({ caffeinated, decaf, initialGrindSize, current, onSave }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -136,14 +141,14 @@ function BlendRow({ caffeinated, decaf, grindSize, current, onSave }) {
             {current && <Badge color="green" variant="light">Current</Badge>}
           </Group>
           {!editing && (
-            <Text size="sm" c="dimmed">Half-caff grind {grindSize == null ? 'not set' : <b>{grindSize}</b>}</Text>
+            <Text size="sm" c="dimmed">Initial grind size: {initialGrindSize == null ? 'not set' : <b>{initialGrindSize}</b>}</Text>
           )}
         </Stack>
         {editing ? (
           <form onSubmit={save}>
             <Group gap="xs" align="flex-end" wrap="nowrap">
               <TextInput
-                label="Half-caff grind"
+                label="Initial grind size (optional)"
                 size="xs"
                 maxLength={40}
                 value={text}
@@ -158,9 +163,9 @@ function BlendRow({ caffeinated, decaf, grindSize, current, onSave }) {
           <Button
             size="xs"
             variant="default"
-            onClick={() => { setText(grindSize == null ? '' : String(grindSize)); setEditing(true); }}
+            onClick={() => { setText(initialGrindSize == null ? '' : String(initialGrindSize)); setEditing(true); }}
           >
-            {grindSize == null ? 'Set grind' : 'Edit'}
+            {initialGrindSize == null ? 'Set grind' : 'Edit'}
           </Button>
         )}
       </Group>
@@ -172,7 +177,7 @@ function BlendRow({ caffeinated, decaf, grindSize, current, onSave }) {
 function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
   const [selectedCaffeinatedId, setSelectedCaffeinatedId] = useState(null);
   const [selectedDecafId, setSelectedDecafId] = useState(null);
-  const [grindSize, setGrindSize] = useState('');
+  const [initialGrindSize, setInitialGrindSize] = useState('');
   const [busy, setBusy] = useState(false);
 
   const selectedBeanId = (beans, id) => {
@@ -188,10 +193,10 @@ function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
     event.preventDefault();
     if (!canSubmit || busy) return;
     setBusy(true);
-    if (await onAdd(caffeinatedBeanId, decafBeanId, grindSize.trim())) {
+    if (await onAdd(caffeinatedBeanId, decafBeanId, initialGrindSize.trim())) {
       setSelectedCaffeinatedId(null);
       setSelectedDecafId(null);
-      setGrindSize('');
+      setInitialGrindSize('');
     }
     setBusy(false);
   }
@@ -219,10 +224,11 @@ function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
           allowDeselect={false}
         />
         <TextInput
-          label="Half-caff grind"
+          label="Initial grind size (optional)"
+          description="Starting point for this pair when there is no Good shot in grind history."
           maxLength={40}
-          value={grindSize}
-          onChange={(event) => setGrindSize(event.currentTarget.value)}
+          value={initialGrindSize}
+          onChange={(event) => setInitialGrindSize(event.currentTarget.value)}
         />
         {exists && <Text size="xs" c="red">That pair already has a blend. Edit it above.</Text>}
         <Group gap="xs">
@@ -346,8 +352,8 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
     setPhoneBusy(false);
   }
 
-  const saveBlend = (caffeinatedBeanId, decafBeanId, grindSize) => run(async () => {
-    const blend = await setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, grindSize || null);
+  const saveBlend = (caffeinatedBeanId, decafBeanId, initialGrindSize) => run(async () => {
+    const blend = await setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, initialGrindSize || null);
     setMenu((current) => ({
       ...current,
       blends: [
@@ -432,7 +438,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                         {current && <Badge color="green" variant="light">Current</Badge>}
                       </Group>
                       <Text size="sm" c="dimmed">
-                        Grind {bean.grindSize ?? '—'}
+                        Initial grind size: {bean.initialGrindSize ?? 'not set'}
                       </Text>
                     </Stack>
                     <Group gap="xs" wrap="nowrap">
@@ -462,8 +468,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
 
           <Title order={2} mt="md">Half-caff blends</Title>
           <Text size="sm" c="dimmed">
-            50% drinks mix a caffeinated and a decaf bean, so each pair has its own grind size. Half-caff orders save the
-            grind of the current pair; you can still change it on an order.
+            Each half-caff pair has its own initial grind size. Choose the actual grind for the order when you start preparing.
           </Text>
           {(() => {
             const caffeinatedBeans = menu.beans.filter((bean) => bean.caffeine === 'caffeinated');
@@ -484,17 +489,17 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                 {currentMissing && (
                   <Alert color="yellow">
                     Today&apos;s beans ({nameOf(menu.currentBeanIds.caffeinated)} + {nameOf(menu.currentBeanIds.decaf)}) have
-                    no blend, so half-caff orders won&apos;t get a grind size.
+                    no saved blend, so there is no initial grind size for this pair.
                   </Alert>
                 )}
                 {blends.map((blend) => (
                   <BlendRow
-                    key={blend.id}
+                    key={`${blend.caffeinatedBeanId}:${blend.decafBeanId}`}
                     caffeinated={beanOf(blend.caffeinatedBeanId)}
                     decaf={beanOf(blend.decafBeanId)}
                     current={isCurrent(blend)}
-                    grindSize={blend.grindSize ?? null}
-                    onSave={(grindSize) => saveBlend(blend.caffeinatedBeanId, blend.decafBeanId, grindSize)}
+                    initialGrindSize={blend.initialGrindSize}
+                    onSave={(size) => saveBlend(blend.caffeinatedBeanId, blend.decafBeanId, size)}
                   />
                 ))}
                 <Card withBorder padding="md">

@@ -72,6 +72,9 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 
 .phone-check-overlay {
   --latte-surface-height: clamp(72px, 12vh, 120px);
+  --latte-final-fill: 80%;
+  /* The SVG's wave sits at y=4 in its 24-unit viewBox. */
+  --latte-surface-offset: calc(var(--latte-surface-height) * 5 / 6);
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -117,8 +120,7 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 
 .phone-check-overlay[data-stage='success'] .phone-check-overlay__fill,
 .phone-check-overlay[data-stage='full'] .phone-check-overlay__fill {
-  /* Leave room for the wave crest, which sits above the fill. */
-  transform: translateY(var(--latte-surface-height));
+  transform: translateY(calc(100% - var(--latte-final-fill) + var(--latte-surface-offset)));
 }
 
 /* Reveal the page underneath as the coffee drains. */
@@ -147,7 +149,7 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 
 .phone-check-overlay[data-stage='success'] .phone-check-overlay__message,
 .phone-check-overlay[data-stage='full'] .phone-check-overlay__message {
-  top: calc(50% - var(--latte-surface-height) / 2);
+  top: calc(var(--latte-final-fill) / 2 - var(--latte-surface-offset));
 }
 
 @keyframes brewing-pulse {

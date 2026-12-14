@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Alert, Badge, Button, Card, Container, Group, Stack, Tabs, Text, Textarea, TextInput, Title,
+  Alert, Badge, Button, Card, Container, Group, Modal, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl, updateAdminHalfCaffGrind, updateAdminOrderGrind,
-  updateAdminOrderNote, updateAdminOrderStatus, uploadAdminOrderPhoto,
+  apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl, setAdminBeanGrind, setAdminHalfCaffBlend,
+  updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus, uploadAdminOrderPhoto,
 } from '../api-client';
 import CancelOrderDialog from '../cancel-order-dialog';
 import MenuManager from './menu-manager';
-import ReadyPhotoDialog from './ready-photo';
+import ReadyPhotoDialog, { shotResultLabels } from './ready-photo';
+import GrindHistory, { useGrindHistory } from './grind-history';
 import DevPhoneReset from '../dev-phone-reset';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import { describeCreamer } from '../orders/describe-order';
@@ -57,6 +58,25 @@ function actionsFor(order) {
 const coffees = { latte: 'Latte', cortado: 'Cortado' };
 const caffeineLevels = ['Decaf', '50% caffeine', '100% caffeine'];
 
+function orderBean(order) {
+  return order.beans.find((bean) => bean.type === (order.caffeine === 0 ? 'decaf' : 'caffeinated'));
+}
+
+function savedOrderGrind(order) {
+  if (order.caffeine === 1) {
+    const caffeinated = order.beans.find((bean) => bean.type === 'caffeinated');
+    const decaf = order.beans.find((bean) => bean.type === 'decaf');
+    if (!caffeinated?.id || !decaf?.id || order.halfCaffGrindSize == null) return null;
+    return {
+      caffeinatedId: caffeinated.id,
+      decafId: decaf.id,
+      size: order.halfCaffGrindSize,
+    };
+  }
+  const bean = orderBean(order);
+  return bean?.id && bean.grindSize != null ? { beanId: bean.id, type: bean.type, size: bean.grindSize } : null;
+}
+
 function formatDuration(ms) {
   const totalSeconds = Math.round(ms / 1000);
   const minutes = Math.floor(totalSeconds / 60);
@@ -88,7 +108,15 @@ function OrderGrind({ label, value, saving, onSave }) {
     return (
       <form onSubmit={save}>
         <Group gap="xs" align="flex-end">
-          <TextInput label={label} size="xs" maxLength={40} value={text} onChange={(event) => setText(event.currentTarget.value)} data-autofocus />
+          <TextInput
+            label={label}
+            description="Changes this order only."
+            size="xs"
+            maxLength={40}
+            value={text}
+            onChange={(event) => setText(event.currentTarget.value)}
+            data-autofocus
+          />
           <Button type="submit" size="xs" color={coffeeBrown} loading={saving}>Save</Button>
           <Button size="xs" variant="subtle" color="gray" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
         </Group>
@@ -103,6 +131,71 @@ function OrderGrind({ label, value, saving, onSave }) {
         {value == null ? 'Set' : 'Edit'}
       </Button>
     </Group>
+  );
+}
+
+function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm, onUnauthorized }) {
+  const [draft, setDraft] = useState(null);
+  const grindHistory = useGrindHistory(admin, order.id, onUnauthorized);
+  const savedGrind = order.caffeine === 1 ? order.halfCaffGrindSize : orderBean(order)?.grindSize;
+  const startingGrind = savedGrind ?? grindHistory.history?.lastGood?.grindSize ?? order.initialGrindSize;
+  const grindSize = draft ?? String(startingGrind ?? '');
+  const waitingForSuggestion = !grindHistory.history && !grindHistory.error && draft === null && savedGrind == null;
+  const canSubmit = !saving && !waitingForSuggestion && !!grindSize.trim();
+
+  async function submit(event) {
+    event.preventDefault();
+    if (canSubmit) await onConfirm(grindSize.trim());
+  }
+
+  return (
+    <Modal opened onClose={saving ? () => {} : onClose} title="Record the grind size" centered>
+      <form onSubmit={submit}>
+        <Stack gap="sm">
+          <Text size="sm">Choose the grind size for {order.number ?? 'this order'}. This only changes the order.</Text>
+          {order.initialGrindSize != null && (
+            <Text size="sm" c="dimmed">Initial grind size: {order.initialGrindSize}</Text>
+          )}
+          <TextInput
+            label="Grind size"
+            description="If lower numbers mean finer on your grinder: go lower to slow a fast, underextracted shot; go higher to speed up a slow, overextracted shot."
+            maxLength={40}
+            required
+            value={grindSize}
+            disabled={saving}
+            onChange={(event) => setDraft(event.currentTarget.value)}
+            data-autofocus
+          />
+          <GrindHistory {...grindHistory} onSelect={setDraft} saving={saving} />
+          {error && <Alert color="red" role="alert">{error}</Alert>}
+          <Group justify="flex-end">
+            <Button variant="subtle" color="gray" disabled={saving} onClick={onClose}>Cancel</Button>
+            <Button type="submit" color={coffeeBrown} loading={saving} disabled={!canSubmit}>Save &amp; start preparing</Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  );
+}
+
+function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, onUnauthorized }) {
+  const grindHistory = useGrindHistory(admin, order.id, onUnauthorized);
+  return (
+    <Modal
+      opened
+      onClose={onClose}
+      title="Grind history"
+      closeButtonProps={{ 'aria-label': 'Close grind history' }}
+      centered
+      size="lg"
+    >
+      <Stack gap="sm">
+        <Text size="sm" fw={600}>{order.beans.map((bean) => bean.name).join(' + ')}</Text>
+        <Text size="sm" c="dimmed">The 10 most recent recorded shots for this bean or exact blend.</Text>
+        {error && <Alert color="red" role="alert">{error}</Alert>}
+        <GrindHistory {...grindHistory} onSelect={onSelect} saving={saving} />
+      </Stack>
+    </Modal>
   );
 }
 
@@ -169,8 +262,13 @@ export default function AdminApp() {
   const [tab, setTab] = useState('current');
   const [orderToCancel, setOrderToCancel] = useState(null);
   const [photoAction, setPhotoAction] = useState(null);
+  const [preparingOrderId, setPreparingOrderId] = useState(null);
+  const [historyOrderId, setHistoryOrderId] = useState(null);
   const photoOrderId = photoAction?.id;
   const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
+  const photoGrind = photoAction?.ready && photoOrder?.status === 'preparing' ? savedOrderGrind(photoOrder) : null;
+  const preparingOrder = orders?.find((order) => order.id === preparingOrderId) ?? null;
+  const historyOrder = orders?.find((order) => order.id === historyOrderId) ?? null;
   const orderTab = orderTabs[tab];
   // Current orders are served oldest first (the API's order); past orders show the most recent first.
   const visibleOrders = orders && orderTab && (() => {
@@ -240,6 +338,27 @@ export default function AdminApp() {
     return saveOrder(id, () => updateAdminOrderStatus(admin, id, status, from));
   }
 
+  async function confirmPreparingGrind(grindSize) {
+    if (!preparingOrder) return false;
+    const { id, caffeine, status } = preparingOrder;
+    const updateGrind = caffeine === 1
+      ? () => updateAdminHalfCaffGrind(admin, id, grindSize)
+      : () => updateAdminOrderGrind(admin, id, grindSize);
+    if (!await saveOrder(id, updateGrind)) return false;
+    const started = await changeStatus(id, 'preparing', status);
+    if (started) setPreparingOrderId(null);
+    return started;
+  }
+
+  async function applySuggestedGrind(grindSize) {
+    if (!historyOrder) return;
+    const { id, caffeine } = historyOrder;
+    const saved = await saveOrder(id, () => caffeine === 1
+      ? updateAdminHalfCaffGrind(admin, id, grindSize)
+      : updateAdminOrderGrind(admin, id, grindSize));
+    if (saved) setHistoryOrderId((current) => current === id ? null : current);
+  }
+
   function confirmCancellation() {
     if (!orderToCancel) return;
     setOrderToCancel(null);
@@ -262,10 +381,22 @@ export default function AdminApp() {
     }
   }
 
-  async function markPhotoOrderReady() {
+  async function markPhotoOrderReady(finalizedGrind, shotResult) {
+    if (!photoOrder) return false;
     const id = photoOrderId;
-    setPhotoAction(null);
-    await changeStatus(id, 'ready');
+    const markedReady = await saveOrder(id, async () => {
+      if (finalizedGrind) {
+        if (photoGrind.beanId) await setAdminBeanGrind(admin, photoGrind.beanId, photoGrind.type, photoGrind.size);
+        else await setAdminHalfCaffBlend(admin, photoGrind.caffeinatedId, photoGrind.decafId, photoGrind.size);
+      }
+      return updateAdminOrderStatus(admin, id, 'ready', photoOrder.status, {
+        shotResult,
+        finalizedGrind,
+        preparedGrindSize: photoGrind?.size,
+      });
+    });
+    if (markedReady) setPhotoAction(null);
+    return markedReady;
   }
 
   // Saves an order change; returns whether it was saved.
@@ -343,10 +474,20 @@ export default function AdminApp() {
                             </Group>
                             <Text size="sm">{describe(order)}</Text>
                             {order.beans.map((bean) => (
-                              <Text key={bean.type} size="sm">
-                                {bean.name}{bean.type === 'decaf' && ' (decaf)'}
-                                {bean.grindSize != null && !(tab === 'current' && order.caffeine !== 1) && <> · Grind <b>{bean.grindSize}</b></>}
-                              </Text>
+                              <Stack key={bean.type} gap={2}>
+                                <Text size="sm">{bean.name}{bean.type === 'decaf' && ' (decaf)'}</Text>
+                                {order.caffeine !== 1 && (
+                                  <OrderGrind
+                                    label="Grind"
+                                    value={bean.grindSize}
+                                    saving={!!saving[order.id]}
+                                    onSave={(size) => saveOrder(
+                                      order.id,
+                                      () => updateAdminOrderGrind(admin, order.id, size || null),
+                                    )}
+                                  />
+                                )}
+                              </Stack>
                             ))}
                             {order.prepMs != null && (
                               <Text size="sm" c="dimmed">Prepared in {formatDuration(order.prepMs)}</Text>
@@ -388,21 +529,36 @@ export default function AdminApp() {
                             {order.photoId ? 'Replace photo' : 'Add photo'}
                           </Button>
                         )}
-                        {tab === 'current' && order.caffeine !== 1 && order.beans.length > 0 && (
-                          <OrderGrind
-                            label="Grind"
-                            value={order.beans[0].grindSize}
-                            saving={!!saving[order.id]}
-                            onSave={(size) => saveOrder(order.id, () => updateAdminOrderGrind(admin, order.id, size || null))}
-                          />
-                        )}
-                        {order.caffeine === 1 && (
+                        {order.caffeine === 1 && order.beans.length > 0 && (
                           <OrderGrind
                             label="Half-caff grind"
                             value={order.halfCaffGrindSize}
                             saving={!!saving[order.id]}
-                            onSave={(size) => saveOrder(order.id, () => updateAdminHalfCaffGrind(admin, order.id, size || null))}
+                            onSave={(size) => saveOrder(
+                              order.id,
+                              () => updateAdminHalfCaffGrind(admin, order.id, size || null),
+                            )}
                           />
+                        )}
+                        {order.shotFeedback && (
+                          <Text size="sm" c="dimmed">
+                            Shot result: {shotResultLabels[order.shotFeedback.result]} (grind {order.shotFeedback.grindSize})
+                          </Text>
+                        )}
+                        {tab === 'current' && order.beans.length > 0 && (
+                          <Button
+                            size="xs"
+                            variant="light"
+                            color={coffeeBrown}
+                            disabled={saving[order.id]}
+                            style={{ alignSelf: 'flex-start' }}
+                            onClick={() => {
+                              setError('');
+                              setHistoryOrderId(order.id);
+                            }}
+                          >
+                            Grind history
+                          </Button>
                         )}
                         <OrderNote
                           order={order}
@@ -425,7 +581,14 @@ export default function AdminApp() {
                               disabled={saving[order.id]}
                               onClick={() => {
                                 if (action.status === 'cancelled') setOrderToCancel(order);
-                                else if (action.status === 'ready' && !action.keepPhoto) setPhotoAction({ id: order.id, ready: true });
+                                else if (action.status === 'preparing' && (order.caffeine === 1 ? order.beans.length > 0 : orderBean(order))) {
+                                  setError('');
+                                  setPreparingOrderId(order.id);
+                                }
+                                else if (action.status === 'ready' && !action.keepPhoto) {
+                                  setError('');
+                                  setPhotoAction({ id: order.id, ready: true });
+                                }
                                 else changeStatus(order.id, action.status);
                               }}
                             >
@@ -465,7 +628,34 @@ export default function AdminApp() {
         onClose={() => setPhotoAction(null)}
         onUpload={uploadPhoto}
         onReady={photoAction?.ready ? markPhotoOrderReady : undefined}
+        grindSize={photoGrind?.size}
+        canFinalize={!!photoGrind}
+        saveError={error}
       />
+      {preparingOrder && (
+        <PreparingGrindDialog
+          key={preparingOrder.id}
+          admin={admin}
+          order={preparingOrder}
+          saving={!!saving[preparingOrder.id]}
+          error={error}
+          onClose={() => setPreparingOrderId(null)}
+          onConfirm={confirmPreparingGrind}
+          onUnauthorized={leaveAdmin}
+        />
+      )}
+      {historyOrder && (
+        <GrindHistoryDialog
+          key={historyOrder.id}
+          admin={admin}
+          order={historyOrder}
+          onClose={() => setHistoryOrderId(null)}
+          onSelect={applySuggestedGrind}
+          saving={!!saving[historyOrder.id]}
+          error={error}
+          onUnauthorized={leaveAdmin}
+        />
+      )}
     </Container>
   );
 }

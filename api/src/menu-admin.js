@@ -2,7 +2,8 @@ import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
 import { orderCounterId } from './orders.js';
 import { creamerType, publicCreamer } from './creamers.js';
 import {
-  beanCaffeine, beanCaffeineTypes, beanGrindSize, beanType, blendId, blendType, currentBeanId, currentBeanIds, legacyGrindKeys,
+  beanCaffeine, beanCaffeineTypes, beanInitialGrindSize, beanType, blendId, blendInitialGrindSize, blendType,
+  currentBeanId, currentBeanIds, legacyGrindKeys,
 } from './beans.js';
 
 
@@ -16,7 +17,7 @@ function adminBean(document) {
     url: document.url ?? null,
     // null until an admin chooses the type; until then the bean counts as caffeinated.
     caffeine: beanCaffeineTypes.includes(document.caffeine) ? document.caffeine : null,
-    grindSize: beanGrindSize(document),
+    initialGrindSize: beanInitialGrindSize(document),
   };
 }
 
@@ -52,9 +53,9 @@ export function validateBean(body) {
     }
   }
   if (!beanCaffeineTypes.includes(body.caffeine)) return { error: 'Choose whether the bean is caffeinated or decaf.' };
-  const { value: grindSize, error } = parseGrindSize(body.grindSize);
+  const { value: initialGrindSize, error } = parseInitialGrindSize(body);
   if (error) return { error };
-  return { bean: { name, url, caffeine: body.caffeine, grindSize } };
+  return { bean: { name, url, caffeine: body.caffeine, initialGrindSize } };
 }
 
 // Grind sizes are optional numbers or short text; numeric text is saved as a number.
@@ -69,18 +70,22 @@ export function parseGrindSize(value) {
   return { error: 'Grind sizes must be numbers or text of at most 40 characters.' };
 }
 
+function parseInitialGrindSize(body) {
+  return parseGrindSize(body.initialGrindSize !== undefined ? body.initialGrindSize : body.grindSize);
+}
+
 const adminBlend = (document) => ({
   caffeinatedBeanId: document.caffeinatedBeanId,
   decafBeanId: document.decafBeanId,
-  grindSize: document.grindSize ?? null,
+  initialGrindSize: blendInitialGrindSize(document),
 });
 
-// Sets the grind size for one caffeinated + decaf pair: { caffeinatedBeanId, decafBeanId, grindSize }.
+// Sets the initial grind size for one caffeinated + decaf pair.
 export async function setHalfCaffBlend(body, repository) {
   if (!body || typeof body !== 'object' || typeof body.caffeinatedBeanId !== 'string' || typeof body.decafBeanId !== 'string') {
     return { status: 400, jsonBody: { error: 'Choose a caffeinated and a decaf bean.' } };
   }
-  const { value: grindSize, error } = parseGrindSize(body.grindSize);
+  const { value: initialGrindSize, error } = parseInitialGrindSize(body);
   if (error) return { status: 400, jsonBody: { error } };
   const [caffeinated, decaf] = await Promise.all([
     reservedIds.has(body.caffeinatedBeanId) ? undefined : repository.read(body.caffeinatedBeanId),
@@ -91,7 +96,7 @@ export async function setHalfCaffBlend(body, repository) {
     return { status: 400, jsonBody: { error: 'A blend needs one caffeinated and one decaf bean.' } };
   }
   const blend = {
-    id: blendId(caffeinated.id, decaf.id), type: blendType, caffeinatedBeanId: caffeinated.id, decafBeanId: decaf.id, grindSize,
+    id: blendId(caffeinated.id, decaf.id), type: blendType, caffeinatedBeanId: caffeinated.id, decafBeanId: decaf.id, initialGrindSize,
   };
   await repository.upsert(blend);
   return { status: 200, jsonBody: { blend: adminBlend(blend) } };
@@ -197,11 +202,33 @@ export async function updateBean(id, body, repository) {
       return { status: 409, jsonBody: { error: 'Take this bean off the current menu before changing its type.' } };
     }
   }
-  // Drop the retired half-caff decaf link and grind sizes named by level.
+  // Drop the retired half-caff decaf link and legacy grind fields.
   const { _rid, _self, _etag, _attachments, _ts, decafBeanTypeId, ...rest } = existing;
   for (const key of legacyGrindKeys) delete rest[key];
   const updated = { ...rest, ...bean };
   await repository.upsert(updated);
+  return { status: 200, jsonBody: { bean: adminBean(updated) } };
+}
+
+export async function setBeanGrindSize(id, body, repository) {
+  const existing = typeof id === 'string' && !reservedIds.has(id) ? await repository.read(id) : undefined;
+  if (existing?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
+  if (!beanCaffeineTypes.includes(body?.caffeine) || body.caffeine !== beanCaffeine(existing)) {
+    return { status: 400, jsonBody: { error: "This bean doesn't match the order's caffeine type." } };
+  }
+  const { value: initialGrindSize, error } = parseInitialGrindSize(body);
+  if (error || initialGrindSize == null) {
+    return { status: 400, jsonBody: { error: error ?? 'A grind size is required.' } };
+  }
+  const { _rid, _self, _etag, _attachments, _ts, decafBeanTypeId, ...rest } = existing;
+  for (const key of legacyGrindKeys) delete rest[key];
+  const updated = { ...rest, initialGrindSize };
+  try {
+    await repository.replace(updated, existing._etag);
+  } catch (saveError) {
+    if (saveError.code === 412) return conflict;
+    throw saveError;
+  }
   return { status: 200, jsonBody: { bean: adminBean(updated) } };
 }
 
