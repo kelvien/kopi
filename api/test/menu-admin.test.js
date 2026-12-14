@@ -74,20 +74,29 @@ test('beans saved before types show no type and drop the old half-caff decaf lin
   assert.equal(saved.initialGrindSize, null);
 });
 
-test('sets and clears the current caffeinated and decaf beans separately', async () => {
+test('adds and removes multiple current caffeinated and decaf beans separately', async () => {
   const menu = menuRepository();
   await createBean({ name: 'Peru', caffeine: 'caffeinated', grindSize: 11 }, menu);
-  assert.deepEqual((await getMenu(menu)).jsonBody.currentBeanIds, { caffeinated: 'local-test-bean', decaf: 'local-test-decaf' });
+  assert.deepEqual((await getMenu(menu)).jsonBody.currentBeanIds, {
+    caffeinated: ['local-test-bean'], decaf: ['local-test-decaf'],
+  });
 
   assert.equal((await setCurrentBean({ caffeine: 'caffeinated', beanId: 'missing' }, menu)).status, 404);
   assert.equal((await setCurrentBean({ caffeine: 'decaf', beanId: 'peru' }, menu)).status, 400);
   assert.equal((await setCurrentBean({ caffeine: 'other', beanId: 'peru' }, menu)).status, 400);
-  const switched = await setCurrentBean({ caffeine: 'caffeinated', beanId: 'peru' }, menu);
-  assert.deepEqual(switched.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: 'local-test-decaf' });
-  assert.equal((await loadOrderBeans(menu, 2)).beans.caffeinated.initialGrindSize, 11);
+  const added = await setCurrentBean({ caffeine: 'caffeinated', beanId: 'peru', selected: true }, menu);
+  assert.deepEqual(added.jsonBody.currentBeanIds, {
+    caffeinated: ['local-test-bean', 'peru'], decaf: ['local-test-decaf'],
+  });
+  assert.equal((await loadOrderBeans(menu, 2, { caffeinated: 'peru' })).beans.caffeinated.initialGrindSize, 11);
+
+  const removed = await setCurrentBean({ caffeine: 'caffeinated', beanId: 'local-test-bean', selected: false }, menu);
+  assert.deepEqual(removed.jsonBody.currentBeanIds, {
+    caffeinated: ['peru'], decaf: ['local-test-decaf'],
+  });
 
   const cleared = await setCurrentBean({ caffeine: 'decaf', beanId: null }, menu);
-  assert.deepEqual(cleared.jsonBody.currentBeanIds, { caffeinated: 'peru', decaf: null });
+  assert.deepEqual(cleared.jsonBody.currentBeanIds, { caffeinated: ['peru'], decaf: [] });
   assert.equal(await loadOrderBeans(menu, 0), null);
 
   // A current bean can't change type until it's off the menu.

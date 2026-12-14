@@ -15,15 +15,15 @@ function repositoryWith(pointer, ...beans) {
 
 const both = () => repositoryWith({ caffeinatedBeanId: peru.id, decafBeanId: swiss.id }, peru, swiss);
 
-test('returns only the trimmed name and https link of each current bean', async () => {
+test('returns the IDs and only the trimmed name and https link of each current bean', async () => {
   const fancy = { ...peru, name: ' Mt. Comfort Peru ', url: 'https://example.com/peru', _etag: 'internal', supplierCost: 12 };
   const result = await getCurrentBeans(repositoryWith({ caffeinatedBeanId: peru.id, decafBeanId: swiss.id }, fancy, swiss));
   assert.deepEqual(result, {
     status: 200,
     jsonBody: {
       beans: {
-        caffeinated: { name: 'Mt. Comfort Peru', url: 'https://example.com/peru' },
-        decaf: { name: 'Swiss Decaf', url: null },
+        caffeinated: [{ id: peru.id, name: 'Mt. Comfort Peru', url: 'https://example.com/peru' }],
+        decaf: [{ id: swiss.id, name: 'Swiss Decaf', url: null }],
       },
     },
   });
@@ -32,7 +32,7 @@ test('returns only the trimmed name and https link of each current bean', async 
 test('shows the name without a link when the link is missing or unsafe', async () => {
   for (const url of [undefined, '', 'not a url', 'http://example.com', 'javascript:alert(1)']) {
     const { jsonBody } = await getCurrentBeans(repositoryWith({ caffeinatedBeanId: peru.id }, { ...peru, url }));
-    assert.deepEqual(jsonBody.beans.caffeinated, { name: 'Peru', url: null });
+    assert.deepEqual(jsonBody.beans.caffeinated, [{ id: peru.id, name: 'Peru', url: null }]);
   }
 });
 
@@ -43,14 +43,16 @@ test('hides a current bean that is missing, invalid, or the wrong type', async (
     repositoryWith({ caffeinatedBeanId: peru.id }, { ...peru, name: ' ' }),
     repositoryWith({ caffeinatedBeanId: 'allowed-phones' }, { id: 'allowed-phones', name: 'not a bean' }),
   ]) {
-    assert.deepEqual((await getCurrentBeans(repository)).jsonBody.beans, { caffeinated: null, decaf: null });
+    assert.deepEqual((await getCurrentBeans(repository)).jsonBody.beans, { caffeinated: [], decaf: [] });
   }
 });
 
 test('an older single-bean pointer and untyped beans count as caffeinated', async () => {
   const untyped = { id: 'house', type: 'bean', name: 'House', fullCaffGrindSize: 10 };
   const repository = repositoryWith({ beanId: 'house' }, untyped);
-  assert.deepEqual((await getCurrentBeans(repository)).jsonBody.beans, { caffeinated: { name: 'House', url: null }, decaf: null });
+  assert.deepEqual((await getCurrentBeans(repository)).jsonBody.beans, {
+    caffeinated: [{ id: 'house', name: 'House', url: null }], decaf: [],
+  });
   assert.deepEqual(await loadOrderBeans(repository, 2), {
     beans: { caffeinated: { id: 'house', name: 'House', url: null, initialGrindSize: 10 } },
   });
@@ -68,6 +70,7 @@ test('orders snapshot the initial setting for their caffeine level without choos
   assert.deepEqual(await loadOrderBeans(both(), 2), {
     beans: { caffeinated: { id: peru.id, name: 'Peru', url: null, initialGrindSize: 12 } },
   });
+
   // The half-caff grind belongs to the pair of beans, so half-caff orders save a snapshot of their blend.
   assert.deepEqual(await loadOrderBeans(both(), 1), {
     beans: {
@@ -91,6 +94,32 @@ test('orders snapshot the initial setting for their caffeine level without choos
   assert.deepEqual(await loadOrderBeans(both(), 0), {
     beans: { decaf: { id: swiss.id, name: 'Swiss Decaf', url: null, initialGrindSize: 16 } },
   });
+});
+
+test('offers multiple beans and snapshots the requested bean or half-caff pair', async () => {
+  const secondCaffeinated = { ...peru, id: 'kenya', name: 'Kenya', initialGrindSize: 14 };
+  const secondDecaf = { ...swiss, id: 'mexico-decaf', name: 'Mexico Decaf', initialGrindSize: 18 };
+  const repository = repositoryWith({
+    caffeinatedBeanIds: [peru.id, secondCaffeinated.id],
+    decafBeanIds: [swiss.id, secondDecaf.id],
+  }, peru, secondCaffeinated, swiss, secondDecaf);
+  const exposed = (await getCurrentBeans(repository)).jsonBody.beans;
+  assert.deepEqual(exposed.caffeinated.map(({ id }) => id), [peru.id, secondCaffeinated.id]);
+  assert.deepEqual(exposed.decaf.map(({ id }) => id), [swiss.id, secondDecaf.id]);
+
+  assert.deepEqual((await loadOrderBeans(repository, 2, { caffeinated: secondCaffeinated.id })).beans.caffeinated, {
+    id: secondCaffeinated.id, name: 'Kenya', url: null, initialGrindSize: 14,
+  });
+  assert.deepEqual((await loadOrderBeans(repository, 0, { decaf: secondDecaf.id })).beans.decaf, {
+    id: secondDecaf.id, name: 'Mexico Decaf', url: null, initialGrindSize: 18,
+  });
+  assert.deepEqual((await loadOrderBeans(repository, 1, {
+    caffeinated: secondCaffeinated.id, decaf: secondDecaf.id,
+  })).beans, {
+    caffeinated: { id: secondCaffeinated.id, name: 'Kenya', url: null },
+    decaf: { id: secondDecaf.id, name: 'Mexico Decaf', url: null },
+  });
+  assert.equal(await loadOrderBeans(repository, 2, { caffeinated: 'not-current' }), null);
 });
 
 test('levels needing a bean that is not current are unavailable', async () => {

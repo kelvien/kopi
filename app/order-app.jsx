@@ -27,9 +27,16 @@ const caffeineMarks = caffeineOptions.map((_, value) => ({ value }));
 const allLevels = [0, 1, 2];
 
 // Decaf needs a decaf bean, 100% a caffeinated bean, and 50% both. With no current beans, every level is open.
+function beansOfType(beans, type) {
+  const entries = beans?.[type];
+  return Array.isArray(entries) ? entries : entries ? [entries] : [];
+}
+
 function availableLevels(beans) {
-  if (!beans?.caffeinated && !beans?.decaf) return allLevels;
-  return allLevels.filter((level) => (level === 2 || beans.decaf) && (level === 0 || beans.caffeinated));
+  const hasCaffeinated = beansOfType(beans, 'caffeinated').length > 0;
+  const hasDecaf = beansOfType(beans, 'decaf').length > 0;
+  if (!hasCaffeinated && !hasDecaf) return allLevels;
+  return allLevels.filter((level) => (level === 2 || hasDecaf) && (level === 0 || hasCaffeinated));
 }
 
 function BeanName({ bean }) {
@@ -101,6 +108,7 @@ export default function OrderApp({ phone, passcode, name }) {
   const [orderStage, setOrderStage] = useState('idle');
   const [greeting, setGreeting] = useState('Good Morning');
   const [beans, setBeans] = useState(null);
+  const [beanSelection, setBeanSelection] = useState({ caffeinated: '', decaf: '' });
   const [orderError, setOrderError] = useState('');
   // The customer's own active order or uncompleted pickup receipt blocks another order.
   const [activeOrder, setActiveOrder] = useState(null);
@@ -113,6 +121,12 @@ export default function OrderApp({ phone, passcode, name }) {
   const flavorError = withCreamer && (flavorsLoading || flavorsError || !selectedFlavor) ? 'Choose an available flavor.' : undefined;
   const locked = orderStage !== 'idle';
   const levels = availableLevels(beans);
+  const selectedBeanTypes = caffeine === 0 ? ['decaf'] : caffeine === 1 ? ['caffeinated', 'decaf'] : ['caffeinated'];
+  const selectedBeanIds = Object.fromEntries(selectedBeanTypes.flatMap((type) => {
+    const options = beansOfType(beans, type);
+    const selected = options.find((bean) => bean.id === beanSelection[type]) ?? options[0];
+    return typeof selected?.id === 'string' ? [[type, selected.id]] : [];
+  }));
 
   useEffect(() => {
     setGreeting(getGreeting());
@@ -156,6 +170,11 @@ export default function OrderApp({ phone, passcode, name }) {
     // The bean line stays hidden, and every level stays open, if beans can't be loaded.
     fetchCurrentBeans(controller.signal).then((current) => {
       setBeans(current);
+      setBeanSelection((selected) => Object.fromEntries(['caffeinated', 'decaf'].map((type) => {
+        const options = beansOfType(current, type);
+        const id = options.some((bean) => bean.id === selected[type]) ? selected[type] : options[0]?.id ?? '';
+        return [type, id];
+      })));
       const open = availableLevels(current);
       setCaffeine((level) => (open.includes(level) ? level : open[open.length - 1]));
     }, () => {});
@@ -166,7 +185,7 @@ export default function OrderApp({ phone, passcode, name }) {
     event.preventDefault();
     if (submitting.current || locked || flavorError || activeOrder) return;
     const details = {
-      coffee, caffeine, phone,
+      coffee, caffeine, phone, beanIds: selectedBeanIds,
       creamer: withCreamer ? { flavor: selectedFlavor, amount: creamerAmount } : null,
     };
     const signature = JSON.stringify(details);
@@ -208,21 +227,6 @@ export default function OrderApp({ phone, passcode, name }) {
             <header className="greeting">
               <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting} 👋</h1>
             </header>
-            {(beans?.caffeinated || beans?.decaf) && (
-              <Text component="div" className="bean-origin">
-                Today&apos;s coffee beans:{' '}
-                {beans.caffeinated && beans.decaf ? (
-                  <ul>
-                    <li><BeanName bean={beans.caffeinated} /> (Caffeinated)</li>
-                    <li><BeanName bean={beans.decaf} /> (Decaffeinated)</li>
-                  </ul>
-                ) : beans.caffeinated ? (
-                  <><BeanName bean={beans.caffeinated} /> (Caffeinated)</>
-                ) : (
-                  <><BeanName bean={beans.decaf} /> (Decaffeinated)</>
-                )}
-              </Text>
-            )}
             {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
             {activeOrder && (
               <Alert color="yellow" title="Order in progress" role="status">
@@ -317,6 +321,38 @@ export default function OrderApp({ phone, passcode, name }) {
                 </Text>
               )}
             </Stack>
+            {selectedBeanTypes.map((type) => {
+              const options = beansOfType(beans, type);
+              const selected = options.find((bean) => bean.id === beanSelection[type]) ?? options[0];
+              if (!selected) return null;
+              const label = type === 'decaf' ? 'Decaf beans' : 'Caffeinated beans';
+              return (
+                <Stack key={type} gap="xs">
+                  {options.length === 1 ? (
+                    <Text size="sm" className="bean-origin">
+                      {label}: <BeanName bean={selected} />
+                    </Text>
+                  ) : (
+                    <>
+                      <NativeSelect
+                        disabled={locked}
+                        label={label}
+                        data={options.map((bean) => ({ value: bean.id, label: bean.name }))}
+                        value={selected.id}
+                        onChange={(event) => setBeanSelection((current) => ({
+                          ...current, [type]: event.currentTarget.value,
+                        }))}
+                      />
+                      {selected.url && (
+                        <Text size="sm">
+                          <a href={selected.url} target="_blank" rel="noreferrer">Learn more about your coffee beans</a>
+                        </Text>
+                      )}
+                    </>
+                  )}
+                </Stack>
+              );
+            })}
             <Stack gap="sm">
               {(withCreamer || flavorsLoading || flavorsError || flavors.length > 0) && (
                 <Checkbox

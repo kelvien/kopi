@@ -46,7 +46,7 @@ opens. If the visitor has a nonempty name, the greeting includes it, for example
 is no name. All greetings, including the welcome, queue, and receipt headings,
 share a compact responsive size, use plain text color, and appear immediately
 without a handwriting animation.
-Below it, the page shows today's coffee beans, loaded from Cosmos DB (see
+The selected caffeine level also shows its current bean options (see
 [Today's coffee beans](#todays-coffee-beans)).
 Latte is selected initially; use a mouse, touch, or keyboard to select a
 coffee. The selected cup fills with a gentle wave that stops once the cup is
@@ -55,9 +55,11 @@ bottom-aligned, with the latte slightly larger than the cortado.
 An alert shows the espresso and milk composition of the selected coffee.
 Use the slider to choose decaf, 50% caffeine, or 100% caffeine; the emoji next
 to the label changes with the selection. Levels need today's beans: decaf needs
-a current decaf bean, 100% a current caffeinated bean, and 50% both. Levels
-without their beans are crossed out and can't be chosen, and the API rejects
-them too. With no current beans at all, every level stays available.
+at least one current decaf bean, 100% at least one current caffeinated bean, and
+50% both. When a selected level has multiple beans of a type, choose one from
+its dropdown; a single option is shown inline. Levels without their beans are
+crossed out and can't be chosen, and the API rejects them too. With no current
+beans at all, every level stays available.
 Check "Make it sweet?" to choose a required flavor from the dropdown and a
 sweetness level of 25%, 50%, 75%, or 100%. The emoji next to the level changes
 with the selection. No flavor is initially selected, and the level defaults to
@@ -173,16 +175,16 @@ one available sample flavor and one unavailable sample flavor; it is not product
 ## Today's coffee beans
 
 Beans live in the Cosmos DB `menu` container. Each bean is either
-**caffeinated** or **decaf**, and the menu has up to one current bean of each
-type: a current caffeinated bean, a current decaf bean, or both. The order page
-shows "Today's coffee beans:" followed by a list when both are available, such
-as "Peru (Caffeinated)" and "Swiss Water (Decaffeinated)". With only one bean,
-its name and type appear inline without a list.
+**caffeinated** or **decaf**, and the menu can have multiple current beans of
+either type. Decaf orders choose from current decaf beans,
+full-caff orders choose from current caffeinated beans, and half-caff orders
+choose one of each. A single option appears inline; multiple options use a
+dropdown, with a link to learn more about the selected beans when available.
 
 The easiest way to manage beans is the **Menu** tab on the
 [admin page](#admin-page): add a bean, choose its type, edit its name, link,
-and grind sizes, and click **Make current caffeinated** or **Make current
-decaf** to put it on the menu, or **Take off menu** to remove it. The admin page
+and grind sizes, and use **Make current caffeinated** or **Make current decaf**
+to add it to that type's menu, or **Take off menu** to remove it. The admin page
 creates each bean's `id` from its name. You can also add one item per bean in
 Data Explorer, with `"type": "bean"`, a `caffeine` type, and an `id` of your
 choice:
@@ -847,6 +849,7 @@ Custom-domain DNS and certificates are not provisioned by this template.
   "requestId": "01234567-89ab-4cde-8f01-23456789abcd",
   "coffee": "latte",
   "caffeine": 2,
+  "beanIds": { "caffeinated": "peru-medium" },
   "creamer": { "flavor": "creamer--vanilla--example-creamery", "amount": 50 },
   "phone": "+12345678900"
 }
@@ -855,6 +858,9 @@ Custom-domain DNS and certificates are not provisioned by this template.
 `caffeine` is `0` (decaf), `1` (50%), or `2` (100%); a level whose beans
 aren't on today's menu returns 400 (see [Today's coffee beans](#todays-coffee-beans)). `creamer` is `null` or
 a flavor ID from `GET /api/flavors` and an amount of `25`, `50`, `75`, or `100`.
+`beanIds` optionally identifies the selected current bean for each type required
+by the caffeine level; IDs not on today's menu return 400. Older clients that
+omit `beanIds` use the first current bean of each required type.
 Missing or unavailable flavors return 400. The saved/returned `creamer` includes
 `name` and `manufacturer` from Cosmos, ignoring any supplied by the caller.
 `requestId` must be a UUID v4; reuse
@@ -948,7 +954,8 @@ and can include `grinderId` to save the profile the barista used. They return 40
 if the order is cancelled. Ready, Picked up, and completed orders support
 corrections to size and profile without changing their shot rating or recorded time.
 `GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones, flavors, profiles, activeGrinderId }`.
-The starting sizes shown belong to `activeGrinderId` and `currentBeanIds` is `{ caffeinated, decaf }`.
+The starting sizes shown belong to `activeGrinderId`; `currentBeanIds` contains
+arrays of bean IDs for `caffeinated` and `decaf`.
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
 its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required), and
 `initialGrindSize`. `PUT /api/manage/beans/{id}/grind` updates a bean's
@@ -956,8 +963,10 @@ initial setting without changing existing orders; send `caffeine` and
 `initialGrindSize`. Bean and blend writes can include `grinderId` to set the
 starting size for that profile, and still accept the legacy `grindSize` field.
 `PUT /api/manage/current-bean` with
-`{ "caffeine": "decaf", "beanId": "..." }` sets the current bean of that type,
-or takes it off the menu when `beanId` is `null`; `POST /api/manage/phones` with
+`{ "caffeine": "decaf", "beanId": "...", "selected": true }` adds a bean to
+that type's menu; use `selected: false` to remove it. The older request shape
+without `selected` still replaces that type's menu with the single bean, or
+clears the type when `beanId` is `null`. `POST /api/manage/phones` with
 `{ "phone": "+12345678900", "name": "Alex Doe", "isAdmin": false }` allows a
 number; `isAdmin` defaults to false. `PUT /api/manage/phones/{digits}` with
 `{ "name": "Alex Smith", "isAdmin": true }` updates an existing customer's name
@@ -995,9 +1004,9 @@ entry to `statusHistory`. Both actions require the customer's own picked-up,
 not-yet-completed order and return 409 if it has changed.
 
 `GET /api/beans` returns
-`{ "beans": { "caffeinated": { "name": "...", "url": "https://..." }, "decaf": null } }`,
-with `url` set to `null` when absent or not `https://`, and a type set to
-`null` when it has no valid current bean. Responses are never cached, because
+`{ "beans": { "caffeinated": [{ "id": "...", "name": "...", "url": "https://..." }], "decaf": [] } }`,
+with `url` set to `null` when absent or not `https://`, and an empty array when
+the type has no valid current beans. Responses are never cached, because
 the current beans decide which caffeine levels can be ordered. Admins change the beans through the admin endpoints above.
 
 **Before exposing this anonymous ordering API to untrusted traffic**, add

@@ -328,11 +328,11 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
     setSwitching(null);
   }
 
-  // Puts a bean on today's menu for its type, or takes it off (beanId null).
-  async function setCurrent(caffeine, beanId, busyId) {
+  // Adds or removes one bean from today's menu for its type.
+  async function setCurrent(caffeine, beanId, selected, busyId) {
     setSwitching(busyId);
     await run(async () => {
-      const currentBeanIds = await setAdminCurrentBean(admin, caffeine, beanId);
+      const currentBeanIds = await setAdminCurrentBean(admin, caffeine, beanId, selected);
       setMenu((current) => ({ ...current, currentBeanIds }));
     });
     setSwitching(null);
@@ -464,14 +464,14 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
             </Stack>
           </Card>
           <Text size="sm">
-            Current caffeinated: <b>{menu.currentBeanIds.caffeinated ? nameOf(menu.currentBeanIds.caffeinated) : 'none'}</b>
+            Current caffeinated: <b>{menu.currentBeanIds.caffeinated.map(nameOf).join(', ') || 'none'}</b>
             {' · '}
-            Current decaf: <b>{menu.currentBeanIds.decaf ? nameOf(menu.currentBeanIds.decaf) : 'none'}</b>
+            Current decaf: <b>{menu.currentBeanIds.decaf.map(nameOf).join(', ') || 'none'}</b>
           </Text>
           {menu.beans.length === 0 && <Text c="dimmed">No beans yet. Add one below.</Text>}
           {menu.beans.map((bean) => {
             const type = typeOf(bean);
-            const current = menu.currentBeanIds[type] === bean.id;
+            const current = menu.currentBeanIds[type].includes(bean.id);
             return (
               <Card key={bean.id} withBorder padding="md">
                 {editing === bean.id ? (
@@ -502,7 +502,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                         variant={current ? 'light' : 'filled'}
                         loading={switching === bean.id}
                         disabled={switching !== null}
-                        onClick={() => setCurrent(type, current ? null : bean.id, bean.id)}
+                        onClick={() => setCurrent(type, bean.id, !current, bean.id)}
                       >
                         {current ? 'Take off menu' : `Make current ${type === 'decaf' ? 'decaf' : 'caffeinated'}`}
                       </Button>
@@ -528,22 +528,23 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
             const caffeinatedBeans = menu.beans.filter((bean) => bean.caffeine === 'caffeinated');
             const decafBeans = menu.beans.filter((bean) => bean.caffeine === 'decaf');
             const beanOf = (id) => menu.beans.find((bean) => bean.id === id) ?? { id, name: id };
-            const isCurrent = (blend) => menu.currentBeanIds.caffeinated === blend.caffeinatedBeanId
-              && menu.currentBeanIds.decaf === blend.decafBeanId;
+            const isCurrent = (blend) => menu.currentBeanIds.caffeinated.includes(blend.caffeinatedBeanId)
+              && menu.currentBeanIds.decaf.includes(blend.decafBeanId);
             const hasBlend = (c, d) => menu.blends.some((blend) => blend.caffeinatedBeanId === c && blend.decafBeanId === d);
             // The current pair comes first, then by bean names.
             const blends = [...menu.blends].sort((a, b) => Number(isCurrent(b)) - Number(isCurrent(a))
               || beanOf(a.caffeinatedBeanId).name.localeCompare(beanOf(b.caffeinatedBeanId).name)
               || beanOf(a.decafBeanId).name.localeCompare(beanOf(b.decafBeanId).name));
-            const currentMissing = menu.currentBeanIds.caffeinated && menu.currentBeanIds.decaf
-              && !hasBlend(menu.currentBeanIds.caffeinated, menu.currentBeanIds.decaf);
+            const currentMissing = menu.currentBeanIds.caffeinated.flatMap((caffeinatedId) =>
+              menu.currentBeanIds.decaf
+                .filter((decafId) => !hasBlend(caffeinatedId, decafId))
+                .map((decafId) => `${nameOf(caffeinatedId)} + ${nameOf(decafId)}`));
             return (
               <>
                 {blends.length === 0 && <Text c="dimmed">No blends yet. Add one below.</Text>}
-                {currentMissing && (
+                {currentMissing.length > 0 && (
                   <Alert color="yellow">
-                    Today&apos;s beans ({nameOf(menu.currentBeanIds.caffeinated)} + {nameOf(menu.currentBeanIds.decaf)}) have
-                    no saved blend, so there is no initial grind size for this pair.
+                    These current bean pairs have no saved blend, so they have no initial grind size: {currentMissing.join('; ')}.
                   </Alert>
                 )}
                 {blends.map((blend) => (

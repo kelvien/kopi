@@ -25,28 +25,32 @@ export const blendInitialGrindSize = (document, grinderId = originalGrinder.id) 
 // Indexed by order caffeine level: 0 decaf, 1 half caff, 2 full caff.
 const beanTypesForLevel = [['decaf'], ['caffeinated', 'decaf'], ['caffeinated']];
 
-// "current-beans" points at up to one bean of each type:
-// { "id": "current-beans", "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-decaf" }.
-// An older pointer's "beanId" counts as the caffeinated bean.
+// "current-beans" points at any number of beans of each type. Older pointers
+// with one ID per type (or the original "beanId") remain readable.
 export function currentBeanIds(pointer) {
   const clean = (value) => {
-    const id = typeof value === 'string' ? value.trim() : '';
-    return id && id !== currentBeanId ? id : null;
+    const values = Array.isArray(value) ? value : [value];
+    return [...new Set(values
+      .filter((id) => typeof id === 'string')
+      .map((id) => id.trim())
+      .filter((id) => id && id !== currentBeanId))];
   };
   return {
-    caffeinated: clean(pointer?.caffeinatedBeanId !== undefined ? pointer.caffeinatedBeanId : pointer?.beanId),
-    decaf: clean(pointer?.decafBeanId),
+    caffeinated: clean(pointer?.caffeinatedBeanIds !== undefined
+      ? pointer.caffeinatedBeanIds
+      : pointer?.caffeinatedBeanId !== undefined ? pointer.caffeinatedBeanId : pointer?.beanId),
+    decaf: clean(pointer?.decafBeanIds !== undefined ? pointer.decafBeanIds : pointer?.decafBeanId),
   };
 }
 
-// Returns { caffeinated, decaf } bean documents; a missing or mismatched bean is undefined.
+// Returns arrays of valid caffeinated and decaf bean documents.
 export async function readCurrentBeans(repository) {
   const ids = currentBeanIds(await repository.read(currentBeanId));
-  const documents = await Promise.all(beanCaffeineTypes.map((type) => (ids[type] ? repository.read(ids[type]) : undefined)));
-  return Object.fromEntries(beanCaffeineTypes.map((type, index) => {
-    const document = documents[index];
-    return [type, document?.type === beanType && beanCaffeine(document) === type ? document : undefined];
-  }));
+  const documents = await Promise.all(beanCaffeineTypes.map((type) => Promise.all(ids[type].map((id) => repository.read(id)))));
+  return Object.fromEntries(beanCaffeineTypes.map((type, index) => [
+    type,
+    documents[index].filter((document) => document?.type === beanType && beanCaffeine(document) === type),
+  ]));
 }
 
 // Only expose a display name and an https link from the editable document.
@@ -75,20 +79,25 @@ export function grindSize(value) {
 
 // With no current beans at all, every level stays available; otherwise each bean the level needs must be current.
 export function isLevelAvailable(current, caffeine) {
-  const set = beanCaffeineTypes.filter((type) => publicBean(current[type]));
+  const set = beanCaffeineTypes.filter((type) => current[type].some(publicBean));
   return set.length === 0 || beanTypesForLevel[caffeine].every((type) => set.includes(type));
 }
 
 // Snapshot the menu starting point separately from the grind chosen during preparation.
-export function orderBeans(current, caffeine) {
+export function orderBeans(current, caffeine, selectedIds = {}) {
   const beans = {};
   for (const type of beanTypesForLevel[caffeine]) {
-    const bean = publicBean(current[type]);
+    const available = current[type].filter((bean) => publicBean(bean));
+    const document = Object.hasOwn(selectedIds, type)
+      ? available.find((bean) => bean.id === selectedIds[type])
+      : available[0];
+    if (!document && (available.length || Object.hasOwn(selectedIds, type))) return null;
+    const bean = publicBean(document);
     if (!bean) continue;
     beans[type] = {
-      id: current[type].id,
+      id: document.id,
       ...bean,
-      ...(caffeine !== 1 && { initialGrindSize: grindSize(beanInitialGrindSize(current[type])) }),
+      ...(caffeine !== 1 && { initialGrindSize: grindSize(beanInitialGrindSize(document)) }),
     };
   }
   return beans;
@@ -108,21 +117,29 @@ export function orderHalfCaffBlend(current, blend) {
 }
 
 // Returns { beans } (plus halfCaffBlend for half-caff orders), or null when today's beans don't cover the level.
-export async function loadOrderBeans(repository, caffeine) {
+export async function loadOrderBeans(repository, caffeine, selectedIds = {}) {
   const current = await readCurrentBeans(repository);
   if (!isLevelAvailable(current, caffeine)) return null;
-  const beans = orderBeans(current, caffeine);
+  const beans = orderBeans(current, caffeine, selectedIds);
+  if (!beans) return null;
   if (caffeine !== 1) return { beans };
-  const blend = current.caffeinated && current.decaf
-    ? await repository.read(blendId(current.caffeinated.id, current.decaf.id))
+  const caffeinated = current.caffeinated.find((bean) => bean.id === beans.caffeinated?.id);
+  const decaf = current.decaf.find((bean) => bean.id === beans.decaf?.id);
+  const blend = caffeinated && decaf
+    ? await repository.read(blendId(caffeinated.id, decaf.id))
     : undefined;
-  return { beans, halfCaffBlend: orderHalfCaffBlend(current, blend) };
+  return { beans, halfCaffBlend: orderHalfCaffBlend({ caffeinated, decaf }, blend) };
 }
 
 export async function getCurrentBeans(repository) {
   const current = await readCurrentBeans(repository);
   return {
     status: 200,
-    jsonBody: { beans: Object.fromEntries(beanCaffeineTypes.map((type) => [type, publicBean(current[type])])) },
+    jsonBody: {
+      beans: Object.fromEntries(beanCaffeineTypes.map((type) => [type, current[type].flatMap((bean) => {
+        const details = publicBean(bean);
+        return details ? [{ id: bean.id, ...details }] : [];
+      })])),
+    },
   };
 }

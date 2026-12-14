@@ -321,7 +321,7 @@ app.http('orders', {
         body,
         repository('COSMOS_CONTAINER'),
         (phone) => findCustomer(phone, menu, body?.passcode, adminPasscodes()),
-        (caffeine) => loadOrderBeans(menu, caffeine),
+        (caffeine, beanIds) => loadOrderBeans(menu, caffeine, beanIds),
         () => nextOrderNumber(menu),
         menu,
         undefined,
