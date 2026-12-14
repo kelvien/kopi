@@ -329,7 +329,11 @@ tab closes the customer's receipt and allows them to order again, just like
 **See you latte** on the receipt. The order keeps its `picked-up` status,
 gains a **Completed** badge, and records the completion time with `by: "admin"`
 in `statusHistory`. Orders completed by the customer show the same badge.
-The completion button disappears for either kind of completion. Both order
+The completion button disappears for either kind of completion. Admins can
+still **Undo completion** to reopen the picked-up receipt, move the order back
+to **Ready**, or cancel it. These actions clear the completion badge without
+deleting the original history entry. Reopening is blocked if the customer
+already has another order in progress. Both order
 lists load when you open Manage. Use **Refresh** to check for new orders or
 changes made elsewhere. Customer receipt notes appear read-only under
 **Customer note**, separate from the editable admin-only note.
@@ -862,6 +866,9 @@ as a rejected phone check:
 updates one. `from` is optional; the change returns 409 if the order no longer
 has that status, and without `from` a cancelled order can't be changed
 (reopen it with `"from": "cancelled"`).
+Include `"fromCompleted": true` and `from` to change a completed order.
+The same status update clears `isCompleted` and returns 409 if the order
+no longer matches or reactivating it would conflict with another order.
 Moving from Preparing to Ready can include `shotResult` (`good`, `too-fast`,
 or `too-slow`) and the order's `preparedGrindSize`.
 `GET /api/manage/orders/{id}/grind-history` returns `{ lastGood, recent }`

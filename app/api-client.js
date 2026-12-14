@@ -118,9 +118,9 @@ export function fetchAdminGrindHistory(admin, id, signal) {
 }
 
 // from is the status the admin saw, so the change fails (409) if the order changed meanwhile.
-export async function updateAdminOrderStatus(admin, id, status, from, { shotResult, finalizedGrind, preparedGrindSize } = {}) {
+export async function updateAdminOrderStatus(admin, id, status, from, { shotResult, finalizedGrind, preparedGrindSize, fromCompleted } = {}) {
   const { order } = await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}`, 'PATCH', {
-    status, from, shotResult, finalizedGrind, preparedGrindSize,
+    status, from, shotResult, finalizedGrind, preparedGrindSize, fromCompleted,
   });
   return order;
 }

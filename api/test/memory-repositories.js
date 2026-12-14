@@ -92,14 +92,19 @@ export function memoryRepositories() {
         .some((order) => order.customer.phone === phone
           && (['received', 'preparing', 'ready'].includes(order.status)
             || (order.status === 'picked-up' && order.isCompleted !== true))),
-      async updateStatus(id, status, updatedAt, from, grindUpdate) {
+      async updateStatus(id, status, updatedAt, from, grindUpdate, fromCompleted = false) {
         const order = orders.get(id);
         if (!order) return undefined;
         if ((from === undefined ? order.status === 'cancelled' : order.status !== from)
+          || (order.isCompleted === true) !== fromCompleted
           || (grindUpdate && order._etag !== grindUpdate.etag)) {
           throw Object.assign(new Error('Precondition failed.'), { code: 412 });
         }
-        const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, { status, at: updatedAt }] };
+        const event = fromCompleted && status === 'picked-up' && status === from
+          ? { status: 'completion-undone', at: updatedAt, by: 'admin' }
+          : { status, at: updatedAt };
+        const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, event] };
+        if (fromCompleted) updated.isCompleted = false;
         if (grindUpdate?.trial) updated.grindTrial = grindUpdate.trial;
         orders.set(id, updated);
         return updated;

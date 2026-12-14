@@ -41,6 +41,9 @@ function actionsFor(order) {
   if (status === 'cancelled') return [{ status: 'received', label: 'Reopen', variant: 'default' }];
   const index = flow.indexOf(status);
   const actions = [];
+  if (status === 'picked-up' && order.isCompleted) {
+    actions.push({ status: 'picked-up', label: 'Undo completion', variant: 'default' });
+  }
   if (index > 0) {
     const previous = flow[index - 1];
     const keepPhoto = previous === 'ready' && !!order.photoId;
@@ -334,18 +337,18 @@ export default function AdminApp() {
     return () => controller.abort();
   }, [admin, load]);
 
-  async function changeStatus(id, status, from = orders?.find((order) => order.id === id)?.status) {
-    return saveOrder(id, () => updateAdminOrderStatus(admin, id, status, from));
+  async function changeStatus(id, status, previous = orders?.find((order) => order.id === id)) {
+    return saveOrder(id, () => updateAdminOrderStatus(admin, id, status, previous?.status, { fromCompleted: previous?.isCompleted }));
   }
 
   async function confirmPreparingGrind(grindSize) {
     if (!preparingOrder) return false;
-    const { id, caffeine, status } = preparingOrder;
+    const { id, caffeine } = preparingOrder;
     const updateGrind = caffeine === 1
       ? () => updateAdminHalfCaffGrind(admin, id, grindSize)
       : () => updateAdminOrderGrind(admin, id, grindSize);
     if (!await saveOrder(id, updateGrind)) return false;
-    const started = await changeStatus(id, 'preparing', status);
+    const started = await changeStatus(id, 'preparing', preparingOrder);
     if (started) setPreparingOrderId(null);
     return started;
   }
@@ -362,7 +365,7 @@ export default function AdminApp() {
   function confirmCancellation() {
     if (!orderToCancel) return;
     setOrderToCancel(null);
-    changeStatus(orderToCancel.id, 'cancelled', orderToCancel.status);
+    changeStatus(orderToCancel.id, 'cancelled', orderToCancel);
   }
 
   // Errors are shown in the photo dialog; returns false if admin access was removed.
@@ -393,6 +396,7 @@ export default function AdminApp() {
         shotResult,
         finalizedGrind,
         preparedGrindSize: photoGrind?.size,
+        fromCompleted: photoOrder.isCompleted,
       });
     });
     if (markedReady) setPhotoAction(null);
