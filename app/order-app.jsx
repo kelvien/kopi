@@ -209,9 +209,8 @@ function BeachMug() {
         <path d="M114 63h6a8 8 0 0 1 0 16h-9" fill="none" />
         <path d="M77 58h39l-3 21c-1 7-7 11-16 11s-15-4-16-11Z" fill="#faf6eb" />
         <ellipse cx="96.5" cy="58" rx="19.5" ry="6" fill="#c6a889" />
-        <path d="M92 57q3-3 5 0 2-3 5 0-1 2-5 4-4-2-5-4Z" fill="#faf6eb" stroke="none" />
-        <path d="M96 48c-6-5 5-7 0-13" fill="none" />
       </g>
+      <path d="M86 46c-5-5 4-8 0-14m11 15c-7-7 6-12 0-20m10 19c-4-4 5-8 1-13" fill="none" stroke="#71877a" strokeWidth="1.5" strokeLinecap="round" />
       <g transform="rotate(-5 97 71)" fill="#3e554c">
         <path d="M93 70q4-3 8 0" fill="none" stroke="#3e554c" strokeWidth="1.5" />
         <rect x="82" y="65" width="13" height="10" rx="4" />

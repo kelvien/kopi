@@ -406,11 +406,11 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 
 @media (prefers-reduced-motion: no-preference) {
   .beach-mug__wave {
-    animation: beach-wave 4.5s ease-in-out infinite alternate;
+    animation: beach-wave 2.25s ease-in-out infinite alternate;
   }
 
   .beach-mug__wave--offset {
-    animation-delay: -2s;
+    animation-delay: -1s;
   }
 }
 
