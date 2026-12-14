@@ -100,5 +100,16 @@ test('exports the notification service worker and a Home Screen manifest', () =>
   assert.match(html, /<link\b[^>]*\brel="manifest"[^>]*\bhref="\/manifest\.webmanifest"/);
   const manifest = JSON.parse(readFileSync(new URL('manifest.webmanifest', output), 'utf8'));
   assert.equal(manifest.display, 'standalone');
+  const apple = html.match(/<link\b[^>]*\brel="apple-touch-icon"[^>]*\bhref="([^"]+)"/)?.[1];
+  assert.ok(apple?.startsWith('/'));
+  for (const [size, purpose] of [[192, 'any'], [512, 'maskable'], [180, 'apple']]) {
+    const src = purpose === 'apple' ? apple : manifest.icons.find(
+      (icon) => icon.sizes === `${size}x${size}` && icon.purpose.split(' ').includes(purpose),
+    )?.src;
+    assert.ok(src?.startsWith('/'), `Missing ${size}px ${purpose} icon`);
+    const png = readFileSync(new URL(src.slice(1), output));
+    assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size]);
+  }
   assert.match(readFileSync(new URL('sw.js', output), 'utf8'), /addEventListener\('push'/);
 });

@@ -114,14 +114,18 @@ function repository(setting) {
         .fetchAll();
       return resources.length > 0;
     },
-    updateStatus: async (id, status, updatedAt, from, grindUpdate) => {
+    updateStatus: async (id, status, updatedAt, from, grindUpdate, fromCompleted) => {
+      const event = fromCompleted && status === 'picked-up' && status === from
+        ? { status: 'completion-undone', at: updatedAt, by: 'admin' }
+        : { status, at: updatedAt };
       const operations = [
         { op: 'set', path: '/status', value: status },
         { op: 'set', path: '/updatedAt', value: updatedAt },
         // Every order is created with statusHistory, so appending is safe.
-        { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt } },
+        { op: 'add', path: '/statusHistory/-', value: event },
       ];
-      let condition = statusChangeCondition(from);
+      let condition = statusChangeCondition(from, fromCompleted);
+      if (fromCompleted) operations.push({ op: 'set', path: '/isCompleted', value: false });
       if (grindUpdate) {
         // The grind must still match the order version used to record the shot.
         condition += ` AND c._etag = ${JSON.stringify(grindUpdate.etag)}`;
@@ -570,7 +574,7 @@ app.http('manageOrderStatus', {
         // Push errors can echo the subscription endpoint; log only the status code.
         context.warn('Order notification failed', { statusCode: error?.statusCode ?? 'internal' });
       }
-    });
+    }, repository('COSMOS_MENU_CONTAINER'));
   })),
 });
 

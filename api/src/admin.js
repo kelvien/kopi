@@ -1,5 +1,6 @@
 import { grindSize } from './beans.js';
 import { publicOrderCreamer } from './creamers.js';
+import { reactivateOrder } from './orders.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
 export const maxNoteLength = 500;
@@ -158,13 +159,14 @@ export async function getGrindHistory(id, repository) {
 }
 
 // Cosmos patch condition for an admin status change; from is a validated status, never free text.
-export function statusChangeCondition(from) {
-  if (from === undefined) return "FROM c WHERE c.status != 'cancelled'";
-  if (!orderStatuses.includes(from)) throw new Error('Invalid status.');
-  return `FROM c WHERE c.status = '${from}'`;
+export function statusChangeCondition(from, fromCompleted = false) {
+  if (from !== undefined && !orderStatuses.includes(from)) throw new Error('Invalid status.');
+  const status = from === undefined ? "c.status != 'cancelled'" : `c.status = '${from}'`;
+  const completion = fromCompleted ? 'c.isCompleted = true' : '(NOT IS_DEFINED(c.isCompleted) OR c.isCompleted = false)';
+  return `FROM c WHERE ${status} AND ${completion}`;
 }
 
-export async function updateOrderStatus(id, body, repository, notifyCustomer = async () => {}) {
+export async function updateOrderStatus(id, body, repository, notifyCustomer = async () => {}, locks) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return orderNotFound;
   }
@@ -174,7 +176,10 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   if (body.from !== undefined && !orderStatuses.includes(body.from)) {
     return { status: 400, jsonBody: { error: `From must be one of: ${orderStatuses.join(', ')}.` } };
   }
-  const { status, shotResult, finalizedGrind, preparedGrindSize } = body;
+  const { status, shotResult, finalizedGrind, preparedGrindSize, fromCompleted = false } = body;
+  if (typeof fromCompleted !== 'boolean' || (fromCompleted && !body.from)) {
+    return { status: 400, jsonBody: { error: 'From completed must be true or false. Specify the previous status for a completed order.' } };
+  }
   if (shotResult !== undefined && !shotResults.has(shotResult)) {
     return { status: 400, jsonBody: { error: 'Choose a valid shot result.' } };
   }
@@ -187,7 +192,8 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
     return { status: 400, jsonBody: { error: 'Shot results and grind finalization are only available when moving from Preparing to Ready.' } };
   }
   id = id.toLowerCase();
-  const at = new Date().toISOString();
+  const now = new Date();
+  const at = now.toISOString();
   let from = body.from;
   let grindUpdate;
   if (finishingPreparation) {
@@ -212,12 +218,21 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
       return orderChanged;
     }
   }
-  // The change applies only if the order still has the status the admin saw (from). Without from, a
-  // cancelled order is never changed, so a stale request can't revive an order the customer cancelled;
-  // reopening needs from: 'cancelled'.
+  // Match the observed status and completion flag. Reopening a cancelled order needs from: 'cancelled'.
   let order;
   try {
-    order = await repository.updateStatus(id, status, at, from, grindUpdate);
+    const update = () => repository.updateStatus(id, status, at, from, grindUpdate, fromCompleted);
+    if (fromCompleted && status !== 'cancelled') {
+      const existing = await repository.read(id);
+      if (!existing) return orderNotFound;
+      if (existing.status !== from || existing.isCompleted !== true) return orderChanged;
+      order = await reactivateOrder(existing, repository, locks, now, update);
+      if (order === null) {
+        return { status: 409, jsonBody: { error: 'This customer already has an order in progress.' } };
+      }
+    } else {
+      order = await update();
+    }
   } catch (error) {
     if (error.code !== 412) throw error;
     return orderChanged;
