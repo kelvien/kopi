@@ -84,7 +84,7 @@ function singleBeanGrindPath(order) {
   return null;
 }
 
-function orderGrind(order) {
+export function orderGrind(order) {
   const beans = adminBeans(order);
   if (order.caffeine === 1) {
     const caffeinatedId = order.halfCaffBlend?.caffeinatedBeanId ?? beans.find((bean) => bean.type === 'caffeinated')?.id;

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { CosmosClient } from '@azure/cosmos';
 import { getEmulatorOptions } from '../src/cosmos-emulator.js';
 import { allowedPhonesId } from '../src/allowed-phones.js';
+import { orderGrind } from '../src/admin.js';
 import {
   beanType, blendId, blendType, currentBeanId, orderBeans, orderHalfCaffBlend,
 } from '../src/beans.js';
@@ -13,26 +14,27 @@ const sampleBean = {
   type: beanType,
   name: 'Local Test Roast',
   caffeine: 'caffeinated',
-  grindSize: 12,
+  initialGrindSize: 12,
 };
 const sampleDecafBean = {
   id: 'local-test-decaf',
   type: beanType,
   name: 'Local Test Decaf',
   caffeine: 'decaf',
-  grindSize: 16,
+  initialGrindSize: 16,
 };
 const sampleBlend = {
   id: blendId(sampleBean.id, sampleDecafBean.id),
   type: blendType,
   caffeinatedBeanId: sampleBean.id,
   decafBeanId: sampleDecafBean.id,
-  grindSize: 13,
+  initialGrindSize: 13,
 };
+const devCustomer = { phone: '+12345678900', name: 'Developer' };
 const sampleMenu = [
   { id: allowedPhonesId, phones: [
     { phone: '+12345678901', name: 'Admin', isAdmin: true },
-    { phone: '+12345678901', name: 'Developer', isAdmin: false },
+    { ...devCustomer, isAdmin: false },
   ] },
   { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
   sampleBean,
@@ -42,42 +44,59 @@ const sampleMenu = [
   { id: 'creamer--brown-sugar--sample', type: creamerType, flavor: 'Brown sugar', manufacturer: 'Sample', available: false },
 ];
 
-// One sample order from Developer, placed minutes before the seed runs.
-const devCustomer = { phone: '+12345678900', name: 'Developer' };
 const sampleOrders = [
   {
     n: 1,
     coffee: 'latte',
     caffeine: 1,
+    creamer: null,
+    history: [['received', 45], ['preparing', 44], ['ready', 41], ['picked-up', 40], ['completed', 39]],
+    grindSize: 14,
+    shotResult: 'good',
+  },
+  {
+    n: 2,
+    coffee: 'latte',
+    caffeine: 1,
     creamer: { flavor: 'creamer--gingerbread--sample', name: 'Gingerbread', manufacturer: 'Sample', amount: 50 },
-    history: [['received', 5], ['preparing', 3]],
+    history: [['received', 5]],
     note: 'Extra hot',
   },
 ];
 
 const sampleCurrent = { caffeinated: sampleBean, decaf: sampleDecafBean };
 
-function sampleOrder({ n, coffee, caffeine, creamer, history, note }, now) {
+function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = null, shotResult }, now) {
   const statusHistory = history.map(([status, minutesAgo]) => ({
     status,
     at: new Date(now - minutesAgo * 60_000).toISOString(),
+    ...(status === 'completed' && { by: 'admin' }),
   }));
   const last = statusHistory.at(-1);
-  return {
+  const beans = orderBeans(sampleCurrent, caffeine);
+  const halfCaffBlend = caffeine === 1 ? { ...orderHalfCaffBlend(sampleCurrent, sampleBlend), grindSize } : null;
+  if (caffeine !== 1 && grindSize !== null) beans[caffeine === 0 ? 'decaf' : 'caffeinated'].grindSize = grindSize;
+  const order = {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
     number: formatOrderNumber(n),
     coffee,
     caffeine,
     creamer,
     customer: devCustomer,
-    beans: orderBeans(sampleCurrent, caffeine),
-    ...(caffeine === 1 && { halfCaffBlend: orderHalfCaffBlend(sampleCurrent, sampleBlend) }),
-    status: last.status,
+    beans,
+    ...(halfCaffBlend && { halfCaffBlend }),
+    status: last.status === 'completed' ? 'picked-up' : last.status,
+    isCompleted: last.status === 'completed',
     createdAt: statusHistory[0].at,
     ...(statusHistory.length > 1 && { updatedAt: last.at }),
     statusHistory,
     ...(note && { note }),
   };
+  if (shotResult) {
+    const { key, size } = orderGrind(order);
+    order.grindTrial = { key, grindSize: size, result: shotResult, at: statusHistory.find(({ status }) => status === 'ready').at };
+  }
+  return order;
 }
 
 async function clearContainer(container) {

@@ -543,14 +543,13 @@ repository root:
 node api/scripts/seed-cosmos-emulator.js
 ```
 
-The sample menu allows admin `+12345678901` and non-admin Developer
-`+12345678900`, and sets a sample caffeinated bean and a sample decaf bean as
-current. It also adds one sample order from Developer, `K-001` (a preparing
-half-caff latte with gingerbread creamer), and sets
-the order counter so the next order that day is `K-002`. Because Developer has an
-order in progress, opening `/` as Developer goes to `/orders/`; mark the order
-picked up on the admin page, then choose **See you latte** on the receipt (or
-cancel it) to place another.
+The sample menu allows an admin account (printed by `npm run setup`) and a
+non-admin Developer account, and sets a sample caffeinated bean and a sample
+decaf bean as current. The half-caff blend has an initial grind of 13.
+Developer has two sample orders: `K-001` is completed with a **Good shot** at
+grind 14, and `K-002` is a received half-caff latte with gingerbread creamer
+and no chosen grind. Open **Preparing** on `K-002` to see history suggest 14
+instead of the initial 13. The next order that day is `K-003`.
 
 `npm run dev:all` in any terminal starts the Cosmos emulator container, Azurite (data in
 `.azurite/`), the Functions API, and the site with labeled output in one
