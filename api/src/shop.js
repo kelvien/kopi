@@ -1,5 +1,5 @@
 export const shopStatusId = 'shop-status';
-export const shopClosedMessage = 'Closed for now. The beans can wait.';
+export const shopClosedMessage = 'Closed for now. Back brewing soon.';
 export const shopTimeZone = 'America/New_York';
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

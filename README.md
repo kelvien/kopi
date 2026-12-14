@@ -365,8 +365,8 @@ enter the opening and closing times, and click **Save hours**. Hours use Eastern
 Time (`America/New_York`) and follow daylight saving time. A closing time earlier
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
-When closed, the order page hides the form and says, "Closed for now. The beans
-can wait." The API rejects new orders but allows retries of already-saved orders.
+When closed, the order page hides the form and says, "Closed for now. Back
+brewing soon." The API rejects new orders but allows retries of already-saved orders.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like

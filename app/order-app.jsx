@@ -13,7 +13,7 @@ import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, r
 import { rememberOrder } from './order-confirmation';
 
 const coffeeBrown = '#795332';
-const shopClosedMessage = 'Closed for now. The beans can wait.';
+const shopClosedMessage = 'Closed for now. Back brewing soon.';
 // Extra time the half-full wave stays up so the brewing message can be read.
 const messageHoldMs = 400;
 
@@ -394,7 +394,7 @@ export default function OrderApp({ phone, passcode, name }) {
                 </Alert>
               ) : shopOpen === false ? (
                 <Stack gap="sm">
-                  <Alert color="yellow" role="status">{shopClosedMessage}</Alert>
+                  <Alert color="yellow" role="status"><strong>{shopClosedMessage}</strong></Alert>
                   <Group justify="center"><BeachMug /></Group>
                 </Stack>
               ) : (
