@@ -55,7 +55,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
   useEffect(() => {
     setFinalize(false);
     setShotResult(undefined);
-  }, [order?.id, grindSize]);
+  }, [order?.id, order?.grinder?.id, grindSize]);
 
   useEffect(() => {
     if (!photo) {
@@ -110,7 +110,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
         {grindSize != null && (
           <Stack gap={4}>
             <Text size="sm">Marking Ready records the grind in history, even without a shot rating.</Text>
-            <Text size="sm" fw={500}>Shot result for grind {grindSize} (optional)</Text>
+            <Text size="sm" fw={500}>Shot result for grind {grindSize}{order?.grinder ? ` on ${order.grinder.name}` : ''} (optional)</Text>
             <Group gap="xs" role="group" aria-label="Shot result">
               {Object.entries(shotResultLabels).map(([value, label]) => (
                 <Button
@@ -132,7 +132,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
         {canFinalize && (
           <Checkbox
             label="Use this grind for future orders with this bean or blend"
-            description="Update the initial grind size in the menu. Preparing still suggests a setting from history when available."
+            description="Update the initial size for the grinder used on this order. A good shot from history still takes priority."
             checked={finalize}
             disabled={busy}
             onChange={(event) => setFinalize(event.currentTarget.checked)}

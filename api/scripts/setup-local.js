@@ -67,5 +67,5 @@ for (;;) {
 }
 console.log(' ready.');
 
-await import('./seed-cosmos-emulator.js');
-console.log(`Done. For admin access, enter +12345678901 on /start/ with promo code ${values.ADMIN_PASSCODES.split(',')[0]}. Restart the API and site to pick up changes.`);
+const { devAdminPhone } = await import('./seed-cosmos-emulator.js');
+console.log(`Done. For admin access, enter ${devAdminPhone} on /start/ with promo code ${values.ADMIN_PASSCODES.split(',')[0]}. Restart the API and site to pick up changes.`);

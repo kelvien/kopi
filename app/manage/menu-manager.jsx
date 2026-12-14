@@ -6,8 +6,10 @@ import {
   addAdminPhone,
   createAdminBean,
   createAdminCreamer,
+  createAdminGrinder,
   fetchAdminMenu,
   removeAdminPhone,
+  selectAdminGrinder,
   setAdminCurrentBean,
   setAdminCreamerAvailability,
   setAdminHalfCaffBlend,
@@ -253,6 +255,8 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
   const [switching, setSwitching] = useState(null);
+  const [changingGrinder, setChangingGrinder] = useState(false);
+  const [grinderName, setGrinderName] = useState('');
   const [phoneDraft, setPhoneDraft] = useState({ phone: '', name: '', isAdmin: false });
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [editingPhone, setEditingPhone] = useState(null);
@@ -281,13 +285,27 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
   }, [admin, run]);
 
   const addBean = (draft) => run(async () => {
-    const bean = await createAdminBean(admin, draft);
-    setMenu((current) => ({ ...current, beans: [...current.beans, bean].sort((a, b) => a.name.localeCompare(b.name)) }));
+    const grinderId = menu.activeGrinderId;
+    const bean = await createAdminBean(admin, { ...draft, grinderId });
+    setMenu((current) => current.activeGrinderId !== grinderId ? current
+      : { ...current, beans: [...current.beans, bean].sort((a, b) => a.name.localeCompare(b.name)) });
   });
 
+  async function changeGrinder(update) {
+    setChangingGrinder(true);
+    const ok = await run(async () => {
+      setMenu(await update());
+      setEditing(null);
+    });
+    setChangingGrinder(false);
+    return ok;
+  }
+
   const saveBean = (id, draft) => run(async () => {
-    const bean = await updateAdminBean(admin, id, draft);
-    setMenu((current) => ({ ...current, beans: current.beans.map((item) => (item.id === id ? bean : item)) }));
+    const grinderId = menu.activeGrinderId;
+    const bean = await updateAdminBean(admin, id, { ...draft, grinderId });
+    setMenu((current) => current.activeGrinderId !== grinderId ? current
+      : { ...current, beans: current.beans.map((item) => (item.id === id ? bean : item)) });
     setEditing(null);
   });
 
@@ -353,8 +371,9 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
   }
 
   const saveBlend = (caffeinatedBeanId, decafBeanId, initialGrindSize) => run(async () => {
-    const blend = await setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, initialGrindSize || null);
-    setMenu((current) => ({
+    const grinderId = menu.activeGrinderId;
+    const blend = await setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, initialGrindSize || null, grinderId);
+    setMenu((current) => current.activeGrinderId !== grinderId ? current : ({
       ...current,
       blends: [
         ...current.blends.filter((item) => item.caffeinatedBeanId !== caffeinatedBeanId || item.decafBeanId !== decafBeanId),
@@ -409,6 +428,41 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
       {section === 'menu' && (
         <Stack gap="sm">
           <Title order={2}>Coffee beans</Title>
+          <Card withBorder padding="md">
+            <Stack gap="xs">
+              <Select
+                label="Active grinder"
+                description="New preparations use this grinder's history and starting sizes. Orders already being prepared keep their grinder."
+                data={menu.profiles?.map(({ id, name }) => ({ value: id, label: name }))}
+                value={menu.activeGrinderId ?? null}
+                allowDeselect={false}
+                disabled={changingGrinder || !menu.profiles}
+                onChange={(id) => {
+                  if (id && id !== menu.activeGrinderId) changeGrinder(() => selectAdminGrinder(admin, id));
+                }}
+              />
+              <form onSubmit={async (event) => {
+                event.preventDefault();
+                if (grinderName.trim() && !changingGrinder && await changeGrinder(() => createAdminGrinder(admin, grinderName.trim()))) {
+                  setGrinderName('');
+                }
+              }}>
+                <Group gap="xs" align="flex-end">
+                  <TextInput
+                    label="New grinder profile"
+                    placeholder="e.g. Encore or Niche after calibration"
+                    maxLength={60}
+                    value={grinderName}
+                    onChange={(event) => setGrinderName(event.currentTarget.value)}
+                    disabled={changingGrinder || !menu.profiles}
+                  />
+                  <Button type="submit" variant="default" loading={changingGrinder} disabled={!grinderName.trim() || !menu.profiles}>
+                    Add &amp; use grinder
+                  </Button>
+                </Group>
+              </form>
+            </Stack>
+          </Card>
           <Text size="sm">
             Current caffeinated: <b>{menu.currentBeanIds.caffeinated ? nameOf(menu.currentBeanIds.caffeinated) : 'none'}</b>
             {' · '}
@@ -462,13 +516,13 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
           <Card withBorder padding="md">
             <Stack gap="xs">
               <Text fw={600}>Add a bean</Text>
-              <BeanForm initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} />
+              <BeanForm key={menu.activeGrinderId} initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} />
             </Stack>
           </Card>
 
           <Title order={2} mt="md">Half-caff blends</Title>
           <Text size="sm" c="dimmed">
-            Each half-caff pair has its own initial grind size. Choose the actual grind for the order when you start preparing.
+            Each half-caff pair has an initial grind size for the active grinder. Choose the actual grind when you start preparing.
           </Text>
           {(() => {
             const caffeinatedBeans = menu.beans.filter((bean) => bean.caffeine === 'caffeinated');
@@ -494,7 +548,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                 )}
                 {blends.map((blend) => (
                   <BlendRow
-                    key={`${blend.caffeinatedBeanId}:${blend.decafBeanId}`}
+                    key={`${menu.activeGrinderId}:${blend.caffeinatedBeanId}:${blend.decafBeanId}`}
                     caffeinated={beanOf(blend.caffeinatedBeanId)}
                     decaf={beanOf(blend.decafBeanId)}
                     current={isCurrent(blend)}
@@ -507,6 +561,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                     <Text fw={600}>Add a blend</Text>
                     {caffeinatedBeans.length > 0 && decafBeans.length > 0 ? (
                       <AddBlendForm
+                        key={menu.activeGrinderId}
                         caffeinatedBeans={caffeinatedBeans}
                         decafBeans={decafBeans}
                         hasBlend={hasBlend}

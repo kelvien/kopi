@@ -1,3 +1,5 @@
+import { originalGrinder } from './grinders.js';
+
 export const currentBeanId = 'current-beans';
 export const beanType = 'bean';
 // A half-caff blend pairs one caffeinated and one decaf bean with the grind size for that mix.
@@ -11,12 +13,14 @@ export const beanCaffeine = (document) => (document?.caffeine === 'decaf' ? 'dec
 // Read older menu documents without a migration. An explicit null initial setting stays unset.
 export const legacyGrindKeys = ['grindSize', 'fullCaffGrindSize', 'decafGrindSize', 'halfCaffGrindSize'];
 const legacyGrindKeyByType = { caffeinated: 'fullCaffGrindSize', decaf: 'decafGrindSize' };
-export const beanInitialGrindSize = (document) => document?.initialGrindSize !== undefined
-  ? document.initialGrindSize
-  : document?.grindSize ?? document?.[legacyGrindKeyByType[beanCaffeine(document)]] ?? null;
-export const blendInitialGrindSize = (document) => document?.initialGrindSize !== undefined
-  ? document.initialGrindSize
-  : document?.grindSize ?? null;
+export const beanInitialGrindSize = (document, grinderId = originalGrinder.id) => grinderId !== originalGrinder.id
+  ? document?.initialGrinds?.[grinderId] ?? null
+  : document?.initialGrindSize !== undefined
+    ? document.initialGrindSize
+    : document?.grindSize ?? document?.[legacyGrindKeyByType[beanCaffeine(document)]] ?? null;
+export const blendInitialGrindSize = (document, grinderId = originalGrinder.id) => grinderId !== originalGrinder.id
+  ? document?.initialGrinds?.[grinderId] ?? null
+  : document?.initialGrindSize !== undefined ? document.initialGrindSize : document?.grindSize ?? null;
 
 // Indexed by order caffeine level: 0 decaf, 1 half caff, 2 full caff.
 const beanTypesForLevel = [['decaf'], ['caffeinated', 'decaf'], ['caffeinated']];
@@ -84,7 +88,7 @@ export function orderBeans(current, caffeine) {
     beans[type] = {
       id: current[type].id,
       ...bean,
-      ...(caffeine !== 1 && { initialGrindSize: grindSize(beanInitialGrindSize(current[type])), grindSize: null }),
+      ...(caffeine !== 1 && { initialGrindSize: grindSize(beanInitialGrindSize(current[type])) }),
     };
   }
   return beans;
@@ -100,7 +104,6 @@ export function orderHalfCaffBlend(current, blend) {
     caffeinatedBeanId,
     decafBeanId,
     initialGrindSize: grindSize(blend?.type === blendType ? blendInitialGrindSize(blend) : null),
-    grindSize: null,
   };
 }
 

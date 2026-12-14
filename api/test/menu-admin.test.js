@@ -39,7 +39,7 @@ test('updates the initial bean grind for future orders without setting their act
   assert.equal(saved.grindSize, undefined);
   const { caffeinated } = (await loadOrderBeans(menu, 2)).beans;
   assert.equal(caffeinated.initialGrindSize, 13);
-  assert.equal(caffeinated.grindSize, null);
+  assert.equal(caffeinated.grindSize, undefined);
   assert.equal((await setBeanGrindSize('local-test-bean', { caffeine: 'decaf', grindSize: 13 }, menu)).status, 400);
   assert.equal((await setBeanGrindSize('local-test-bean', { caffeine: 'caffeinated', grindSize: null }, menu)).status, 400);
   assert.equal((await setBeanGrindSize('missing', { caffeine: 'caffeinated', grindSize: 13 }, menu)).status, 404);

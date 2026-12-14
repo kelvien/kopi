@@ -9,6 +9,7 @@ import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowe
 import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
+import { originalGrinder, setGrinderProfile } from './grinders.js';
 import {
   addPhone, createBean, createCreamer, getMenu, removePhone, setCreamerAvailability, setCurrentBean, setHalfCaffBlend,
   setBeanGrindSize, updateBean, updateCreamer, updatePhone,
@@ -74,17 +75,27 @@ function repository(setting) {
         .fetchAll();
       return resources;
     },
-    listGrindTrials: async (key, limit, goodShotExcludingId) => {
-      const filter = goodShotExcludingId === undefined ? '' : "AND c.id != @excludeId AND c.grindTrial.result = 'good'";
-      const parameters = [{ name: '@key', value: key }, { name: '@limit', value: limit }];
+    listGrindRecords: async (key, limit, goodShotExcludingId, grinderId) => {
+      const parameters = [{ name: '@key', value: key }, { name: '@limit', value: limit }, { name: '@grinderId', value: grinderId }];
       if (goodShotExcludingId !== undefined) parameters.push({ name: '@excludeId', value: goodShotExcludingId });
-      const { resources } = await container.items.query({
-        query: `SELECT TOP @limit VALUE c.grindTrial FROM c
-          WHERE c.grindTrial.key = @key ${filter}
-          ORDER BY c.grindTrial.at DESC`,
-        parameters,
-      }).fetchAll();
-      return resources;
+      const byField = async (field, condition = '') => {
+        const path = `c.${field}`;
+        const filter = goodShotExcludingId === undefined ? '' : `AND c.id != @excludeId AND ${path}.result = 'good'`;
+        const untagged = grinderId === originalGrinder.id ? ` OR NOT IS_DEFINED(${path}.grinderId)` : '';
+        const { resources } = await container.items.query({
+          query: `SELECT TOP @limit VALUE ${path} FROM c
+            WHERE ${path}.key = @key AND IS_STRING(${path}.at)
+              AND (${path}.grinderId = @grinderId${untagged}) ${filter} ${condition}
+            ORDER BY ${path}.at DESC`,
+          parameters,
+        }).fetchAll();
+        return resources;
+      };
+      const [current, legacy] = await Promise.all([
+        byField('grindRecord'),
+        byField('grindTrial', 'AND NOT IS_DEFINED(c.grindRecord)'),
+      ]);
+      return [...current, ...legacy].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
     },
     listActive: async () => {
       const { resources } = await container.items
@@ -129,7 +140,7 @@ function repository(setting) {
       if (grindUpdate) {
         // The grind must still match the order version used to record the shot.
         condition += ` AND c._etag = ${JSON.stringify(grindUpdate.etag)}`;
-        if (grindUpdate.trial) operations.push({ op: 'set', path: '/grindTrial', value: grindUpdate.trial });
+        if (grindUpdate.record) operations.push({ op: 'set', path: '/grindRecord', value: grindUpdate.record });
       }
       try {
         const { resource } = await container.item(id, id).patch({ condition, operations });
@@ -197,19 +208,15 @@ function repository(setting) {
         throw error;
       }
     },
-    setGrindSize: async (id, path, size) => {
-      const operations = [{ op: 'set', path, value: size }];
+    setGrindRecord: async (id, record, grinder, etag) => {
       try {
-        const { resource } = await container.item(id, id).patch(operations);
-        return resource;
-      } catch (error) {
-        if (error.code === 404) return undefined;
-        throw error;
-      }
-    },
-    setHalfCaffBlend: async (id, blend) => {
-      try {
-        const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/halfCaffBlend', value: blend }]);
+        const { resource } = await container.item(id, id).patch({
+          condition: `FROM c WHERE c._etag = ${JSON.stringify(etag)}`,
+          operations: [
+            { op: 'set', path: '/grindRecord', value: record },
+            { op: 'set', path: '/grinder', value: grinder },
+          ],
+        });
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
@@ -591,7 +598,9 @@ app.http('manageOrderGrindHistory', {
   route: 'manage/orders/{id}/grind-history',
   methods: ['GET'],
   authLevel: 'anonymous',
-  handler: adminHandler((request) => getGrindHistory(request.params.id, repository('COSMOS_CONTAINER'))),
+  handler: adminHandler((request) => getGrindHistory(
+    request.params.id, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'),
+  )),
 });
 
 app.http('manageOrderComplete', {
@@ -606,7 +615,7 @@ app.http('manageOrderGrind', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setOrderGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'))
+    setOrderGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'))
   ))),
 });
 
@@ -615,7 +624,7 @@ app.http('manageOrderHalfCaffGrind', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setHalfCaffGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'))
+    setHalfCaffGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'))
   ))),
 });
 
@@ -659,6 +668,18 @@ app.http('manageMenu', {
   methods: ['GET'],
   authLevel: 'anonymous',
   handler: adminHandler(() => getMenu(repository('COSMOS_MENU_CONTAINER'))),
+});
+
+app.http('manageGrinders', {
+  route: 'manage/grinders',
+  methods: ['POST', 'PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody(async (request, body) => {
+    const menu = repository('COSMOS_MENU_CONTAINER');
+    const result = await setGrinderProfile(body, menu, request.method === 'POST');
+    if (result.status !== 200 && result.status !== 201) return result;
+    return { ...(await getMenu(menu)), status: result.status };
+  })),
 });
 
 app.http('manageBeans', {

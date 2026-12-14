@@ -8,6 +8,14 @@ import {
 } from '../src/beans.js';
 import { businessDate, formatOrderNumber, orderCounterId } from '../src/orders.js';
 import { creamerType } from '../src/creamers.js';
+import { originalGrinder } from '../src/grinders.js';
+
+const demoGrinder = { id: 'demo-grinder', name: 'Demo grinder' };
+const grinderSettings = {
+  id: 'settings:grinder',
+  profiles: [originalGrinder, demoGrinder],
+  activeGrinderId: originalGrinder.id,
+};
 
 const sampleBean = {
   id: 'local-test-bean',
@@ -15,6 +23,7 @@ const sampleBean = {
   name: 'Local Test Roast',
   caffeine: 'caffeinated',
   initialGrindSize: 12,
+  initialGrinds: { [demoGrinder.id]: 18 },
 };
 const sampleDecafBean = {
   id: 'local-test-decaf',
@@ -22,6 +31,7 @@ const sampleDecafBean = {
   name: 'Local Test Decaf',
   caffeine: 'decaf',
   initialGrindSize: 16,
+  initialGrinds: { [demoGrinder.id]: 21 },
 };
 const sampleBlend = {
   id: blendId(sampleBean.id, sampleDecafBean.id),
@@ -29,17 +39,20 @@ const sampleBlend = {
   caffeinatedBeanId: sampleBean.id,
   decafBeanId: sampleDecafBean.id,
   initialGrindSize: 13,
+  initialGrinds: { [demoGrinder.id]: 19 },
 };
-const devCustomer = { phone: '+12345678900', name: 'Developer' };
+export const devAdminPhone = '+12345678900';
+const devCustomer = { phone: '+12345679801', name: 'Developer' };
 const sampleMenu = [
   { id: allowedPhonesId, phones: [
-    { phone: '+12345678901', name: 'Admin', isAdmin: true },
+    { phone: devAdminPhone, name: 'Admin', isAdmin: true },
     { ...devCustomer, isAdmin: false },
   ] },
   { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
   sampleBean,
   sampleDecafBean,
   sampleBlend,
+  grinderSettings,
   { id: 'creamer--gingerbread--sample', type: creamerType, flavor: 'Gingerbread', manufacturer: 'Sample', available: true },
   { id: 'creamer--brown-sugar--sample', type: creamerType, flavor: 'Brown sugar', manufacturer: 'Sample', available: false },
 ];
@@ -62,11 +75,21 @@ const sampleOrders = [
     history: [['received', 5]],
     note: 'Extra hot',
   },
+  {
+    n: 3,
+    coffee: 'cortado',
+    caffeine: 1,
+    creamer: null,
+    history: [['received', 35], ['preparing', 34], ['ready', 31], ['picked-up', 30], ['completed', 29]],
+    grindSize: 18,
+    shotResult: 'good',
+    grinder: demoGrinder,
+  },
 ];
 
 const sampleCurrent = { caffeinated: sampleBean, decaf: sampleDecafBean };
 
-function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = null, shotResult }, now) {
+function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = null, shotResult, grinder }, now) {
   const statusHistory = history.map(([status, minutesAgo]) => ({
     status,
     at: new Date(now - minutesAgo * 60_000).toISOString(),
@@ -74,8 +97,7 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = 
   }));
   const last = statusHistory.at(-1);
   const beans = orderBeans(sampleCurrent, caffeine);
-  const halfCaffBlend = caffeine === 1 ? { ...orderHalfCaffBlend(sampleCurrent, sampleBlend), grindSize } : null;
-  if (caffeine !== 1 && grindSize !== null) beans[caffeine === 0 ? 'decaf' : 'caffeinated'].grindSize = grindSize;
+  const halfCaffBlend = caffeine === 1 ? orderHalfCaffBlend(sampleCurrent, sampleBlend) : null;
   const order = {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
     number: formatOrderNumber(n),
@@ -87,14 +109,19 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = 
     ...(halfCaffBlend && { halfCaffBlend }),
     status: last.status === 'completed' ? 'picked-up' : last.status,
     isCompleted: last.status === 'completed',
+    ...(grinder && { grinder }),
     createdAt: statusHistory[0].at,
     ...(statusHistory.length > 1 && { updatedAt: last.at }),
     statusHistory,
     ...(note && { note }),
   };
-  if (shotResult) {
-    const { key, size } = orderGrind(order);
-    order.grindTrial = { key, grindSize: size, result: shotResult, at: statusHistory.find(({ status }) => status === 'ready').at };
+  if (grindSize !== null) {
+    const { key } = orderGrind(order);
+    const ready = statusHistory.find(({ status }) => status === 'ready');
+    order.grindRecord = {
+      key, grindSize, grinderId: (grinder ?? originalGrinder).id,
+      ...(ready && { result: shotResult ?? null, at: ready.at }),
+    };
   }
   return order;
 }
