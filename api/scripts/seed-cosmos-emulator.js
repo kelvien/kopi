@@ -41,10 +41,11 @@ const sampleBlend = {
   initialGrindSize: 13,
   initialGrinds: { [demoGrinder.id]: 19 },
 };
-const devCustomer = { phone: '+12345678900', name: 'Developer' };
+export const devAdminPhone = '+12345678900';
+const devCustomer = { phone: '+12345679801', name: 'Developer' };
 const sampleMenu = [
   { id: allowedPhonesId, phones: [
-    { phone: '+12345678901', name: 'Admin', isAdmin: true },
+    { phone: devAdminPhone, name: 'Admin', isAdmin: true },
     { ...devCustomer, isAdmin: false },
   ] },
   { id: currentBeanId, caffeinatedBeanId: sampleBean.id, decafBeanId: sampleDecafBean.id },
