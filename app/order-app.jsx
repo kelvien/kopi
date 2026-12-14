@@ -192,12 +192,21 @@ function CoffeeIcon({ type, selected }) {
 }
 
 function BeachMug() {
+  const archId = useId();
+
   return (
-    <svg width="260" viewBox="0 0 260 190" style={{ maxWidth: '100%', height: 'auto' }} aria-hidden="true" focusable="false">
-      <path d="M20 155c35-13 60-13 104-9 39 3 74-8 118 10-41 19-175 24-222-1Z" fill="#ecd7ad" />
-      <circle cx="207" cy="49" r="18" fill="#eab56d" />
+    <svg width="300" viewBox="0 -50 260 228" style={{ maxWidth: '100%', height: 'auto' }} aria-hidden="true" focusable="false">
+      <defs>
+        <path id={archId} d="M13 25Q130-56 247 25" />
+      </defs>
+      <text fill="#183e31" fontFamily="Georgia, serif" fontSize="22" fontWeight="bold" letterSpacing="2">
+        <textPath href={`#${archId}`} startOffset="50%" textAnchor="middle">KOPI BEACH CLUB</textPath>
+      </text>
+      <path d="M20 155c35-13 60-13 104-9 39 3 74-8 118 10-41 19-175 24-222-1Z" fill="#fff1d2" />
+      <circle cx="207" cy="49" r="18" fill="#fff1d2" stroke="#2b5948" strokeWidth="2" />
       <g fill="none" stroke="#2b5948" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M191 87q7-4 14 0t14 0 14 0m-34 9q6-3 12 0t12 0M22 116q6-3 12 0t12 0" />
+        <path className="beach-mug__wave" d="M191 87q7-4 14 0t14 0 14 0m-34 9q6-3 12 0t12 0" />
+        <path className="beach-mug__wave beach-mug__wave--offset" d="M22 116q6-3 12 0t12 0" />
         <path d="M49 148l17-105" strokeWidth="3" />
         <path d="M20 75c10-20 27-32 46-32s36 20 38 40c-8-7-17-8-26-2-9-8-20-9-29-3-7-6-18-8-29-3Z" fill="#fff1d2" />
         <path d="M49 78c2-15 8-27 17-35 8 11 13 24 12 38-9-8-20-9-29-3Z" fill="#2b5948" />
@@ -226,6 +235,15 @@ function BeachMug() {
         <path d="M105 109q-17 2-20-13" fill="none" strokeWidth="5" />
         <path d="M86 100c-6 0-10-5-9-9-4-4-1-7 3-5-1-6 5-7 7-2 3-4 8-1 5 4 6 1 5 6 0 7l-4 4Z" fill="#fff1d2" />
       </g>
+      <g transform="rotate(8 226 137)" stroke="#183e31" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M239 123c14-4 15 13-1 15l1-5c8-1 8-7 0-5Z" fill="#fff1d2" />
+        <path d="M210 120h31l-3 24c-1 8-23 8-25 0Z" fill="#fff1d2" />
+        <ellipse cx="225.5" cy="120" rx="15.5" ry="5" fill="#fff1d2" />
+        <path d="M216 120q10-4 19 0m-16 13v2m11-2v2m-11 5q6 7 11 0" fill="none" />
+        <path d="M227 110c-6-4 5-6 2-12" fill="none" />
+      </g>
+      <path d="M92 16q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8m81 3q1 5 5 6-4 1-5 6-1-5-5-6 4-1 5-6"
+        fill="#2b5948" />
     </svg>
   );
 }
