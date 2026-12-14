@@ -95,11 +95,12 @@ export async function setAdminCreamerAvailability(admin, id, available) {
   return (await sendAdminJson(admin, `/manage/flavors/${encodeURIComponent(id)}/availability`, 'PUT', { available })).flavor;
 }
 
-export async function savePushSubscription(orderId, subscription) {
-  await request(`/orders/${encodeURIComponent(orderId)}/push-subscription`, {
+// Attaches a subscription to the caller's own in-progress order (number is its order number, or null).
+export async function savePushSubscription(phone, passcode, number, subscription) {
+  await request('/orders/push-subscription', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(subscription),
+    body: JSON.stringify({ phone, passcode: passcode || undefined, number, subscription }),
   });
 }
 

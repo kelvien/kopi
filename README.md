@@ -409,8 +409,11 @@ the first time, or if no admin remains.
 ## Order notifications
 
 After ordering, the top of `/orders/` shows **Your order K-001 is received.**,
-a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button
-(other visits show only **Refresh order queue**). Once tapped, the button is disabled and
+a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button.
+The notification button is available while the customer's order is received or being prepared,
+including on later visits or in another browser such as the iPhone Home Screen app. All browsers
+save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like
+cancelling does. Once tapped, the button is disabled and
 reads **Turning on notifications…**, then **We'll notify you when your coffee is being prepared and when it's
 ready.** (or
 **Notifications blocked** if permission is denied). The browser
@@ -436,8 +439,10 @@ push service reports as expired are removed from the order.
   On desktop, the browser must be running to receive the notification.
 - On iPhone and iPad (iOS 16.4+), web push only works for sites added to the
   Home Screen. In a Safari tab the confirmation explains how: tap Share, then
-  **Add to Home Screen**, and order from the Kopi icon. The Home Screen app
-  keeps its own cookies, so the phone number is entered once more there.
+  **Add to Home Screen**, and open Kopi from its icon. The Home Screen app
+  keeps its own cookies, so the phone number is entered once more there; an
+  order placed in Safari then shows the button on `/orders/`. A Home Screen app
+  on an older iOS is asked to update instead.
 - If notifications are blocked, the confirmation says so; allow them in the
   browser's site settings.
 
