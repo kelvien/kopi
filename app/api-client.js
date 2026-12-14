@@ -103,6 +103,15 @@ export async function savePushSubscription(orderId, subscription) {
   });
 }
 
+// Attaches a subscription to the caller's own in-progress order (number is its order number, or null).
+export async function saveOwnPushSubscription(phone, passcode, number, subscription) {
+  await request('/orders/push-subscription', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, passcode: passcode || undefined, number, subscription }),
+  });
+}
+
 // admin is { phone, passcode } from the phone cookie.
 function adminHeaders(admin, extra = {}) {
   return { 'X-Admin-Phone': admin.phone, 'X-Admin-Passcode': admin.passcode, ...extra };

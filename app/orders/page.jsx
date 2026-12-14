@@ -118,6 +118,8 @@ export default function OrdersPage() {
           {customerOrder?.status !== 'picked-up' && (
             <OrderConfirmation
               phone={phone}
+              passcode={passcode}
+              customerOrder={customerOrder}
               refresh={(
                 <Button
                   variant="light"

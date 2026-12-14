@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { notifyOrderStatus, pushConfig, saveOrderSubscription, validateSubscription } from '../src/push.js';
+import {
+  notifyOrderStatus, pushConfig, saveOrderSubscription, saveOwnOrderSubscription, validateSubscription,
+} from '../src/push.js';
 
 const id = '01234567-89ab-4cde-8f01-23456789abcd';
 const subscription = {
@@ -57,6 +59,36 @@ test('saves a subscription on an existing order', async () => {
   assert.equal((await saveOrderSubscription(id, { endpoint: 'https://example.com' }, repository)).status, 400);
   assert.equal((await saveOrderSubscription('bad', subscription, repository)).status, 404);
   assert.equal((await saveOrderSubscription(id.replace('0123', '9999'), subscription, repository)).status, 404);
+});
+
+test('saves a subscription on the caller\'s own order that still has updates to notify', async () => {
+  const phone = '+12345678900';
+  const order = { id, number: 'K-007', status: 'received', customer: { phone } };
+  const repository = memoryRepository(order);
+  repository.findCustomerOrder = async (customerPhone, number) => {
+    const existing = repository.documents.get(id);
+    return existing.customer.phone === customerPhone && (existing.number ?? null) === number ? existing : undefined;
+  };
+  const members = new Set([phone, '+19998887777']);
+  const findCustomer = async (customerPhone) => members.has(customerPhone);
+  const save = (body) => saveOwnOrderSubscription({ phone, number: 'K-007', subscription, ...body }, repository, findCustomer);
+
+  assert.equal((await save({ phone: '+1 (234) 567-8900' })).status, 204);
+  assert.equal(repository.documents.get(id).pushSubscription.endpoint, subscription.endpoint);
+  assert.equal((await save({ subscription: { ...subscription, endpoint: 'https://example.com' } })).status, 400);
+  assert.equal((await save({ number: 'bad' })).status, 400);
+  assert.equal((await save({ phone: 'bad' })).status, 400);
+  assert.equal((await saveOwnOrderSubscription(null, repository, findCustomer)).status, 400);
+  assert.equal((await save({ phone: '+10000000000' })).status, 403);
+  // Another member can't attach their browser to someone else's order.
+  assert.equal((await save({ phone: '+19998887777' })).status, 409);
+  assert.equal((await save({ number: 'K-008' })).status, 409);
+  for (const status of ['ready', 'picked-up']) {
+    repository.documents.get(id).status = status;
+    assert.equal((await save()).status, 409, status);
+  }
+  repository.documents.get(id).status = 'preparing';
+  assert.equal((await save()).status, 204);
 });
 
 test('notifies preparing and ready orders with a subscription', async () => {
