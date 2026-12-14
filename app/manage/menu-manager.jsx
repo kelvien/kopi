@@ -65,7 +65,12 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
           />
           {!draft.caffeine && <Text size="xs" c="dimmed">Choose caffeinated or decaf.</Text>}
         </Stack>
-        <TextInput label="Grind size" maxLength={40} {...field('grindSize')} />
+        <TextInput
+          label="Default grind size (optional)"
+          description="Enter a known setting for future orders, or leave it blank to choose a grind when preparing an order."
+          maxLength={40}
+          {...field('grindSize')}
+        />
         <Group gap="xs">
           <Button type="submit" size="xs" color={coffeeBrown} loading={busy} disabled={!draft.caffeine}>{submitLabel}</Button>
           {onCancel && <Button size="xs" variant="subtle" color="gray" onClick={onCancel}>Cancel</Button>}

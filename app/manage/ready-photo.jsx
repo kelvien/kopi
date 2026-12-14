@@ -109,6 +109,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
         </Text>
         {grindSize != null && (
           <Stack gap={4}>
+            <Text size="sm">Marking Ready records the grind in history, even without a shot rating.</Text>
             <Text size="sm" fw={500}>Shot result for grind {grindSize} (optional)</Text>
             <Group gap="xs" role="group" aria-label="Shot result">
               {Object.entries(shotResultLabels).map(([value, label]) => (
@@ -131,6 +132,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
         {canFinalize && (
           <Checkbox
             label="Use this grind for future orders with this bean or blend"
+            description="Save this setting as the menu default."
             checked={finalize}
             disabled={busy}
             onChange={(event) => setFinalize(event.currentTarget.checked)}

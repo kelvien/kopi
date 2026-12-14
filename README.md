@@ -277,12 +277,13 @@ orders (`grindSize` is `null` if that blend has no grind size yet):
 }
 ```
 
-On the admin page, current and past orders let baristas edit the grind size
-without changing the menu. If an order has no saved grind, **Preparing** prompts
-for it and shows the last good shot and recent grind results for that bean or
-exact blend. At **Ready**, the grind used is recorded in history, and baristas
-can optionally rate the shot **Good shot**, **Too fast**, or **Too slow**. The
-recorded grind stays the same if the order's grind is edited later.
+In **Manage → Menu**, enter a **Default grind size** when adding a bean if you
+know a good setting. Otherwise, leave it blank: **Preparing** prompts for the
+grind and shows recent results when the order has no saved setting. To override
+a default, edit the grind on the order; that doesn't change the menu.
+At **Ready**, the grind used is recorded in history even without a shot rating
+(**Good shot**, **Too fast**, or **Too slow**). The recorded grind stays the same
+if the order's grind is edited later.
 Current orders with saved beans also have a **Grind history** button, even when
 a grind size is already set. It shows the 10 latest recorded grind sizes,
 results, and dates for that bean or exact blend, including matching shots from

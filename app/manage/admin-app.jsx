@@ -112,7 +112,15 @@ function OrderGrind({ label, value, saving, onSave }) {
     return (
       <form onSubmit={save}>
         <Group gap="xs" align="flex-end">
-          <TextInput label={label} size="xs" maxLength={40} value={text} onChange={(event) => setText(event.currentTarget.value)} data-autofocus />
+          <TextInput
+            label={label}
+            description="Changes this order only."
+            size="xs"
+            maxLength={40}
+            value={text}
+            onChange={(event) => setText(event.currentTarget.value)}
+            data-autofocus
+          />
           <Button type="submit" size="xs" color={coffeeBrown} loading={saving}>Save</Button>
           <Button size="xs" variant="subtle" color="gray" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
         </Group>
@@ -142,7 +150,7 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
     <Modal opened onClose={saving ? () => {} : onClose} title="Record the grind size" centered>
       <form onSubmit={submit}>
         <Stack gap="sm">
-          <Text size="sm">What grind size did you use for {order.number ?? 'this order'}?</Text>
+          <Text size="sm">Choose the grind size to use for {order.number ?? 'this order'}. The menu default stays the same.</Text>
           <GrindHistory
             admin={admin}
             orderId={order.id}
