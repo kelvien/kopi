@@ -2,10 +2,14 @@ export const shopStatusId = 'shop-status';
 export const shopClosedMessage = 'Closed for now. Back brewing soon.';
 export const shopTimeZone = 'America/New_York';
 
-const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const localClock = new Intl.DateTimeFormat('en-US', {
-  timeZone: shopTimeZone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  timeZone: shopTimeZone, weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
+const reopeningClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: shopTimeZone, hour: 'numeric', minute: '2-digit', hour12: true,
+});
+const minuteMs = 60_000;
 const defaultSchedule = {
   enabled: false, days: [0, 1, 2, 3, 4, 5, 6], opensAt: '09:00', closesAt: '17:00',
 };
@@ -21,21 +25,55 @@ export async function readShopSettings(repository) {
   return settingsFrom(await repository.read(shopStatusId));
 }
 
-export async function isShopOpen(repository, now = new Date()) {
-  const { open, schedule } = await readShopSettings(repository);
-  if (!open || !schedule.enabled) return open;
-
+function shopLocalTime(now) {
   const parts = Object.fromEntries(localClock.formatToParts(now).map(({ type, value }) => [type, value]));
-  const today = weekdays.indexOf(parts.weekday);
-  const time = `${parts.hour}:${parts.minute}`;
-  const { days, opensAt, closesAt } = schedule;
-  if (opensAt < closesAt) return days.includes(today) && time >= opensAt && time < closesAt;
-  // An overnight window belongs to the day it opens, even after midnight.
-  return time >= opensAt ? days.includes(today) : time < closesAt && days.includes((today + 6) % 7);
+  return { day: weekdays.indexOf(parts.weekday), time: `${parts.hour}:${parts.minute}` };
 }
 
-export async function getShopStatus(repository, now) {
-  return { status: 200, jsonBody: { open: await isShopOpen(repository, now) } };
+function isWithinSchedule({ day, time }, schedule) {
+  const { days, opensAt, closesAt } = schedule;
+  if (opensAt < closesAt) return days.includes(day) && time >= opensAt && time < closesAt;
+  // An overnight window belongs to the day it opens, even after midnight.
+  return time >= opensAt ? days.includes(day) : time < closesAt && days.includes((day + 6) % 7);
+}
+
+function reopeningMessage(now, today, schedule) {
+  let dayOffset = 0;
+  let previousDay = today;
+  const firstMinute = Math.floor(now.getTime() / minuteMs) + 1;
+  // Eastern Time shifts at hour boundaries. Inspect each real hour so skipped
+  // wall times aren't advertised and repeated hours are checked twice.
+  for (let minute = firstMinute; minute < firstMinute + 8 * 24 * 60;) {
+    const local = shopLocalTime(minute * minuteMs);
+    if (local.day !== previousDay) dayOffset++;
+    previousDay = local.day;
+    const hour = local.time.slice(0, 2);
+    const localMinute = Number(local.time.slice(3));
+    const alreadyOpen = isWithinSchedule(local, schedule);
+    const opensThisHour = schedule.days.includes(local.day)
+      && schedule.opensAt.startsWith(`${hour}:`) && schedule.opensAt > local.time;
+    if (alreadyOpen || opensThisHour) {
+      const wait = alreadyOpen ? 0 : Number(schedule.opensAt.slice(3)) - localMinute;
+      const when = dayOffset === 0 ? 'today' : dayOffset === 1 ? 'tomorrow' : `on ${weekdays[local.day]}`;
+      return `Closed for now. Back brewing ${when} at ${reopeningClock.format((minute + wait) * minuteMs)} Eastern Time.`;
+    }
+    minute += 60 - localMinute;
+  }
+  return shopClosedMessage;
+}
+
+export async function isShopOpen(repository, now = new Date()) {
+  const { open, schedule } = await readShopSettings(repository);
+  return open && (!schedule.enabled || isWithinSchedule(shopLocalTime(now), schedule));
+}
+
+export async function getShopStatus(repository, now = new Date()) {
+  const { open, schedule } = await readShopSettings(repository);
+  if (!open || !schedule.enabled) return { status: 200, jsonBody: { open } };
+
+  const local = shopLocalTime(now);
+  if (isWithinSchedule(local, schedule)) return { status: 200, jsonBody: { open: true } };
+  return { status: 200, jsonBody: { open: false, message: reopeningMessage(now, local.day, schedule) } };
 }
 
 export async function updateShopSettings(body, repository) {

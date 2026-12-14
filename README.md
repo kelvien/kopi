@@ -365,8 +365,10 @@ enter the opening and closing times, and click **Save hours**. Hours use Eastern
 Time (`America/New_York`) and follow daylight saving time. A closing time earlier
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
-When closed, the order page hides the form and says, "Closed for now. Back
-brewing soon." The API rejects new orders but allows retries of already-saved orders.
+When closed, the order page hides the form and shows the next opening in Eastern
+Time if scheduled hours are active. If the master switch is off, it just says,
+"Closed for now. Back brewing soon." The API rejects new orders but allows retries
+of already-saved orders.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
@@ -895,7 +897,8 @@ also accept an optional `passcode`. Admin numbers need a valid admin passcode
 there; without one they get the same 403 as numbers not on the allow-list.
 Other numbers ignore it.
 
-`GET /api/shop-status` returns `{ "open": true }` or `{ "open": false }`.
+`GET /api/shop-status` returns the effective `open` and, when closed by the
+schedule, a `message` with the next opening time.
 The setting defaults to open when it has not been saved. New orders submitted
 while closed return 409.
 
@@ -928,7 +931,7 @@ both. Omitted settings are unchanged. A schedule contains `enabled`, `days`
 (opening weekdays, Sunday `0` through Saturday `6`), `opensAt`, and `closesAt`
 (24-hour `HH:mm`). Opening is inclusive; closing is exclusive. The response and
 the `shop` field in `GET /api/manage/menu` contain `open`, `schedule`, and
-`timeZone`. The public `GET /api/shop-status` returns only the effective `open`.
+`timeZone`.
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready", "from": "preparing" }`
 updates one. `from` is optional; the change returns 409 if the order no longer

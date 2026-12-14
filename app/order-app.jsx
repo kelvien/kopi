@@ -238,7 +238,8 @@ export default function OrderApp({ phone, passcode, name }) {
   const [beans, setBeans] = useState(null);
   const [beanSelection, setBeanSelection] = useState({ caffeinated: '', decaf: '' });
   const [orderError, setOrderError] = useState('');
-  const [shopOpen, setShopOpen] = useState(null);
+  const [shopStatus, setShopStatus] = useState(null);
+  const shopOpen = shopStatus?.open;
   const [shopStatusError, setShopStatusError] = useState('');
   // The customer's own active order or uncompleted pickup receipt blocks another order.
   const [activeOrder, setActiveOrder] = useState(null);
@@ -273,11 +274,11 @@ export default function OrderApp({ phone, passcode, name }) {
   const loadShopStatus = useCallback(async (signal) => {
     setShopStatusError('');
     try {
-      const { open } = await fetchShopStatus(signal);
-      if (!signal?.aborted) setShopOpen(open);
+      const status = await fetchShopStatus(signal);
+      if (!signal?.aborted) setShopStatus(status);
     } catch (error) {
       if (!signal?.aborted) {
-        setShopOpen(null);
+        setShopStatus(null);
         setShopStatusError(error.message);
       }
     }
@@ -393,7 +394,7 @@ export default function OrderApp({ phone, passcode, name }) {
                 </Alert>
               ) : shopOpen === false ? (
                 <Stack gap="sm">
-                  <Alert color="yellow" role="status"><strong>{shopClosedMessage}</strong></Alert>
+                  <Alert color="yellow" role="status"><strong>{shopStatus.message ?? shopClosedMessage}</strong></Alert>
                   <Group justify="center"><BeachMug /></Group>
                 </Stack>
               ) : (
