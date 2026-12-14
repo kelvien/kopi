@@ -61,11 +61,11 @@ export function memoryRepositories() {
         orders.set(order.id, order);
       },
       read: async (id) => orders.get(id),
-      async setGrindRecord(id, grindRecord, grinder, expectedEtag) {
+      async setGrindRecord(id, grindRecord, expectedEtag, grinder) {
         const order = orders.get(id);
         if (!order) return undefined;
         if (order._etag !== expectedEtag) throw Object.assign(new Error('Precondition failed.'), { code: 412 });
-        const updated = { ...order, grindRecord, grinder, _etag: String(++etag) };
+        const updated = { ...order, grindRecord, ...(grinder && { grinder }), _etag: String(++etag) };
         orders.set(id, updated);
         return updated;
       },

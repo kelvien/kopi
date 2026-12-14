@@ -292,27 +292,37 @@ last matching Good size. Confirm before saving; adjustment buttons don't save
 automatically. Named (non-numeric) settings can still be typed manually.
 On grinders where lower numbers mean finer, go lower to slow a fast,
 underextracted shot, or go higher to speed up a slow, overextracted shot.
-At **Ready**, the grind used enters history even without a shot rating
-(**Good shot**, **Too fast**, or **Too slow**). On **Ready**, **Picked up**, and
-completed orders, use **Edit grind record / history** to correct the size and
-grinder profile used. Corrections preserve the shot rating and recorded time,
-update history under the corrected profile, and leave the order status and menu
-settings unchanged. Moving an order back to **Preparing** still clears the rating
-when the size changes; the new shot enters history when marked **Ready** again.
-Orders with saved beans also have a **Grind history** button, even when
-a grind size is already set. It shows the 10 latest recorded grind sizes,
-results, and dates for that grinder and bean or exact blend, including matching
-shots from past orders. History is also available on the **Past orders** tab;
-cancelled orders are read-only.
-Both history views show the grind from the latest **Good shot** on another
-order with the same grinder and bean or exact blend, even if it is older than the latest 10
-grind records. The history dialog has the same editable size and adjustment
-buttons for editable orders; **Save grind** applies the size to the order
-without changing the menu setting.
+At **Ready**, the grind used enters history even when the shot-quality slider
+is untouched. On **Ready** and **Picked up** orders, use **Edit grind**
+to correct the grind size and grinder profile without changing the
+shot rating or recorded time. If you move an order back to **Preparing** and
+change the grind size, the old rating is cleared and the new shot enters
+history when marked **Ready** again.
+**Ready** also has an optional 11-point shot-quality slider: **-5** is much too
+fast, **0** is a **Good shot**, and **+5** is much too slow. Each point away
+from the center recommends that many grind steps finer or coarser. The slider
+starts unrated; moving it to the center records a Good shot. An optional shot
+time in seconds can also be recorded. Grind history uses prior results to
+translate the physical direction (finer or coarser) into a numeric grind
+setting when it has enough information about how that grinder is numbered;
+otherwise it recommends physical steps without guessing a number.
+In **Past orders → Edit shot details**, admins can correct the grind size and
+profile and add or edit the shot rating in one place on a **Completed** order
+with a recorded grind. Saving updates grind history without reopening the order
+or changing its shot time or the grinder's initial size.
+**Grind history** is read-only. It shows the 10 latest recorded grind sizes,
+results, and dates for that grinder and bean or exact blend, including in
+**Past orders**. Cancelled orders have no edit action for grind details.
+Both history views show the adjustment guidance first when available. Otherwise,
+they highlight the latest **Good shot** from another order with the same grinder
+and bean or exact blend, even if it is older than the latest 10 grind records.
+**Use latest Good size** is available in the editor even when there is a
+suggestion. Saving changes the order without changing the menu setting.
 Without a saved setting or a recorded Good shot, no grind setting is guessed.
-Choosing **Use this grind for future orders** is a separate, explicit action
-that updates the grind's own profile and can create a blend for the pair. Grind history and
-shot feedback aren't returned to customers, and they expire with the order.
+Marking an order **Ready** does not change the grinder's **Initial grind
+size**. Edit that setting for the bean or blend in **Manage → Menu**.
+Grind history and shot feedback aren't returned to customers, and they expire
+with the order.
 
 ## Admin page
 
@@ -576,7 +586,9 @@ completed with a **Good shot** at grind 14 on Original; `K-002` is a received
 half-caff latte with gingerbread creamer and no chosen grind; and `K-003` is
 completed with a **Good shot** at grind 18 on Demo. Open **Preparing** on
 `K-002`: Original suggests 14, while switching to Demo suggests 18 (or its
-initial grind of 19 if the shot is unrated). The next order that day is `K-004`.
+initial grind of 19 if the shot is unrated). `K-004` is rated **3/5 too fast**
+at grind 21 on Demo, so its history suggests 3 steps finer (grind 18). The next
+order that day is `K-005`.
 
 `npm run dev:all` in any terminal starts the Cosmos emulator container, Azurite (data in
 `.azurite/`), the Functions API, and the site with labeled output in one
@@ -892,8 +904,9 @@ has that status, and without `from` a cancelled order can't be changed
 Include `"fromCompleted": true` and `from` to change a completed order.
 The same status update clears `isCompleted` and returns 409 if the order
 no longer matches or reactivating it would conflict with another order.
-Moving from Preparing to Ready can include `shotResult` (`good`, `too-fast`,
-or `too-slow`), the order's `preparedGrindSize`, and `preparedGrinderId`.
+Moving from Preparing to Ready can include `shotScore` (an integer from -5 to 5)
+or the legacy `shotResult` (`good`, `too-fast`, or `too-slow`), plus the order's
+`preparedGrindSize` and `preparedGrinderId`.
 `GET /api/manage/orders/{id}/grind-history` returns
 `{ lastGood, recent, grinder, profiles, initialGrindSize }` for that order's bean or
 exact half-caff pair on the active grinder (or the order's assigned grinder
@@ -916,6 +929,11 @@ Admin order responses also include `customerNote` (or `null` when absent);
 the admin-only `note` remains separate.
 `PUT /api/manage/orders/{id}/note` with `{ "note": "Paid in cash" }` sets the
 admin-only note (an empty string or `null` clears it).
+`PUT /api/manage/orders/{id}/shot-rating` with `{ "grindSize": 12, "shotScore": -3 }`
+corrects the grind size and sets the severity and matching result for a completed
+order with a recorded grind. Include `grinderId` to correct the profile used.
+Only supplied fields change.
+It returns `{ order }` without changing the order status, shot time, or menu settings.
 `PUT /api/manage/half-caff-blends` with
 `{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "initialGrindSize": 13 }`
 sets a pair's initial grind.

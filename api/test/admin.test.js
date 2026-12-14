@@ -35,10 +35,10 @@ function memoryRepository() {
       return existing;
     },
     async read(orderId) { return documents.get(orderId); },
-    async setGrindRecord(orderId, grindRecord, grinder) {
+    async setGrindRecord(orderId, grindRecord, _etag, grinder) {
       const existing = documents.get(orderId);
       if (!existing) return undefined;
-      Object.assign(existing, { grindRecord, grinder });
+      Object.assign(existing, { grindRecord, ...(grinder && { grinder }) });
       return existing;
     },
     async setNote(orderId, note) {
@@ -329,14 +329,16 @@ test('ready and completed grind corrections preserve the shot and order while mo
       const existing = {
         ...order, status, isCompleted, caffeine, beans, grinder: originalGrinder,
         statusHistory: [{ status: 'ready', at: order.createdAt }],
-        grindRecord: { key, grinderId: originalGrinder.id, grindSize: 13, result: 'good', at: order.createdAt },
+        grindRecord: { key, grinderId: originalGrinder.id, grindSize: 13, result: 'good', shotScore: 0, shotSeconds: 27, at: order.createdAt },
       };
       await orders.create(existing);
       const profileOnly = await save(id, {
         ...(caffeine === 1 ? { halfCaffGrindSize: 13 } : { grindSize: 13 }), grinderId,
       }, orders, menu);
       assert.equal(profileOnly.status, 200);
-      assert.deepEqual(profileOnly.jsonBody.order.shotFeedback, { grindSize: 13, result: 'good', at: order.createdAt });
+      assert.deepEqual(profileOnly.jsonBody.order.shotFeedback, {
+        grindSize: 13, result: 'good', shotScore: 0, shotSeconds: 27, at: order.createdAt,
+      });
       assert.equal(profileOnly.jsonBody.order.grinder.id, grinderId);
       const saved = await save(id, { ...body, grinderId }, orders, menu);
       assert.equal(saved.status, 200);
@@ -345,7 +347,9 @@ test('ready and completed grind corrections preserve the shot and order while mo
         ...existing, _etag: updated._etag, grinder: { id: grinderId, name: 'Correct grinder' },
         grindRecord: { ...existing.grindRecord, grindSize: 'fine', grinderId },
       });
-      assert.deepEqual(saved.jsonBody.order.shotFeedback, { grindSize: 'fine', result: 'good', at: order.createdAt });
+      assert.deepEqual(saved.jsonBody.order.shotFeedback, {
+        grindSize: 'fine', result: 'good', shotScore: 0, shotSeconds: 27, at: order.createdAt,
+      });
       assert.deepEqual(await orders.listGrindRecords(key, 10, undefined, originalGrinder.id), []);
       assert.deepEqual(await orders.listGrindRecords(key, 10, undefined, grinderId), [updated.grindRecord]);
       assert.equal((await readGrinders(menu)).activeGrinderId, originalGrinder.id);

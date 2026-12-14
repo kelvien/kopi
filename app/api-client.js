@@ -119,9 +119,9 @@ export function fetchAdminGrindHistory(admin, id, signal) {
 }
 
 // from is the status the admin saw, so the change fails (409) if the order changed meanwhile.
-export async function updateAdminOrderStatus(admin, id, status, from, { shotResult, finalizedGrind, preparedGrindSize, preparedGrinderId, fromCompleted } = {}) {
+export async function updateAdminOrderStatus(admin, id, status, from, { shotScore, shotResult, shotSeconds, preparedGrindSize, preparedGrinderId, fromCompleted } = {}) {
   const { order } = await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}`, 'PATCH', {
-    status, from, shotResult, finalizedGrind, preparedGrindSize, preparedGrinderId, fromCompleted,
+    status, from, shotScore, shotResult, shotSeconds, preparedGrindSize, preparedGrinderId, fromCompleted,
   });
   return order;
 }
@@ -141,6 +141,10 @@ export async function updateAdminOrderNote(admin, id, note) {
     body: JSON.stringify({ note }),
   });
   return order;
+}
+
+export async function updateAdminShotDetails(admin, id, { grindSize, shotScore, grinderId }) {
+  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/shot-rating`, 'PUT', { grindSize, shotScore, grinderId })).order;
 }
 
 export async function updateAdminHalfCaffGrind(admin, id, halfCaffGrindSize, grinderId) {
@@ -198,10 +202,6 @@ export async function createAdminBean(admin, bean) {
 
 export async function updateAdminBean(admin, id, bean) {
   return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
-}
-
-export async function setAdminBeanGrind(admin, id, caffeine, initialGrindSize, grinderId) {
-  return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}/grind`, 'PUT', { caffeine, initialGrindSize, grinderId })).bean;
 }
 
 // caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.
