@@ -42,7 +42,7 @@ test('checks the phone, then places, retries, and manages an order', async () =>
 
 test('grind history returns the last good shot and recent grinds for the exact bean or blend', async () => {
   const { orders } = memoryRepositories();
-  const create = async (index, caffeine, decafId = 'swiss', trial) => {
+  const create = async (index, caffeine, decafId = 'swiss', grindRecord) => {
     const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
     const createdAt = '2020-01-01T10:00:00.000Z';
     const beans = {
@@ -51,25 +51,25 @@ test('grind history returns the last good shot and recent grinds for the exact b
     };
     await orders.create({
       id, caffeine, beans, createdAt, status: 'received',
-      ...(trial && { grindTrial: trial }),
+      ...(grindRecord && { grindRecord }),
     });
     return id;
   };
   const caffKey = JSON.stringify([2, 'house']);
   const blendKey = JSON.stringify([1, 'house', 'swiss']);
-  const trial = (key, grindSize, result, minute) => ({
+  const record = (key, grindSize, result, minute) => ({
     key, grindSize, result, at: `2020-01-01T10:0${minute}:00.000Z`,
   });
-  await create(1, 2, undefined, trial(caffKey, 12, 'good', 1));
-  await create(2, 1, 'swiss', trial(blendKey, 16, 'good', 1));
-  await create(3, 1, 'other-decaf', trial(JSON.stringify([1, 'house', 'other-decaf']), 99, 'good', 9));
-  await create(4, 0, 'swiss', trial(JSON.stringify([0, 'swiss']), 98, 'good', 9));
+  await create(1, 2, undefined, record(caffKey, 12, 'good', 1));
+  await create(2, 1, 'swiss', record(blendKey, 16, 'good', 1));
+  await create(3, 1, 'other-decaf', record(JSON.stringify([1, 'house', 'other-decaf']), 99, 'good', 9));
+  await create(4, 0, 'swiss', record(JSON.stringify([0, 'swiss']), 98, 'good', 9));
   for (let minute = 2; minute <= 5; minute++) {
-    await create(10 + minute, 1, 'swiss', trial(blendKey, 16 + minute, minute === 5 ? null : 'too-fast', minute));
+    await create(10 + minute, 1, 'swiss', record(blendKey, 16 + minute, minute === 5 ? null : 'too-fast', minute));
   }
-  await create(19, 1, 'swiss', trial(blendKey, 15, 'too-slow', 7));
-  await create(18, 1, 'swiss', trial(blendKey, 14, 'good', 6));
-  const next = await create(20, 1, 'swiss', { ...trial(blendKey, 97, 'good', 9), experimental: true });
+  await create(19, 1, 'swiss', record(blendKey, 15, 'too-slow', 7));
+  await create(18, 1, 'swiss', record(blendKey, 14, 'good', 6));
+  const next = await create(20, 1, 'swiss', { ...record(blendKey, 97, 'good', 9), experimental: true });
   const { recent, lastGood } = (await getGrindHistory(next, orders)).jsonBody;
   assert.deepEqual(lastGood, { grindSize: 14, result: 'good', at: '2020-01-01T10:06:00.000Z' });
   assert.equal(recent.length, 8);
@@ -77,7 +77,7 @@ test('grind history returns the last good shot and recent grinds for the exact b
     { grindSize: 97, result: 'good', at: '2020-01-01T10:09:00.000Z' },
     { grindSize: 15, result: 'too-slow', at: '2020-01-01T10:07:00.000Z' },
   ]);
-  assert.equal(recent.some((trial) => trial.grindSize === 98 || trial.grindSize === 99), false);
+  assert.equal(recent.some(({ grindSize }) => grindSize === 98 || grindSize === 99), false);
   const singleBean = await create(21, 2);
   assert.equal((await getGrindHistory(singleBean, orders)).jsonBody.lastGood.grindSize, 12);
   const unmatched = await create(22, 1, 'new-decaf');
@@ -91,11 +91,11 @@ test('switching grinders restores profile-specific defaults and shots without re
   const { orders, menu } = memoryRepositories();
   const pair = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf' };
   await setHalfCaffBlend({ ...pair, initialGrindSize: 13 }, menu);
-  const orderId = async (index, caffeine, trial) => {
+  const orderId = async (index, caffeine, legacyRecord) => {
     const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
     await orders.create({
       id, caffeine, status: 'received', statusHistory: [],
-      ...await loadOrderBeans(menu, caffeine), ...(trial && { grindTrial: trial }),
+      ...await loadOrderBeans(menu, caffeine), ...(legacyRecord && { grindTrial: legacyRecord }),
     });
     return id;
   };
@@ -131,7 +131,7 @@ test('switching grinders restores profile-specific defaults and shots without re
   const ready = { status: 'ready', from: 'preparing', shotResult: 'good', preparedGrindSize: 23 };
   assert.equal((await updateOrderStatus(pending, { ...ready, preparedGrinderId: originalGrinder.id }, orders)).status, 409);
   assert.equal((await updateOrderStatus(pending, { ...ready, preparedGrinderId: grinderId }, orders)).status, 200);
-  assert.equal((await orders.read(pending)).grindTrial.grinderId, grinderId);
+  assert.equal((await orders.read(pending)).grindRecord.grinderId, grinderId);
   assert.deepEqual((await history(next)).recent.map(({ grindSize }) => grindSize), [14]);
 
   await setGrinderProfile({ grinderId }, menu, false);
@@ -188,7 +188,7 @@ test('completed orders can return to Ready or be cancelled without reviving a se
   assert.deepEqual((await orders.read(id)).statusHistory.slice(-2).map(({ status }) => status), ['completed', 'cancelled']);
 });
 
-test('recent grind results include past orders with saved grinds and are limited to the latest ten', async () => {
+test('recent grind results merge current and legacy records and are limited to the latest ten', async () => {
   const { orders } = memoryRepositories();
   const key = JSON.stringify([0, 'swiss']);
   for (let index = 1; index <= 12; index++) {
@@ -196,7 +196,7 @@ test('recent grind results include past orders with saved grinds and are limited
     await orders.create({
       id, caffeine: 0, status: 'picked-up',
       beans: { decaf: { id: 'swiss', name: 'Decaf', grindSize: 30 } },
-      grindTrial: {
+      [index % 2 ? 'grindTrial' : 'grindRecord']: {
         key, grindSize: index, result: 'too-slow',
         at: `2020-01-01T10:${String(index).padStart(2, '0')}:00.000Z`,
       },
@@ -231,13 +231,14 @@ test('Ready snapshots rated and unrated grinds without a flag and preserves exis
     status: 'ready', from: 'preparing', ...options,
   }, repository);
   assert.equal((await ready({ shotResult: 'invalid' })).status, 400);
+  assert.equal((await ready({ preparedGrindSize: 14 })).status, 409);
   assert.equal((await ready({ shotResult: 'good', preparedGrindSize: 14 })).status, 409);
   assert.equal((await ready({ shotResult: 'good', preparedGrindSize: 13 }, {
     ...orders,
     updateStatus: async () => { throw Object.assign(new Error('The grind changed.'), { code: 412 }); },
   })).status, 409);
   assert.equal((await orders.read(id)).status, 'preparing');
-  assert.equal((await orders.read(id)).grindTrial, undefined);
+  assert.equal((await orders.read(id)).grindRecord, undefined);
   const rated = await ready({ shotResult: 'good', preparedGrindSize: 13, finalizedGrind: true });
   assert.equal(rated.status, 200);
   const snapshot = rated.jsonBody.order.shotFeedback;
@@ -252,6 +253,39 @@ test('Ready snapshots rated and unrated grinds without a flag and preserves exis
   const { lastGood, recent } = (await getGrindHistory(next, orders)).jsonBody;
   assert.deepEqual(lastGood, snapshot);
   assert.deepEqual(recent.map(({ grindSize, result }) => [grindSize, result]).sort(), [[13, null], [13, 'good']]);
+});
+
+test('a reopened order preserves feedback for an unchanged grind and clears it when the grind is edited', async () => {
+  const { orders } = memoryRepositories();
+  const id = '00000000-0000-4000-8000-000000000001';
+  const next = '00000000-0000-4000-8000-000000000002';
+  const beans = { decaf: { id: 'swiss', name: 'Decaf', grindSize: 12 } };
+  const priorShot = { grindSize: 12, result: 'good', at: '2020-01-01T10:00:00.000Z' };
+  await orders.create({
+    id, caffeine: 0, status: 'preparing', statusHistory: [], beans,
+    grindTrial: { key: JSON.stringify([0, 'swiss']), ...priorShot },
+  });
+  await orders.create({ id: next, caffeine: 0, status: 'received', beans });
+
+  const ready = (options = {}) => updateOrderStatus(id, { status: 'ready', from: 'preparing', ...options }, orders);
+  assert.deepEqual((await getGrindHistory(next, orders)).jsonBody.lastGood, priorShot);
+  assert.deepEqual((await ready()).jsonBody.order.shotFeedback, priorShot);
+  assert.equal((await orders.read(id)).grindRecord.grindSize, 12);
+  assert.deepEqual((await getGrindHistory(next, orders)).jsonBody.lastGood, priorShot);
+
+  assert.equal((await setOrderGrindSize(id, { grindSize: 13 }, orders)).status, 409);
+  assert.equal((await updateOrderStatus(id, { status: 'preparing', from: 'ready' }, orders)).status, 200);
+  assert.deepEqual((await setOrderGrindSize(id, { grindSize: 12 }, orders)).jsonBody.order.shotFeedback, priorShot);
+  const edited = await setOrderGrindSize(id, { grindSize: 13 }, orders);
+  assert.equal(edited.jsonBody.order.shotFeedback, null);
+  assert.equal(edited.jsonBody.order.beans[0].grindSize, 13);
+  assert.deepEqual((await getGrindHistory(next, orders)).jsonBody.recent, []);
+
+  const readyAgain = await ready();
+  assert.equal(readyAgain.status, 200);
+  const { recent, lastGood } = (await getGrindHistory(next, orders)).jsonBody;
+  assert.deepEqual(recent, [{ grindSize: 13, result: null, at: readyAgain.jsonBody.order.updatedAt }]);
+  assert.equal(lastGood, null);
 });
 
 test('customers cancel their own order before pickup, then can order again', async () => {
@@ -323,12 +357,15 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
   const chosen = await setOrderGrindSize(id, { grindSize: 14 }, orders);
   assert.equal(chosen.status, 200);
   assert.equal(chosen.jsonBody.order.initialGrindSize, 12);
+  const draft = await orders.read(id);
+  assert.equal(draft.grindRecord.grindSize, 14);
+  assert.equal(draft.beans.caffeinated.grindSize, undefined);
   await updateOrderStatus(id, { status: 'preparing' }, orders);
   const ready = await updateOrderStatus(id, { status: 'ready', from: 'preparing', shotResult: 'too-fast', preparedGrindSize: 14 }, orders);
   assert.deepEqual(ready.jsonBody.order.shotFeedback, { grindSize: 14, result: 'too-fast', at: ready.jsonBody.order.updatedAt });
   const activeQueue = await listActiveOrders({ phone: samplePhone }, orders, allowed);
   for (const response of [activeQueue, await place()]) {
-    assert.doesNotMatch(JSON.stringify(response.jsonBody), /grindSize|shotFeedback|grindTrial|too-fast/i);
+    assert.doesNotMatch(JSON.stringify(response.jsonBody), /grindSize|shotFeedback|grindRecord|grindTrial|too-fast/i);
   }
   assert.equal((await menu.read('local-test-bean')).grindSize, 12);
   await updateOrderStatus(id, { status: 'picked-up' }, orders);
@@ -341,7 +378,7 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
   assert.deepEqual(queue.jsonBody.customerOrder.statusHistory.map(({ status }) => status), [
     'received', 'preparing', 'ready', 'picked-up',
   ]);
-  for (const privateValue of [id, samplePhone, 'Test Customer', 'initialGrindSize', 'grindSize', 'grinder', 'shotFeedback', 'grindTrial', 'too-fast']) {
+  for (const privateValue of [id, samplePhone, 'Test Customer', 'initialGrindSize', 'grindSize', 'grinder', 'shotFeedback', 'grindRecord', 'grindTrial', 'too-fast']) {
     assert.equal(JSON.stringify(queue).includes(privateValue), false);
   }
 

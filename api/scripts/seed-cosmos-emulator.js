@@ -97,8 +97,7 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = 
   }));
   const last = statusHistory.at(-1);
   const beans = orderBeans(sampleCurrent, caffeine);
-  const halfCaffBlend = caffeine === 1 ? { ...orderHalfCaffBlend(sampleCurrent, sampleBlend), grindSize } : null;
-  if (caffeine !== 1 && grindSize !== null) beans[caffeine === 0 ? 'decaf' : 'caffeinated'].grindSize = grindSize;
+  const halfCaffBlend = caffeine === 1 ? orderHalfCaffBlend(sampleCurrent, sampleBlend) : null;
   const order = {
     id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
     number: formatOrderNumber(n),
@@ -116,11 +115,12 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = 
     statusHistory,
     ...(note && { note }),
   };
-  if (shotResult) {
-    const { key, size } = orderGrind(order);
-    order.grindTrial = {
-      key, grindSize: size, result: shotResult, at: statusHistory.find(({ status }) => status === 'ready').at,
-      ...(grinder && { grinderId: grinder.id }),
+  if (grindSize !== null) {
+    const { key } = orderGrind(order);
+    const ready = statusHistory.find(({ status }) => status === 'ready');
+    order.grindRecord = {
+      key, grindSize, grinderId: (grinder ?? originalGrinder).id,
+      ...(ready && { result: shotResult ?? null, at: ready.at }),
     };
   }
   return order;

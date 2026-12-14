@@ -51,18 +51,6 @@ async function listByType(container, type) {
 
 function repository(setting) {
   const container = getContainer(setting);
-  async function patchOrderGrind(id, path, value, grinder, etag) {
-    try {
-      const { resource } = await container.item(id, id).patch({
-        condition: `FROM c WHERE c._etag = ${JSON.stringify(etag)}`,
-        operations: [{ op: 'set', path, value }, { op: 'set', path: '/grinder', value: grinder }],
-      });
-      return resource;
-    } catch (error) {
-      if (error.code === 404) return undefined;
-      throw error;
-    }
-  }
   return {
     create: (document) => container.items.create(document),
     read: async (id) => {
@@ -87,18 +75,27 @@ function repository(setting) {
         .fetchAll();
       return resources;
     },
-    listGrindTrials: async (key, limit, goodShotExcludingId, grinderId) => {
-      const filter = goodShotExcludingId === undefined ? '' : "AND c.id != @excludeId AND c.grindTrial.result = 'good'";
+    listGrindRecords: async (key, limit, goodShotExcludingId, grinderId) => {
       const parameters = [{ name: '@key', value: key }, { name: '@limit', value: limit }, { name: '@grinderId', value: grinderId }];
       if (goodShotExcludingId !== undefined) parameters.push({ name: '@excludeId', value: goodShotExcludingId });
-      const legacy = grinderId === originalGrinder.id ? ' OR NOT IS_DEFINED(c.grindTrial.grinderId)' : '';
-      const { resources } = await container.items.query({
-        query: `SELECT TOP @limit VALUE c.grindTrial FROM c
-          WHERE c.grindTrial.key = @key AND (c.grindTrial.grinderId = @grinderId${legacy}) ${filter}
-          ORDER BY c.grindTrial.at DESC`,
-        parameters,
-      }).fetchAll();
-      return resources;
+      const byField = async (field, condition = '') => {
+        const path = `c.${field}`;
+        const filter = goodShotExcludingId === undefined ? '' : `AND c.id != @excludeId AND ${path}.result = 'good'`;
+        const untagged = grinderId === originalGrinder.id ? ` OR NOT IS_DEFINED(${path}.grinderId)` : '';
+        const { resources } = await container.items.query({
+          query: `SELECT TOP @limit VALUE ${path} FROM c
+            WHERE ${path}.key = @key AND IS_STRING(${path}.at)
+              AND (${path}.grinderId = @grinderId${untagged}) ${filter} ${condition}
+            ORDER BY ${path}.at DESC`,
+          parameters,
+        }).fetchAll();
+        return resources;
+      };
+      const [current, legacy] = await Promise.all([
+        byField('grindRecord'),
+        byField('grindTrial', 'AND NOT IS_DEFINED(c.grindRecord)'),
+      ]);
+      return [...current, ...legacy].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
     },
     listActive: async () => {
       const { resources } = await container.items
@@ -143,7 +140,7 @@ function repository(setting) {
       if (grindUpdate) {
         // The grind must still match the order version used to record the shot.
         condition += ` AND c._etag = ${JSON.stringify(grindUpdate.etag)}`;
-        if (grindUpdate.trial) operations.push({ op: 'set', path: '/grindTrial', value: grindUpdate.trial });
+        if (grindUpdate.record) operations.push({ op: 'set', path: '/grindRecord', value: grindUpdate.record });
       }
       try {
         const { resource } = await container.item(id, id).patch({ condition, operations });
@@ -211,8 +208,21 @@ function repository(setting) {
         throw error;
       }
     },
-    setGrindSize: patchOrderGrind,
-    setHalfCaffBlend: (id, blend, grinder, etag) => patchOrderGrind(id, '/halfCaffBlend', blend, grinder, etag),
+    setGrindRecord: async (id, record, grinder, etag) => {
+      try {
+        const { resource } = await container.item(id, id).patch({
+          condition: `FROM c WHERE c._etag = ${JSON.stringify(etag)}`,
+          operations: [
+            { op: 'set', path: '/grindRecord', value: record },
+            { op: 'set', path: '/grinder', value: grinder },
+          ],
+        });
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
     setNote: async (id, note) => {
       try {
         const { resource } = await container.item(id, id).patch([{ op: 'set', path: '/note', value: note }]);

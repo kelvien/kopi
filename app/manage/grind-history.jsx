@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Stack, Table, Text } from '@mantine/core';
+import { Alert, Stack, Table, Text } from '@mantine/core';
 import { fetchAdminGrindHistory } from '../api-client';
 import { shotResultLabels } from './ready-photo';
-
-const coffeeBrown = '#795332';
 
 export function useGrindHistory(admin, orderId, onUnauthorized) {
   const [history, setHistory] = useState(null);
@@ -30,43 +28,27 @@ export function useGrindHistory(admin, orderId, onUnauthorized) {
   return { history, error };
 }
 
-export default function GrindHistory({ history, error, onSelect, saving }) {
+export default function GrindHistory({ history, error }) {
   if (error) return <Alert color="red" role="alert">Could not load grind history: {error}</Alert>;
   if (!history) return <Text size="sm" c="dimmed" role="status">Loading grind history...</Text>;
-  const trials = history.recent;
+  const records = history.recent;
 
   return (
     <Stack gap="xs">
       <Text size="sm" c="dimmed">Grinder profile: {history.grinder.name}</Text>
       {history.lastGood ? (
-        <Alert color="green" title={`Suggested grind: ${history.lastGood.grindSize}`}>
-          <Stack gap="xs">
-            <Text size="sm">
-              Based on the latest Good shot from another order with this grinder and bean or exact blend,
-              recorded {new Date(history.lastGood.at).toLocaleString()}.
-            </Text>
-            {onSelect && (
-              <Button
-                type="button"
-                size="xs"
-                variant="light"
-                color={coffeeBrown}
-                disabled={saving}
-                loading={saving}
-                style={{ alignSelf: 'flex-start' }}
-                onClick={() => onSelect(String(history.lastGood.grindSize))}
-              >
-                Use suggested grind
-              </Button>
-            )}
-          </Stack>
+        <Alert color="green" title={`Latest Good grind: ${history.lastGood.grindSize}`}>
+          <Text size="sm">
+            Latest Good shot from another order with this grinder and bean or exact blend,
+            recorded {new Date(history.lastGood.at).toLocaleString()}.
+          </Text>
         </Alert>
-      ) : trials.length > 0 && (
+      ) : records.length > 0 && (
         <Text size="sm" c="dimmed">
-          No proven grind suggestion yet. Record a Good shot with this grinder and bean or blend to get a suggestion.
+          No Good shot recorded for this grinder and bean or blend yet.
         </Text>
       )}
-      {trials.length > 0 ? (
+      {records.length > 0 ? (
         <>
           <Text size="sm" fw={600}>Recent grind results</Text>
           <Table>
@@ -78,11 +60,11 @@ export default function GrindHistory({ history, error, onSelect, saving }) {
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
-              {trials.map((trial, index) => (
-                <Table.Tr key={`${trial.at}-${index}`}>
-                  <Table.Td>{trial.grindSize}</Table.Td>
-                  <Table.Td>{shotResultLabels[trial.result] ?? 'Not rated'}</Table.Td>
-                  <Table.Td>{new Date(trial.at).toLocaleString()}</Table.Td>
+              {records.map((record, index) => (
+                <Table.Tr key={`${record.at}-${index}`}>
+                  <Table.Td>{record.grindSize}</Table.Td>
+                  <Table.Td>{shotResultLabels[record.result] ?? 'Not rated'}</Table.Td>
+                  <Table.Td>{new Date(record.at).toLocaleString()}</Table.Td>
                 </Table.Tr>
               ))}
             </Table.Tbody>

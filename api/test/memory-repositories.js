@@ -61,35 +61,23 @@ export function memoryRepositories() {
         orders.set(order.id, order);
       },
       read: async (id) => orders.get(id),
-      async setGrindSize(id, path, size, grinder, expectedEtag) {
+      async setGrindRecord(id, grindRecord, grinder, expectedEtag) {
         const order = orders.get(id);
         if (!order) return undefined;
         if (order._etag !== expectedEtag) throw Object.assign(new Error('Precondition failed.'), { code: 412 });
-        const updated = structuredClone(order);
-        const keys = path.slice(1).split('/');
-        const parent = keys.slice(0, -1).reduce((current, key) => current[key], updated);
-        parent[keys.at(-1)] = size;
-        updated.grinder = grinder;
-        updated._etag = String(++etag);
-        orders.set(id, updated);
-        return updated;
-      },
-      async setHalfCaffBlend(id, blend, grinder, expectedEtag) {
-        const order = orders.get(id);
-        if (!order) return undefined;
-        if (order._etag !== expectedEtag) throw Object.assign(new Error('Precondition failed.'), { code: 412 });
-        const updated = { ...order, halfCaffBlend: blend, grinder, _etag: String(++etag) };
+        const updated = { ...order, grindRecord, grinder, _etag: String(++etag) };
         orders.set(id, updated);
         return updated;
       },
       listRecent: async () => [...orders.values()]
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 200),
-      listGrindTrials: async (key, limit, goodShotExcludingId, grinderId) => [...orders.values()]
-        .filter((order) => order.grindTrial?.key === key
-          && (order.grindTrial.grinderId ?? originalGrinder.id) === grinderId
-          && (goodShotExcludingId === undefined || (order.id !== goodShotExcludingId && order.grindTrial.result === 'good')))
-        .map((order) => order.grindTrial)
+      listGrindRecords: async (key, limit, goodShotExcludingId, grinderId) => [...orders.values()]
+        .map((order) => ({ id: order.id, record: order.grindRecord ?? order.grindTrial }))
+        .filter(({ id, record }) => typeof record?.at === 'string' && record.key === key
+          && (record.grinderId ?? originalGrinder.id) === grinderId
+          && (goodShotExcludingId === undefined || (id !== goodShotExcludingId && record.result === 'good')))
+        .map(({ record }) => record)
         .sort((a, b) => b.at.localeCompare(a.at))
         .slice(0, limit),
       listActive: async () => [...orders.values()]
@@ -118,7 +106,7 @@ export function memoryRepositories() {
           : { status, at: updatedAt };
         const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, event] };
         if (fromCompleted) updated.isCompleted = false;
-        if (grindUpdate?.trial) updated.grindTrial = grindUpdate.trial;
+        if (grindUpdate?.record) updated.grindRecord = grindUpdate.record;
         orders.set(id, updated);
         return updated;
       },

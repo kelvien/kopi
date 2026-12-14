@@ -88,7 +88,7 @@ export function orderBeans(current, caffeine) {
     beans[type] = {
       id: current[type].id,
       ...bean,
-      ...(caffeine !== 1 && { initialGrindSize: grindSize(beanInitialGrindSize(current[type])), grindSize: null }),
+      ...(caffeine !== 1 && { initialGrindSize: grindSize(beanInitialGrindSize(current[type])) }),
     };
   }
   return beans;
@@ -104,7 +104,6 @@ export function orderHalfCaffBlend(current, blend) {
     caffeinatedBeanId,
     decafBeanId,
     initialGrindSize: grindSize(blend?.type === blendType ? blendInitialGrindSize(blend) : null),
-    grindSize: null,
   };
 }
 
