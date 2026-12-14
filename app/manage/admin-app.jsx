@@ -6,12 +6,13 @@ import {
   Alert, Badge, Button, Card, Container, Group, Modal, Stack, Switch, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, checkPhone, completeAdminOrder, fetchAdminGrindHistory, fetchAdminOrders, photoUrl, setAdminBeanGrind, setAdminHalfCaffBlend,
+  apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl, setAdminBeanGrind, setAdminHalfCaffBlend,
   updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus, uploadAdminOrderPhoto,
 } from '../api-client';
 import CancelOrderDialog from '../cancel-order-dialog';
 import MenuManager from './menu-manager';
 import ReadyPhotoDialog, { shotResultLabels } from './ready-photo';
+import GrindHistory from './grind-history';
 import DevPhoneReset from '../dev-phone-reset';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import { describeCreamer } from '../orders/describe-order';
@@ -154,21 +155,6 @@ function OrderGrind({ label, value, experimental: isExperimental = false, saving
 
 function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm, onUnauthorized }) {
   const [grindSize, setGrindSize] = useState('');
-  const [history, setHistory] = useState(null);
-  const [historyError, setHistoryError] = useState('');
-  const id = order.id;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchAdminGrindHistory(admin, id, controller.signal).then((value) => {
-      if (!controller.signal.aborted) setHistory(value);
-    }, (loadError) => {
-      if (controller.signal.aborted) return;
-      if (loadError.status === 401) onUnauthorized();
-      else setHistoryError(loadError.message);
-    });
-    return () => controller.abort();
-  }, [admin, id, onUnauthorized]);
 
   async function submit(event) {
     event.preventDefault();
@@ -180,39 +166,13 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
       <form onSubmit={submit}>
         <Stack gap="sm">
           <Text size="sm">What grind size did you use for {order.number ?? 'this order'}?</Text>
-          {historyError ? <Alert color="yellow">Could not load grind history: {historyError}</Alert> : !history ? (
-            <Text size="sm" c="dimmed" role="status">Loading grind history…</Text>
-          ) : !history.lastGood && !history.experiments.length ? (
-            <Text size="sm" c="dimmed">No grind history yet for this bean or blend.</Text>
-          ) : (
-            <Stack gap={4}>
-              {history.lastGood && (
-                <Group gap="xs">
-                  <Text size="sm"><b>Last good shot:</b> grind {history.lastGood.grindSize}</Text>
-                  <Button
-                    type="button"
-                    size="compact-xs"
-                    variant="subtle"
-                    color={coffeeBrown}
-                    disabled={saving}
-                    onClick={() => setGrindSize(String(history.lastGood.grindSize))}
-                  >
-                    Use this grind
-                  </Button>
-                </Group>
-              )}
-              {history.experiments.length > 0 && (
-                <>
-                  <Text size="sm" fw={600}>Recent experiments</Text>
-                  {history.experiments.map((trial, index) => (
-                    <Text key={`${trial.at}-${index}`} size="sm" c="dimmed">
-                      Grind {trial.grindSize} · {shotResultLabels[trial.result] ?? 'Not rated'} · {new Date(trial.at).toLocaleDateString()}
-                    </Text>
-                  ))}
-                </>
-              )}
-            </Stack>
-          )}
+          <GrindHistory
+            admin={admin}
+            orderId={order.id}
+            onSelect={setGrindSize}
+            saving={saving}
+            onUnauthorized={onUnauthorized}
+          />
           <TextInput
             label="Grind size"
             maxLength={40}
@@ -297,10 +257,12 @@ export default function AdminApp() {
   const [orderToCancel, setOrderToCancel] = useState(null);
   const [photoAction, setPhotoAction] = useState(null);
   const [preparingOrderId, setPreparingOrderId] = useState(null);
+  const [historyOrderId, setHistoryOrderId] = useState(null);
   const photoOrderId = photoAction?.id;
   const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
   const photoGrind = photoAction?.ready && photoOrder?.status === 'preparing' ? savedOrderGrind(photoOrder) : null;
   const preparingOrder = orders?.find((order) => order.id === preparingOrderId) ?? null;
+  const historyOrder = orders?.find((order) => order.id === historyOrderId) ?? null;
   const orderTab = orderTabs[tab];
   // Current orders are served oldest first (the API's order); past orders show the most recent first.
   const visibleOrders = orders && orderTab && (() => {
@@ -570,6 +532,18 @@ export default function AdminApp() {
                             Shot result: {shotResultLabels[order.shotFeedback.result]} (grind {order.shotFeedback.grindSize})
                           </Text>
                         )}
+                        {order.beans.length > 0 && (
+                          <Button
+                            size="xs"
+                            variant="light"
+                            color={coffeeBrown}
+                            disabled={saving[order.id]}
+                            style={{ alignSelf: 'flex-start' }}
+                            onClick={() => setHistoryOrderId(order.id)}
+                          >
+                            Grind history
+                          </Button>
+                        )}
                         <OrderNote
                           order={order}
                           saving={!!saving[order.id]}
@@ -653,6 +627,27 @@ export default function AdminApp() {
           onConfirm={confirmPreparingGrind}
           onUnauthorized={leaveAdmin}
         />
+      )}
+      {historyOrder && (
+        <Modal
+          opened
+          onClose={() => setHistoryOrderId(null)}
+          title="Grind history"
+          closeButtonProps={{ 'aria-label': 'Close grind history' }}
+          centered
+          size="lg"
+        >
+          <Stack gap="sm">
+            <Text size="sm" fw={600}>{historyOrder.beans.map((bean) => bean.name).join(' + ')}</Text>
+            <Text size="sm" c="dimmed">The 10 most recent recorded shots for this bean or exact blend.</Text>
+            <GrindHistory
+              key={historyOrder.id}
+              admin={admin}
+              orderId={historyOrder.id}
+              onUnauthorized={leaveAdmin}
+            />
+          </Stack>
+        </Modal>
       )}
     </Container>
   );

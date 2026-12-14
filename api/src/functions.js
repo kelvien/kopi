@@ -75,16 +75,16 @@ function repository(setting) {
       return resources;
     },
     listGrindTrials: async (key, excludeId, filter, limit) => {
-      const predicate = filter === 'good' ? "c.grindTrial.result = 'good'" : 'c.grindTrial.experimental = true';
+      const predicate = filter === 'good' ? "c.grindTrial.result = 'good'"
+        : filter === 'experimental' ? 'c.grindTrial.experimental = true' : 'true';
+      const exclusion = excludeId === null ? '' : 'AND c.id != @excludeId';
+      const parameters = [{ name: '@key', value: key }, { name: '@limit', value: limit }];
+      if (excludeId !== null) parameters.push({ name: '@excludeId', value: excludeId });
       const { resources } = await container.items.query({
         query: `SELECT TOP @limit VALUE c.grindTrial FROM c
-          WHERE c.grindTrial.key = @key AND c.id != @excludeId AND ${predicate}
+          WHERE c.grindTrial.key = @key ${exclusion} AND ${predicate}
           ORDER BY c.grindTrial.at DESC`,
-        parameters: [
-          { name: '@key', value: key },
-          { name: '@excludeId', value: excludeId },
-          { name: '@limit', value: limit },
-        ],
+        parameters,
       }).fetchAll();
       return resources;
     },

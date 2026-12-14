@@ -284,6 +284,10 @@ its experimental flag without changing the menu. If an order has no saved grind,
 to three recent experiments for that bean or exact blend. At **Ready**, baristas
 can optionally record **Good shot**, **Too fast**, or **Too slow**. The report
 keeps the grind used at that time, even if the order's grind is edited later.
+Every current and past order with saved beans also has a **Grind history** button,
+even when a grind size is already set. It shows the 10 latest recorded grind sizes,
+results, and dates for that bean or exact blend. This includes the selected order
+when it is among the latest 10 trials, and shots that weren't experimental.
 Choosing **Use this grind for future orders** is a separate, explicit action
 that saves the default and can create a blend for the pair. Grind history and
 shot feedback aren't returned to customers, and they expire with the order.
@@ -854,9 +858,11 @@ has that status, and without `from` a cancelled order can't be changed
 (reopen it with `"from": "cancelled"`).
 Moving from Preparing to Ready can include `shotResult` (`good`, `too-fast`,
 or `too-slow`) and the order's `preparedGrindSize`.
-`GET /api/manage/orders/{id}/grind-history` returns `{ lastGood, experiments }`
+`GET /api/manage/orders/{id}/grind-history` returns `{ lastGood, experiments, recent }`
 for that order's bean or exact half-caff pair. Each entry contains
 `grindSize`, `result` (possibly `null`), and `at`.
+`lastGood` and the three `experiments` exclude the selected order; `recent`
+does not exclude it and returns up to 10 trials, newest first, regardless of experimental status.
 `POST /api/manage/orders/{id}/complete` (no body) completes a picked-up order
 and returns `{ order }` with `isCompleted: true`. It records a `completed`
 history entry with `by: "admin"` without changing the `picked-up` status or

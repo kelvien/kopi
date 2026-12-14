@@ -66,7 +66,8 @@ export function memoryRepositories() {
       listGrindTrials: async (key, excludeId, filter, limit) => [...orders.values()]
         .filter((order) => order.id !== excludeId && order.grindTrial?.key === key)
         .map((order) => order.grindTrial)
-        .filter((trial) => filter === 'good' ? trial.result === 'good' : trial.experimental)
+        .filter((trial) => filter === 'good' ? trial.result === 'good'
+          : filter === 'experimental' ? trial.experimental : true)
         .sort((a, b) => b.at.localeCompare(a.at))
         .slice(0, limit),
       listActive: async () => [...orders.values()]

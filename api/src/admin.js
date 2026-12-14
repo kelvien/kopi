@@ -153,15 +153,17 @@ export async function getGrindHistory(id, repository) {
   const order = await repository.read(id.toLowerCase());
   if (!order) return orderNotFound;
   const { key } = orderGrind(order);
-  const [[lastGood], experiments] = key ? await Promise.all([
+  const [[lastGood], experiments, recent] = key ? await Promise.all([
     repository.listGrindTrials(key, order.id, 'good', 1),
     repository.listGrindTrials(key, order.id, 'experimental', 3),
-  ]) : [[], []];
+    repository.listGrindTrials(key, null, 'recent', 10),
+  ]) : [[], [], []];
   return {
     status: 200,
     jsonBody: {
       lastGood: lastGood ? grindTrialSummary(lastGood) : null,
       experiments: experiments.map(grindTrialSummary),
+      recent: recent.map(grindTrialSummary),
     },
   };
 }
