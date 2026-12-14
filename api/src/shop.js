@@ -1,5 +1,5 @@
 export const shopStatusId = 'shop-status';
-export const shopClosedMessage = 'The espresso machine has signed off for the day. Try again tomorrow.';
+export const shopClosedMessage = 'Closed for now. The beans can wait.';
 
 export async function isShopOpen(repository) {
   const status = await repository.read(shopStatusId);

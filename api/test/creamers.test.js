@@ -199,7 +199,7 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
     coffee: 'latte', caffeine: 2, phone: samplePhone, creamer: null,
   });
   assert.equal(closedOrder.status, 409);
-  assert.equal(closedOrder.jsonBody.error, 'The espresso machine has signed off for the day. Try again tomorrow.');
+  assert.equal(closedOrder.jsonBody.error, 'Closed for now. The beans can wait.');
   assert.equal((await call('manage/flavors/{id}', { ...draft, flavor: 'Caramel' }, id)).status, 200);
   assert.equal((await call('manage/flavors/{id}/availability', { available: false }, id)).status, 200);
   assert.deepEqual((await call('flavors')).jsonBody.flavors, []);
