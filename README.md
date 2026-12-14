@@ -359,7 +359,7 @@ tab adds or removes allowed phone numbers and edits customer names. New or
 edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
-In **Manage → Menu**, turn off **Taking orders** to close immediately without
+In **Manage → Barista**, turn off **Taking orders** to close immediately without
 changing the schedule. Turn on **Use scheduled hours**, select the opening days,
 enter the opening and closing times, and click **Save hours**. Hours use Eastern
 Time (`America/New_York`) and follow daylight saving time. A closing time earlier

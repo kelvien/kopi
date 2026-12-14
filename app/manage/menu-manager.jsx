@@ -334,7 +334,7 @@ function ShopHours({ shop, busy, onSave }) {
   );
 }
 
-// section is 'menu' (coffee beans), 'flavors', or 'customers' (allowed phone numbers).
+// section is 'barista' (shop hours), 'menu' (coffee beans), 'flavors', or 'customers'.
 export default function MenuManager({ section, admin, onUnauthorized }) {
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
@@ -486,6 +486,13 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
     <Stack gap="lg">
       {error && <Alert color="red" role="alert">{error}</Alert>}
 
+      {section === 'barista' && (
+        <Stack gap="sm">
+          <Title order={2}>Shop hours</Title>
+          <ShopHours shop={menu.shop} busy={savingShop} onSave={saveShop} />
+        </Stack>
+      )}
+
       {section === 'flavors' && (
         <Stack gap="sm">
           <Title order={2}>Creamer flavors</Title>
@@ -524,7 +531,6 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
       {section === 'menu' && (
         <Stack gap="sm">
           <Title order={2}>Coffee beans</Title>
-          <ShopHours shop={menu.shop} busy={savingShop || changingGrinder} onSave={saveShop} />
           <Card withBorder padding="md">
             <Stack gap="xs">
               <Select
@@ -533,15 +539,14 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                 data={menu.profiles?.map(({ id, name }) => ({ value: id, label: name }))}
                 value={menu.activeGrinderId ?? null}
                 allowDeselect={false}
-                disabled={changingGrinder || savingShop || !menu.profiles}
+                disabled={changingGrinder || !menu.profiles}
                 onChange={(id) => {
                   if (id && id !== menu.activeGrinderId) changeGrinder(() => selectAdminGrinder(admin, id));
                 }}
               />
               <form onSubmit={async (event) => {
                 event.preventDefault();
-                if (grinderName.trim() && !changingGrinder && !savingShop
-                  && await changeGrinder(() => createAdminGrinder(admin, grinderName.trim()))) {
+                if (grinderName.trim() && !changingGrinder && await changeGrinder(() => createAdminGrinder(admin, grinderName.trim()))) {
                   setGrinderName('');
                 }
               }}>
@@ -554,7 +559,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                     onChange={(event) => setGrinderName(event.currentTarget.value)}
                     disabled={changingGrinder || !menu.profiles}
                   />
-                  <Button type="submit" variant="default" loading={changingGrinder} disabled={savingShop || !grinderName.trim() || !menu.profiles}>
+                  <Button type="submit" variant="default" loading={changingGrinder} disabled={!grinderName.trim() || !menu.profiles}>
                     Add &amp; use grinder
                   </Button>
                 </Group>
