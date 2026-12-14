@@ -405,11 +405,6 @@ export default function OrderApp({ phone, passcode, name }) {
                   ))}
                 </div>
               </div>
-              {levels.length === 1 && levels[0] === 0 && (
-                <Text size="sm" c="dimmed">
-                  Only decaf beans today.
-                </Text>
-              )}
             </Stack>
             <BeanPicker
               options={beanOptions}
