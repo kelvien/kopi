@@ -113,12 +113,14 @@ export async function fetchAdminOrders(admin, signal) {
   return orders;
 }
 
+export function fetchAdminGrindHistory(admin, id, signal) {
+  return request(`/manage/orders/${encodeURIComponent(id)}/grind-history`, { headers: adminHeaders(admin), signal });
+}
+
 // from is the status the admin saw, so the change fails (409) if the order changed meanwhile.
-export async function updateAdminOrderStatus(admin, id, status, from) {
-  const { order } = await request(`/manage/orders/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: adminHeaders(admin, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ status, from }),
+export async function updateAdminOrderStatus(admin, id, status, from, { shotResult, finalizedGrind, preparedGrindSize } = {}) {
+  const { order } = await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}`, 'PATCH', {
+    status, from, shotResult, finalizedGrind, preparedGrindSize,
   });
   return order;
 }

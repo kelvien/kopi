@@ -219,7 +219,7 @@ test('lists the beans each order used, including orders saved before bean types'
     [],
     [{ type: 'decaf', id: 'swiss', name: 'Swiss Decaf', experimental: false, grindSize: 16 }],
   ]);
-  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.halfCaffGrindSize), [9, null, null, null]);
+  assert.deepEqual(result.jsonBody.orders.map((entry) => entry.halfCaffGrindSize), [9, 14, null, null]);
 });
 
 test('admins can add, change, and clear an order note that customers never see', async () => {
@@ -278,9 +278,11 @@ test('admins change and clear decaf and full-caff order snapshots without changi
     const repository = memoryRepository();
     const menuBean = { id: 'bean', name: 'Coffee', url: 'https://example.com', grindSize: 12 };
     const existing = repository.documents.get(id);
+    const recordedShot = { grindSize: 12, result: 'good', at: order.createdAt };
     Object.assign(existing, {
       caffeine,
       beans: { [type]: { ...menuBean } },
+      grindTrial: { ...recordedShot, experimental: true },
       status: 'picked-up',
       isCompleted: true,
       statusHistory: [{ status: 'received', at: order.createdAt }],
@@ -290,6 +292,7 @@ test('admins change and clear decaf and full-caff order snapshots without changi
     const saved = await setOrderGrindSize(id.toUpperCase(), { grindSize: ' 9.5 ' }, repository);
     assert.equal(saved.status, 200);
     assert.equal(saved.jsonBody.order.beans[0].grindSize, 9.5);
+    assert.deepEqual(saved.jsonBody.order.shotFeedback, recordedShot);
     const marked = await setOrderGrindSize(id, { grindSize: 9.5, experimental: true }, repository);
     assert.equal(marked.jsonBody.order.beans[0].experimental, true);
     assert.equal(marked.jsonBody.order.status, 'picked-up');

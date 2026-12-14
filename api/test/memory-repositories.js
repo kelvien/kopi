@@ -63,6 +63,12 @@ export function memoryRepositories() {
       listRecent: async () => [...orders.values()]
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 200),
+      listGrindTrials: async (key, excludeId, filter, limit) => [...orders.values()]
+        .filter((order) => order.id !== excludeId && order.grindTrial?.key === key)
+        .map((order) => order.grindTrial)
+        .filter((trial) => filter === 'good' ? trial.result === 'good' : trial.experimental)
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .slice(0, limit),
       listActive: async () => [...orders.values()]
         .filter((order) => ['received', 'preparing', 'ready'].includes(order.status))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
@@ -76,13 +82,26 @@ export function memoryRepositories() {
         .some((order) => order.customer.phone === phone
           && (['received', 'preparing', 'ready'].includes(order.status)
             || (order.status === 'picked-up' && order.isCompleted !== true))),
-      async updateStatus(id, status, updatedAt, from) {
+      async updateStatus(id, status, updatedAt, from, grindUpdate) {
         const order = orders.get(id);
         if (!order) return undefined;
-        if (from === undefined ? order.status === 'cancelled' : order.status !== from) {
+        if ((from === undefined ? order.status === 'cancelled' : order.status !== from)
+          || (grindUpdate && order._etag !== grindUpdate.etag)) {
           throw Object.assign(new Error('Precondition failed.'), { code: 412 });
         }
         const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, { status, at: updatedAt }] };
+        if (grindUpdate) {
+          updated.grindTrial = grindUpdate.trial;
+          if (grindUpdate.clearExperimentalPath) {
+            const keys = grindUpdate.clearExperimentalPath.slice(1).split('/');
+            let target = updated;
+            for (const key of keys.slice(0, -1)) {
+              target[key] = { ...target[key] };
+              target = target[key];
+            }
+            target[keys.at(-1)] = false;
+          }
+        }
         orders.set(id, updated);
         return updated;
       },

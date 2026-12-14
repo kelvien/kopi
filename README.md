@@ -237,9 +237,9 @@ bean's is for 100% drinks and a decaf bean's for decaf drinks. A 50% drink mixes
 the caffeinated and decaf beans, so its grind depends on the pair rather than
 either bean. (Beans saved with grind sizes named by level, such as
 `fullCaffGrindSize`, still work; editing one renames it to `grindSize`.) A pair's
-grind is a **half-caff blend**. Blends aren't created automatically: use **Add a
-blend** on the Menu tab to choose a caffeinated bean, a decaf bean, and the grind
-size. If there's only one bean of either type, the form selects it for you.
+grind is a **half-caff blend**. Use **Add a blend** on the Menu tab to choose a
+caffeinated bean, a decaf bean, and an optional grind size. If there's only one
+bean of either type, the form selects it for you.
 Blend creation requires at least one explicitly caffeinated bean and one
 explicitly decaf bean; beans marked **Choose a type** aren't eligible until
 their type is assigned.
@@ -273,16 +273,20 @@ orders (`grindSize` is `null` if that blend has no grind size yet):
   "id": "half-caff--peru-medium--swiss-water-decaf",
   "caffeinatedBeanId": "peru-medium",
   "decafBeanId": "swiss-water-decaf",
-  "grindSize": 13
+  "grindSize": 13,
+  "experimental": false
 }
 ```
 
-Later bean edits don't change past orders, and you can still group orders by
-bean. The admin page lists each order's beans with their grind sizes ("Grind
-12"), and half-caff orders show **Half-caff grind** with
-**Set**/**Edit** to change it for that order only. On the **Current order** tab,
-decaf and full-caff orders also show **Grind** with **Set**/**Edit**. Saving
-changes only that order's bean snapshot, not the menu bean; an empty value clears it.
+On the admin page, current and past orders let baristas edit the grind size and
+its experimental flag without changing the menu. If an order has no saved grind,
+**Preparing** prompts for the grind used and shows the last good shot and up
+to three recent experiments for that bean or exact blend. At **Ready**, baristas
+can optionally record **Good shot**, **Too fast**, or **Too slow**. The report
+keeps the grind used at that time, even if the order's grind is edited later.
+Choosing **Use this grind for future orders** is a separate, explicit action
+that saves the default and can create a blend for the pair. Grind history and
+shot feedback aren't returned to customers, and they expire with the order.
 
 ## Admin page
 
@@ -848,6 +852,11 @@ as a rejected phone check:
 updates one. `from` is optional; the change returns 409 if the order no longer
 has that status, and without `from` a cancelled order can't be changed
 (reopen it with `"from": "cancelled"`).
+Moving from Preparing to Ready can include `shotResult` (`good`, `too-fast`,
+or `too-slow`) and the order's `preparedGrindSize`.
+`GET /api/manage/orders/{id}/grind-history` returns `{ lastGood, experiments }`
+for that order's bean or exact half-caff pair. Each entry contains
+`grindSize`, `result` (possibly `null`), and `at`.
 `POST /api/manage/orders/{id}/complete` (no body) completes a picked-up order
 and returns `{ order }` with `isCompleted: true`. It records a `completed`
 history entry with `by: "admin"` without changing the `picked-up` status or
