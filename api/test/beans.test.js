@@ -22,8 +22,8 @@ test('returns the IDs and only the trimmed name and https link of each current b
     status: 200,
     jsonBody: {
       beans: {
-        caffeinated: [{ id: peru.id, name: 'Mt. Comfort Peru', url: 'https://example.com/peru' }],
-        decaf: [{ id: swiss.id, name: 'Swiss Decaf', url: null }],
+        caffeinated: [{ id: peru.id, name: 'Mt. Comfort Peru', url: 'https://example.com/peru', subtext: [] }],
+        decaf: [{ id: swiss.id, name: 'Swiss Decaf', url: null, subtext: [] }],
       },
     },
   });
@@ -32,8 +32,20 @@ test('returns the IDs and only the trimmed name and https link of each current b
 test('shows the name without a link when the link is missing or unsafe', async () => {
   for (const url of [undefined, '', 'not a url', 'http://example.com', 'javascript:alert(1)']) {
     const { jsonBody } = await getCurrentBeans(repositoryWith({ caffeinatedBeanId: peru.id }, { ...peru, url }));
-    assert.deepEqual(jsonBody.beans.caffeinated, [{ id: peru.id, name: 'Peru', url: null }]);
+    assert.deepEqual(jsonBody.beans.caffeinated, [{ id: peru.id, name: 'Peru', url: null, subtext: [] }]);
   }
+});
+
+test('lists cleaned subtext without adding it to order snapshots', async () => {
+  const tasty = {
+    ...peru,
+    subtext: [' Medium roast ', 'medium ROAST', 'Dark   chocolate', '', 42, 'x'.repeat(31), 'Nutty', 'Fruity', 'Floral', 'Citrus', 'Honey'],
+  };
+  const repository = repositoryWith({ caffeinatedBeanIds: [peru.id] }, tasty);
+  assert.deepEqual((await getCurrentBeans(repository)).jsonBody.beans.caffeinated[0].subtext, [
+    'Medium roast', 'Dark chocolate', 'Nutty', 'Fruity', 'Floral', 'Citrus',
+  ]);
+  assert.equal((await loadOrderBeans(repository, 2)).beans.caffeinated.subtext, undefined);
 });
 
 test('hides a current bean that is missing, invalid, or the wrong type', async () => {
@@ -51,7 +63,7 @@ test('an older single-bean pointer and untyped beans count as caffeinated', asyn
   const untyped = { id: 'house', type: 'bean', name: 'House', fullCaffGrindSize: 10 };
   const repository = repositoryWith({ beanId: 'house' }, untyped);
   assert.deepEqual((await getCurrentBeans(repository)).jsonBody.beans, {
-    caffeinated: [{ id: 'house', name: 'House', url: null }], decaf: [],
+    caffeinated: [{ id: 'house', name: 'House', url: null, subtext: [] }], decaf: [],
   });
   assert.deepEqual(await loadOrderBeans(repository, 2), {
     beans: { caffeinated: { id: 'house', name: 'House', url: null, initialGrindSize: 10 } },

@@ -70,6 +70,24 @@ export function publicBean(document) {
   return { name, url };
 }
 
+export const maxSubtextItems = 6;
+export const maxSubtextLength = 30;
+
+// Short labels shown under a bean, such as "Medium roast" or "Nutty", trimmed and without case-insensitive repeats.
+export function beanSubtext(document) {
+  if (!Array.isArray(document?.subtext)) return [];
+  const items = [];
+  for (const value of document.subtext) {
+    if (typeof value !== 'string') continue;
+    const item = value.trim().replace(/\s+/g, ' ');
+    if (!item || item.length > maxSubtextLength) continue;
+    if (items.some((existing) => existing.toLowerCase() === item.toLowerCase())) continue;
+    items.push(item);
+    if (items.length === maxSubtextItems) break;
+  }
+  return items;
+}
+
 // Grinder settings are numbers or short labels such as "12" or "fine".
 export function grindSize(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -138,7 +156,7 @@ export async function getCurrentBeans(repository) {
     jsonBody: {
       beans: Object.fromEntries(beanCaffeineTypes.map((type) => [type, current[type].flatMap((bean) => {
         const details = publicBean(bean);
-        return details ? [{ id: bean.id, ...details }] : [];
+        return details ? [{ id: bean.id, ...details, subtext: beanSubtext(bean) }] : [];
       })])),
     },
   };

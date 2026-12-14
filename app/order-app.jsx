@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
+import { Alert, AppShell, Button, Checkbox, Container, Group, NativeSelect, Radio, ScrollArea, SegmentedControl, SimpleGrid, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, submitOrder } from './api-client';
 import { creamerLabel, selectedCreamerId } from './creamer-options';
@@ -41,6 +41,49 @@ function availableLevels(beans) {
 
 function BeanName({ bean }) {
   return bean.url ? <a href={bean.url} target="_blank" rel="noreferrer">{bean.name}</a> : bean.name;
+}
+
+function subtextOf(bean) {
+  return Array.isArray(bean?.subtext) ? bean.subtext.filter((item) => typeof item === 'string' && item) : [];
+}
+
+// A bean on one line, such as "Peru (Medium roast, Nutty)".
+function BeanLine({ bean }) {
+  const subtext = subtextOf(bean);
+  return (
+    <>
+      <BeanName bean={bean} />
+      {subtext.length > 0 && <Text span inherit c="dimmed"> ({subtext.join(', ')})</Text>}
+    </>
+  );
+}
+
+function BeanCard({ bean, name, checked, disabled, onSelect }) {
+  const subtext = subtextOf(bean);
+  return (
+    <Radio.Card
+      className="bean-card"
+      radius="md"
+      name={name}
+      value={bean.id}
+      checked={checked}
+      disabled={disabled}
+      onClick={onSelect}
+      aria-label={[bean.name, ...subtext].join(', ')}
+    >
+      <Group wrap="nowrap" gap="sm" align="flex-start">
+        <Radio.Indicator color={coffeeBrown} mt={1} />
+        <span className="bean-card__body">
+          <Text component="span" className="bean-card__name order-label">{bean.name}</Text>
+          {subtext.length > 0 && (
+            <span className="bean-subtext">
+              {subtext.map((item) => <span key={item} className="bean-subtext__item order-label">{item}</span>)}
+            </span>
+          )}
+        </span>
+      </Group>
+    </Radio.Card>
+  );
 }
 
 const creamerAmounts = [
@@ -122,11 +165,16 @@ export default function OrderApp({ phone, passcode, name }) {
   const locked = orderStage !== 'idle';
   const levels = availableLevels(beans);
   const selectedBeanTypes = caffeine === 0 ? ['decaf'] : caffeine === 1 ? ['caffeinated', 'decaf'] : ['caffeinated'];
-  const selectedBeanIds = Object.fromEntries(selectedBeanTypes.flatMap((type) => {
+  // One entry per bean type the level uses that has current beans, with the customer's pick (or the first bean).
+  const beanChoices = selectedBeanTypes.flatMap((type) => {
     const options = beansOfType(beans, type);
     const selected = options.find((bean) => bean.id === beanSelection[type]) ?? options[0];
-    return typeof selected?.id === 'string' ? [[type, selected.id]] : [];
-  }));
+    return selected ? [{ type, options, selected }] : [];
+  });
+  const selectedBeanIds = Object.fromEntries(beanChoices
+    .filter(({ selected }) => typeof selected.id === 'string')
+    .map(({ type, selected }) => [type, selected.id]));
+  const beanHeading = caffeine === 1 ? 'Blended coffee beans' : 'Coffee beans';
 
   useEffect(() => {
     setGreeting(getGreeting());
@@ -259,7 +307,7 @@ export default function OrderApp({ phone, passcode, name }) {
                   label: (
                     <span className="coffee-option">
                       <CoffeeIcon type={option.value} selected={coffee === option.value} />
-                      {option.label}
+                      <span className="order-label">{option.label}</span>
                     </span>
                   ),
                 }))}
@@ -270,6 +318,7 @@ export default function OrderApp({ phone, passcode, name }) {
               <Alert
                 id="coffee-composition"
                 className="coffee-composition"
+                classNames={{ title: 'order-label' }}
                 title={selectedCoffee.composition}
                 role="status"
                 icon={(
@@ -291,7 +340,7 @@ export default function OrderApp({ phone, passcode, name }) {
               />
             </Stack>
             <Stack gap="xs">
-              <Text fw={500}>
+              <Text className="order-label">
                 Caffeine level <span aria-hidden="true">{caffeineOptions[caffeine].emoji}</span>
               </Text>
               <div>
@@ -309,7 +358,7 @@ export default function OrderApp({ phone, passcode, name }) {
                   thumbLabel="Caffeine level"
                   thumbValueText={(value) => caffeineOptions[value].valueText}
                 />
-                <div className="caffeine-slider__labels">
+                <div className="caffeine-slider__labels order-label">
                   {caffeineOptions.map(({ label }, level) => (
                     <span key={label} data-unavailable={!levels.includes(level) || undefined}>{label}</span>
                   ))}
@@ -321,43 +370,73 @@ export default function OrderApp({ phone, passcode, name }) {
                 </Text>
               )}
             </Stack>
-            {selectedBeanTypes.map((type) => {
-              const options = beansOfType(beans, type);
-              const selected = options.find((bean) => bean.id === beanSelection[type]) ?? options[0];
-              if (!selected) return null;
-              const label = type === 'decaf' ? 'Decaf beans' : 'Caffeinated beans';
-              return (
-                <Stack key={type} gap="xs">
-                  {options.length === 1 ? (
-                    <Text size="sm" className="bean-origin">
-                      {label}: <BeanName bean={selected} />
-                    </Text>
-                  ) : (
-                    <>
-                      <NativeSelect
-                        disabled={locked}
-                        label={label}
-                        data={options.map((bean) => ({ value: bean.id, label: bean.name }))}
-                        value={selected.id}
-                        onChange={(event) => setBeanSelection((current) => ({
-                          ...current, [type]: event.currentTarget.value,
-                        }))}
-                      />
+            {beanChoices.length > 0 && (beanChoices.every(({ options }) => options.length === 1) ? (
+              <Text className="bean-origin order-label">
+                <Text span inherit c="var(--mantine-color-text)">{beanHeading}:</Text>{' '}
+                {beanChoices.map(({ type, selected }, index) => (
+                  <span key={type}>{index > 0 && ' + '}<BeanLine bean={selected} /></span>
+                ))}
+              </Text>
+            ) : (
+              <Stack gap="xs" align="stretch">
+                <Text className="order-label">{beanHeading}</Text>
+                {beanChoices.map(({ type, options, selected }) => {
+                  const typeLabel = type === 'decaf' ? 'Decaf' : 'Caffeinated';
+                  if (options.length === 1) {
+                    return (
+                      <Text key={type} className="bean-origin order-label">
+                        {caffeine === 1 && <>{typeLabel}: </>}<BeanLine bean={selected} />
+                      </Text>
+                    );
+                  }
+                  const label = caffeine === 1 ? `${beanHeading}, ${typeLabel.toLowerCase()}` : beanHeading;
+                  const cards = options.map((bean) => (
+                    <BeanCard
+                      key={bean.id}
+                      bean={bean}
+                      name={`beans-${type}`}
+                      checked={bean.id === selected.id}
+                      disabled={locked}
+                      onSelect={() => setBeanSelection((current) => ({ ...current, [type]: bean.id }))}
+                    />
+                  ));
+                  return (
+                    <Stack key={type} gap={6}>
+                      {caffeine === 1 && <Text className="order-label" c="dimmed">{typeLabel}</Text>}
+                      {options.length > 2 ? (
+                        // More than two beans scroll sideways in one row instead of stacking down the page.
+                        <ScrollArea
+                          type="auto"
+                          scrollbars="x"
+                          offsetScrollbars="x"
+                          scrollbarSize={6}
+                          scrollFade="x"
+                          className="bean-scroller"
+                          classNames={{ viewport: 'bean-scroller__viewport' }}
+                        >
+                          <div role="radiogroup" aria-label={label} className="bean-cards">{cards}</div>
+                        </ScrollArea>
+                      ) : (
+                        <SimpleGrid role="radiogroup" aria-label={label} cols={{ base: 1, xs: 2 }} spacing="xs">
+                          {cards}
+                        </SimpleGrid>
+                      )}
                       {selected.url && (
-                        <Text size="sm">
+                        <Text className="order-label">
                           <a href={selected.url} target="_blank" rel="noreferrer">Learn more about your coffee beans</a>
                         </Text>
                       )}
-                    </>
-                  )}
-                </Stack>
-              );
-            })}
+                    </Stack>
+                  );
+                })}
+              </Stack>
+            ))}
             <Stack gap="sm">
               {(withCreamer || flavorsLoading || flavorsError || flavors.length > 0) && (
                 <Checkbox
                   disabled={locked || (!withCreamer && (flavorsLoading || !!flavorsError))}
                   label="Make it sweet?"
+                  classNames={{ label: 'order-label' }}
                   checked={withCreamer}
                   onChange={(event) => setWithCreamer(event.currentTarget.checked)}
                 />
@@ -380,6 +459,7 @@ export default function OrderApp({ phone, passcode, name }) {
                     disabled={locked || flavorsLoading || !!flavorsError}
                     id="creamer-flavor"
                     label="Flavor"
+                    classNames={{ label: 'order-label' }}
                     data={[{ value: '', label: 'Choose a flavor', disabled: true }, ...flavors.map((flavor) => ({
                       value: flavor.id, label: creamerLabel(flavor),
                     }))]}
@@ -389,7 +469,7 @@ export default function OrderApp({ phone, passcode, name }) {
                     error={flavorError}
                   />
                   <Stack gap="xs">
-                    <Text fw={500}>
+                    <Text className="order-label">
                       Sweetness level <span aria-hidden="true">{creamerAmounts.find(({ value }) => value === creamerAmount).emoji}</span>
                     </Text>
                     <div>
@@ -407,7 +487,7 @@ export default function OrderApp({ phone, passcode, name }) {
                         thumbLabel="Sweetness level"
                         thumbValueText={(value) => `${value}% sweetness`}
                       />
-                      <div className="creamer-slider__labels">
+                      <div className="creamer-slider__labels order-label">
                         {creamerAmounts.map(({ value }) => <span key={value}>{value}%</span>)}
                       </div>
                     </div>
@@ -429,7 +509,7 @@ export default function OrderApp({ phone, passcode, name }) {
             loading={locked}
             aria-busy={locked}
           >
-            <span aria-live="polite">
+            <span className="order-label" aria-live="polite">
               {orderStage === 'idle' ? 'Place order' : orderStage === 'success' ? 'Ordered' : 'Locking order in'}
             </span>
           </Button>

@@ -30,6 +30,20 @@ test('adds and edits typed beans with one grind size', async () => {
   assert.equal((await updateBean('current-beans', { name: 'X', caffeine: 'decaf' }, menu)).status, 404);
 });
 
+test('saves bean subtext, keeps it when omitted, and rejects long lists or items', async () => {
+  const menu = menuRepository();
+  const created = await createBean({ name: 'Kenya', caffeine: 'caffeinated', subtext: [' Light roast ', 'light roast', 'Floral'] }, menu);
+  assert.deepEqual(created.jsonBody.bean.subtext, ['Light roast', 'Floral']);
+  const kept = await updateBean('kenya', { name: 'Kenya AA', caffeine: 'caffeinated' }, menu);
+  assert.deepEqual(kept.jsonBody.bean.subtext, ['Light roast', 'Floral']);
+  const cleared = await updateBean('kenya', { name: 'Kenya AA', caffeine: 'caffeinated', subtext: null }, menu);
+  assert.deepEqual(cleared.jsonBody.bean.subtext, []);
+  for (const subtext of ['Nutty', ['x'.repeat(31)], [1], Array(7).fill('Nutty')]) {
+    assert.equal((await updateBean('kenya', { name: 'Kenya', caffeine: 'caffeinated', subtext }, menu)).status, 400);
+  }
+  assert.deepEqual((await menu.read('kenya')).subtext, []);
+});
+
 test('updates the initial bean grind for future orders without setting their actual grind', async () => {
   const menu = menuRepository();
   const result = await setBeanGrindSize('local-test-bean', { caffeine: 'caffeinated', initialGrindSize: '13' }, menu);

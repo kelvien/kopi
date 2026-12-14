@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Select, Stack, Switch, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Select, Stack, Switch, TagsInput, Text, TextInput, Title } from '@mantine/core';
 import {
   addAdminPhone,
   createAdminBean,
@@ -19,7 +19,17 @@ import {
 } from '../api-client';
 
 const coffeeBrown = '#795332';
-const emptyBean = { name: '', url: '', caffeine: '', initialGrindSize: '' };
+const emptyBean = { name: '', url: '', caffeine: '', initialGrindSize: '', subtext: [] };
+const subtextSuggestions = [
+  'Light roast', 'Medium roast', 'Dark roast',
+  'Nutty', 'Chocolatey', 'Caramel', 'Fruity', 'Berry', 'Citrus', 'Floral', 'Honey', 'Earthy', 'Spicy', 'Smoky',
+];
+const maxSubtextItems = 6;
+// Text added without a comma keypress (autofill, dictation, blur) can still contain commas.
+const cleanSubtext = (items) => items
+  .flatMap((item) => item.split(','))
+  .map((item) => item.trim())
+  .filter((item, index, all) => item && all.findIndex((other) => other.toLowerCase() === item.toLowerCase()) === index);
 const emptyFlavor = { flavor: '', manufacturer: '', available: false };
 const caffeineTypes = [
   { value: 'caffeinated', label: 'Caffeinated' },
@@ -29,7 +39,10 @@ const caffeineTypes = [
 // Beans saved before types existed count as caffeinated until an admin picks a type.
 const typeOf = (bean) => bean.caffeine ?? 'caffeinated';
 
-const toDraft = (bean) => Object.fromEntries(Object.keys(emptyBean).map((key) => [key, bean[key] == null ? '' : String(bean[key])]));
+const toDraft = (bean) => Object.fromEntries(Object.keys(emptyBean).map((key) => [
+  key,
+  Array.isArray(emptyBean[key]) ? (Array.isArray(bean[key]) ? bean[key] : []) : bean[key] == null ? '' : String(bean[key]),
+]));
 
 function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
   const [draft, setDraft] = useState(initial);
@@ -67,6 +80,18 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
           />
           {!draft.caffeine && <Text size="xs" c="dimmed">Choose caffeinated or decaf.</Text>}
         </Stack>
+        <TagsInput
+          label="Subtext (optional)"
+          description={`Pick or type up to ${maxSubtextItems}, such as Medium roast or Nutty. Customers see them when choosing beans.`}
+          data={subtextSuggestions}
+          maxTags={maxSubtextItems}
+          maxLength={30}
+          splitChars={[',']}
+          acceptValueOnBlur
+          clearable
+          value={draft.subtext}
+          onChange={(value) => setDraft((current) => ({ ...current, subtext: cleanSubtext(value) }))}
+        />
         <TextInput
           label="Initial grind size (optional)"
           description="Starting point when there is no Good shot in grind history."
@@ -491,6 +516,9 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                           : <Badge color="yellow" variant="light">Choose a type</Badge>}
                         {current && <Badge color="green" variant="light">Current</Badge>}
                       </Group>
+                      {bean.subtext?.length > 0 && (
+                        <Text size="sm" c="dimmed">{bean.subtext.join(' · ')}</Text>
+                      )}
                       <Text size="sm" c="dimmed">
                         Initial grind size: {bean.initialGrindSize ?? 'not set'}
                       </Text>
@@ -504,7 +532,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                         disabled={switching !== null}
                         onClick={() => setCurrent(type, bean.id, !current, bean.id)}
                       >
-                        {current ? 'Take off menu' : `Make current ${type === 'decaf' ? 'decaf' : 'caffeinated'}`}
+                        {current ? 'Take off menu' : 'Add to menu'}
                       </Button>
                       <Button size="xs" variant="default" onClick={() => setEditing(bean.id)}>Edit</Button>
                     </Group>
