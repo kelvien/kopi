@@ -41,21 +41,42 @@ globalThis.localStorage = {
   getItem: (key) => storage.get(key) ?? null,
   setItem: (key, value) => { storage.set(key, String(value)); },
 };
-globalThis.fetch = async (url) => {
-  saved.push(String(url).match(/orders\/([^/]+)\/push-subscription/)[1]);
+globalThis.fetch = async (url, init) => {
+  assert.equal(url, 'https://api.example.test/api/orders/push-subscription');
+  assert.equal(init.method, 'PUT');
+  saved.push(JSON.parse(init.body));
   return new Response(null, { status: 204 });
 };
 
-const { enableOrderNotifications, resubscribeOrder } = await import('../app/order-notifications.js');
+const { enableOrderNotifications, orderNotificationSupport, resubscribeOrder } = await import('../app/order-notifications.js');
 
 test('a browser reuses its push subscription only for the customer who turned notifications on', async () => {
-  await enableOrderNotifications('order-a1', '+11111111111');
-  assert.equal(await resubscribeOrder('order-a2', '+11111111111'), true);
+  const first = { number: 'K-001', phone: '+11111111111' };
+  const next = { ...first, number: 'K-002' };
+  const other = { number: null, phone: '+12222222222', passcode: 'code' };
+  await enableOrderNotifications(first);
+  assert.equal(await resubscribeOrder(next), true);
   // Another customer signing in on the same browser gets the button instead of the first customer's subscription.
-  assert.equal(await resubscribeOrder('order-b1', '+12222222222'), false);
-  assert.equal(await resubscribeOrder('order-b1', null), false);
+  assert.equal(await resubscribeOrder(other), false);
+  assert.equal(await resubscribeOrder({ ...other, phone: null }), false);
   // Once they turn notifications on themselves, the browser follows their orders, not the first customer's.
-  await enableOrderNotifications('order-b1', '+12222222222');
-  assert.equal(await resubscribeOrder('order-a3', '+11111111111'), false);
-  assert.deepEqual(saved, ['order-a1', 'order-a2', 'order-b1']);
+  await enableOrderNotifications(other);
+  assert.equal(await resubscribeOrder({ ...first, number: 'K-003' }), false);
+  assert.deepEqual(saved, [first, next, other].map((order) => ({ ...order, subscription: subscription.toJSON() })));
+});
+
+test('iPhone Safari is asked to add Kopi to the Home Screen, but the Home Screen app is not', () => {
+  const { PushManager } = window;
+  const original = navigator;
+  try {
+    delete window.PushManager;
+    const iphone = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_1 like Mac OS X)' };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: iphone });
+    assert.equal(orderNotificationSupport(), 'ios-home-screen');
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { ...iphone, standalone: true } });
+    assert.equal(orderNotificationSupport(), 'ios-update');
+  } finally {
+    window.PushManager = PushManager;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: original });
+  }
 });

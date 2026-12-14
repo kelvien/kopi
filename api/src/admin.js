@@ -1,6 +1,6 @@
 import { beanInitialGrindSize, beanType, blendId, blendInitialGrindSize, blendType, grindSize } from './beans.js';
 import { publicOrderCreamer } from './creamers.js';
-import { originalGrinder, resolveGrinder, unknownGrinder } from './grinders.js';
+import { originalGrinder, readGrinders, resolveGrinder, unknownGrinder } from './grinders.js';
 import { reactivateOrder } from './orders.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
@@ -23,7 +23,7 @@ const orderChanged = {
 };
 const grindLocked = {
   status: 409,
-  jsonBody: { error: 'Grind size can only be edited while an order is Received or Preparing.' },
+  jsonBody: { error: 'Grind records cannot be edited on cancelled orders.' },
 };
 
 // Time from the most recent move into "preparing" to the "ready" that followed it.
@@ -190,8 +190,9 @@ export async function getGrindHistory(id, repository, menu) {
   const order = await repository.read(id.toLowerCase());
   if (!order) return orderNotFound;
   const { key, menuId, size } = orderGrind(order);
-  const assigned = order.status === 'preparing' ? savedGrinder(order, size) : null;
+  const assigned = ['preparing', 'ready', 'picked-up'].includes(order.status) ? savedGrinder(order, size) : null;
   const grinder = assigned ?? await resolveGrinder(menu);
+  const { profiles } = await readGrinders(menu);
   const [[lastGood], recent, item] = key ? await Promise.all([
     repository.listGrindRecords(key, 1, order.id, grinder.id),
     repository.listGrindRecords(key, 10, undefined, grinder.id),
@@ -207,6 +208,7 @@ export async function getGrindHistory(id, repository, menu) {
       lastGood: lastGood ? grindRecordSummary(lastGood) : null,
       recent: recent.map(grindRecordSummary),
       grinder,
+      profiles,
       initialGrindSize,
     },
   };
@@ -339,11 +341,11 @@ export async function completeOrder(id, repository, now = new Date()) {
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
 
-export async function setOrderShotDetails(id, body, repository) {
+export async function setOrderShotDetails(id, body, repository, menu) {
   if (typeof id !== 'string' || !uuid.test(id)) return orderNotFound;
-  const { grindSize: value, shotScore } = body ?? {};
-  if (value === undefined && shotScore === undefined) {
-    return { status: 400, jsonBody: { error: 'Provide a grind size, shot quality, or both.' } };
+  const { grindSize: value, shotScore, grinderId } = body ?? {};
+  if (value === undefined && shotScore === undefined && grinderId === undefined) {
+    return { status: 400, jsonBody: { error: 'Provide a grind size, grinder profile, or shot quality.' } };
   }
   const size = value === undefined ? undefined : orderGrindSize(value);
   if (size === null) return invalidGrindSize;
@@ -357,11 +359,14 @@ export async function setOrderShotDetails(id, body, repository) {
   if (!isRecordedShot(record)) {
     return { status: 400, jsonBody: { error: 'This order has no recorded shot to edit.' } };
   }
+  const grinder = grinderId === undefined ? undefined : await resolveGrinder(menu, grinderId);
+  if (grinderId !== undefined && !grinder) return unknownGrinder;
   return writeGrindRecord(existing, {
     ...record,
     ...(size !== undefined && { grindSize: size }),
     ...(shotScore !== undefined && { shotScore, result: shotResultFromScore(shotScore) }),
-  }, repository);
+    ...(grinder && { grinderId: grinder.id }),
+  }, repository, grinder);
 }
 
 // Notes are for admins only: publicOrder never returns them and notifications never include them.
@@ -387,7 +392,8 @@ function orderGrindSize(value) {
 }
 
 async function saveOrderGrind(existing, size, grinderId, repository, menu) {
-  if (existing.isCompleted === true || !['received', 'preparing'].includes(existing.status)) return grindLocked;
+  if (!['received', 'preparing', 'ready', 'picked-up'].includes(existing.status)) return grindLocked;
+  const correctingRecord = ['ready', 'picked-up'].includes(existing.status);
   const { key, size: savedSize } = orderGrind(existing);
   const assigned = savedGrinder(existing, savedSize);
   const grinder = grinderId === undefined
@@ -396,7 +402,9 @@ async function saveOrderGrind(existing, size, grinderId, repository, menu) {
   if (!grinder) return unknownGrinder;
   if (existing.status === 'preparing' && assigned && assigned.id !== grinder.id) return orderChanged;
   const previous = existing.grindRecord ?? existing.grindTrial;
-  const keepFeedback = size !== null && size === orderGrindSize(savedSize) && matchesRecordedGrind(previous, key, size, grinder.id);
+  const keepFeedback = size !== null && (correctingRecord
+    ? previous?.at
+    : size === orderGrindSize(savedSize) && matchesRecordedGrind(previous, key, size, grinder.id));
   const record = {
     key, grinderId: grinder.id, grindSize: size,
     ...(keepFeedback && {

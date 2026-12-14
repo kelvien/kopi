@@ -19,7 +19,7 @@ import {
   updateOwnCustomerNote,
 } from './orders.js';
 import { getPhoto, maxPhotoBytes, photoContainer, saveOrderPhoto } from './photos.js';
-import { notifyOrderStatus, pushConfig, pushSender, saveOrderSubscription } from './push.js';
+import { notifyOrderStatus, pushConfig, pushSender, saveOwnOrderSubscription } from './push.js';
 import { BlobServiceClient } from '@azure/storage-blob';
 
 const emulatorOptions = getEmulatorOptions(process.env);
@@ -461,8 +461,8 @@ app.http('completeCustomerOrder', {
   },
 });
 
-app.http('orderPushSubscription', {
-  route: 'orders/{id}/push-subscription',
+app.http('customerOrderPushSubscription', {
+  route: 'orders/push-subscription',
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: async (request, context) => {
@@ -474,14 +474,14 @@ app.http('orderPushSubscription', {
       if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
         return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
       }
-      let body;
-      try {
-        body = await request.json();
-      } catch (error) {
-        if (!(error instanceof SyntaxError)) throw error;
-        return { status: 400, headers, jsonBody: { error: 'The request body must be valid JSON.' } };
-      }
-      return { ...(await saveOrderSubscription(request.params.id, body, repository('COSMOS_CONTAINER'))), headers };
+      return {
+        ...(await withJsonBody((_request, body) => saveOwnOrderSubscription(
+          body,
+          repository('COSMOS_CONTAINER'),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+        ))(request, context)),
+        headers,
+      };
     } catch (error) {
       context.error('Push subscription failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Notifications are temporarily unavailable. Please try again.' } };
@@ -599,7 +599,7 @@ app.http('manageOrderShotRating', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setOrderShotDetails(request.params.id, body, repository('COSMOS_CONTAINER'))
+    setOrderShotDetails(request.params.id, body, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'))
   ))),
 });
 

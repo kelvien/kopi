@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Alert, Badge, Button, Card, Container, Group, Modal, Stack, Tabs, Text, Textarea, TextInput, Title,
+  Alert, Badge, Button, Card, Container, Group, Modal, Select, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
   apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl,
@@ -69,7 +69,7 @@ function orderBean(order) {
 }
 
 function canEditOrderGrind(order) {
-  return !order.isCompleted && (order.status === 'received' || order.status === 'preparing');
+  return ['received', 'preparing', 'ready', 'picked-up'].includes(order.status);
 }
 
 function startingOrderGrind(order, history) {
@@ -191,22 +191,39 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
 }
 
 function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, onUnauthorized }) {
+  const canEditShot = order.recordedGrindSize != null;
+  const previous = order.shotFeedback;
   const [draft, setDraft] = useState(null);
+  const [score, setScore] = useState(previous?.shotScore ?? null);
+  const [selectedGrinderId, setSelectedGrinderId] = useState(null);
   const grindHistory = useGrindHistory(admin, order.id, onUnauthorized);
   const { history } = grindHistory;
-  const grindSize = draft ?? String(startingOrderGrind(order, history) ?? '');
+  const previousSize = String(order.recordedGrindSize ?? startingOrderGrind(order, history) ?? '').trim();
+  const grindSize = draft ?? previousSize;
+  const grinderId = selectedGrinderId ?? history?.grinder.id;
+  const correctingRecord = ['ready', 'picked-up'].includes(order.status);
+  const sameGrinder = grinderId === history?.grinder.id;
+  const sizeChanged = grindSize.trim() !== previousSize;
+  const scoreChanged = score !== null && score !== previous?.shotScore;
+  const canSave = !saving && history && grinderId && !!grindSize.trim()
+    && (!canEditShot || sizeChanged || scoreChanged || !sameGrinder);
 
   async function save(event) {
     event.preventDefault();
-    if (!saving && history && grindSize.trim()) await onSelect(grindSize.trim(), history.grinder.id);
+    if (!canSave) return;
+    await onSelect(canEditShot ? {
+      grindSize: sizeChanged ? grindSize.trim() : undefined,
+      grinderId: sameGrinder ? undefined : grinderId,
+      shotScore: scoreChanged ? score : undefined,
+    } : { grindSize: grindSize.trim(), grinderId });
   }
 
   return (
     <Modal
       opened
-      onClose={onClose}
-      title="Grind history"
-      closeButtonProps={{ 'aria-label': 'Close grind history' }}
+      onClose={saving ? () => {} : onClose}
+      title={canEditShot ? 'Edit shot details' : 'Grind history'}
+      closeButtonProps={{ 'aria-label': canEditShot ? 'Close shot details' : 'Close grind history' }}
       centered
       size="lg"
     >
@@ -217,71 +234,56 @@ function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, on
         {onSelect && history && (
           <form onSubmit={save}>
             <Stack gap="xs">
+              {correctingRecord && (
+                <>
+                  <Text size="sm">
+                    {canEditShot
+                      ? "Correct this shot's grind, grinder, or rating without reopening the order or changing menu settings."
+                      : "Correct this order's grind record without changing its status, shot rating, or menu settings."}
+                  </Text>
+                  <Select
+                    label="Grinder profile used"
+                    data={(history.profiles ?? []).map(({ id, name }) => ({ value: id, label: name }))}
+                    value={grinderId}
+                    onChange={setSelectedGrinderId}
+                    disabled={saving || !history.profiles}
+                    allowDeselect={false}
+                  />
+                </>
+              )}
               <GrindSizeInput
+                label={canEditShot && order.caffeine === 1 ? 'Half-caff grind size' : 'Grind size'}
                 value={grindSize}
-                latestGoodSize={history.lastGood?.grindSize}
+                latestGoodSize={sameGrinder ? history.lastGood?.grindSize : undefined}
                 onChange={setDraft}
                 disabled={saving}
                 required
                 description="Decrease for a fast, underextracted shot; increase for a slow, overextracted shot, if lower numbers mean finer."
               />
+              {canEditShot && (
+                <>
+                  {previous?.shotScore == null && previous?.result && (
+                    <Text size="sm">Previous result: {shotResultLabels[previous.result]} (no severity recorded).</Text>
+                  )}
+                  <ShotRatingInput value={score} setValue={setScore} disabled={saving} />
+                </>
+              )}
               <Button
                 type="submit"
                 color={coffeeBrown}
                 loading={saving}
-                disabled={!grindSize.trim()}
+                disabled={!canSave}
                 style={{ alignSelf: 'flex-start' }}
               >
-                Save grind
+                {canEditShot ? 'Save shot details' : 'Save grind'}
               </Button>
             </Stack>
           </form>
         )}
-        <GrindHistory {...grindHistory} />
+        {sameGrinder ? <GrindHistory {...grindHistory} /> : (
+          <Text size="sm" c="dimmed">Save the corrected record and reopen to see history for the selected grinder.</Text>
+        )}
       </Stack>
-    </Modal>
-  );
-}
-
-function EditShotDetailsDialog({ order, saving, error, onClose, onSave }) {
-  const previous = order.shotFeedback;
-  const previousSize = String(order.recordedGrindSize).trim();
-  const [size, setSize] = useState(previousSize);
-  const [score, setScore] = useState(previous?.shotScore ?? null);
-  const grindSize = size.trim();
-  const sizeChanged = grindSize !== previousSize;
-  const scoreChanged = score !== null && score !== previous?.shotScore;
-  const canSave = !saving && !!grindSize && (sizeChanged || scoreChanged);
-
-  return (
-    <Modal opened title="Edit shot details" onClose={onClose} closeOnEscape={!saving} closeOnClickOutside={!saving} withCloseButton={!saving} centered>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        if (canSave) onSave({
-          grindSize: sizeChanged ? grindSize : undefined,
-          shotScore: scoreChanged ? score : undefined,
-        });
-      }}>
-        <Stack gap="sm">
-          <GrindSizeInput
-            label={order.caffeine === 1 ? 'Half-caff grind size' : 'Grind size'}
-            description="Corrects this shot's grind in history. Initial grind sizes in Menu stay unchanged."
-            value={size}
-            onChange={setSize}
-            disabled={saving}
-            required
-          />
-          {previous?.shotScore == null && previous?.result && (
-            <Text size="sm">Previous result: {shotResultLabels[previous.result]} (no severity recorded).</Text>
-          )}
-          <ShotRatingInput value={score} setValue={setScore} disabled={saving} />
-          {error && <Alert color="red" role="alert">{error}</Alert>}
-          <Group justify="flex-end">
-            <Button type="button" variant="subtle" color="gray" disabled={saving} onClick={onClose}>Cancel</Button>
-            <Button type="submit" color={coffeeBrown} disabled={!canSave} loading={saving}>Save shot details</Button>
-          </Group>
-        </Stack>
-      </form>
     </Modal>
   );
 }
@@ -351,13 +353,11 @@ export default function AdminApp() {
   const [photoAction, setPhotoAction] = useState(null);
   const [preparingOrderId, setPreparingOrderId] = useState(null);
   const [historyOrderId, setHistoryOrderId] = useState(null);
-  const [shotOrderId, setShotOrderId] = useState(null);
   const photoOrderId = photoAction?.id;
   const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
   const photoGrindSize = photoAction?.ready && photoOrder?.status === 'preparing' ? savedOrderGrindSize(photoOrder) : null;
   const preparingOrder = orders?.find((order) => order.id === preparingOrderId) ?? null;
   const historyOrder = orders?.find((order) => order.id === historyOrderId) ?? null;
-  const shotOrder = orders?.find((order) => order.id === shotOrderId && order.recordedGrindSize != null);
   const orderTab = orderTabs[tab];
   // Current orders are served oldest first (the API's order); past orders show the most recent first.
   const visibleOrders = orders && orderTab && (() => {
@@ -439,12 +439,16 @@ export default function AdminApp() {
     return started;
   }
 
-  async function saveHistoryGrind(grindSize, grinderId) {
+  async function saveHistoryGrind(details) {
     if (!historyOrder) return;
-    const { id, caffeine } = historyOrder;
-    const saved = await saveOrder(id, () => caffeine === 1
-      ? updateAdminHalfCaffGrind(admin, id, grindSize, grinderId)
-      : updateAdminOrderGrind(admin, id, grindSize, grinderId));
+    const { id, caffeine, recordedGrindSize } = historyOrder;
+    const { grindSize, grinderId } = details;
+    const saved = await saveOrder(id, () => {
+      if (recordedGrindSize != null) return updateAdminShotDetails(admin, id, details);
+      return caffeine === 1
+        ? updateAdminHalfCaffGrind(admin, id, grindSize, grinderId)
+        : updateAdminOrderGrind(admin, id, grindSize, grinderId);
+    });
     if (saved) setHistoryOrderId((current) => current === id ? null : current);
   }
 
@@ -546,6 +550,7 @@ export default function AdminApp() {
               <Stack gap="sm">
                 {visibleOrders.map((order) => {
                   const status = statuses.find((option) => option.value === order.status);
+                  const canEditShot = order.recordedGrindSize != null;
                   return (
                     <Card key={order.id} withBorder padding="md">
                       <Stack gap="sm">
@@ -566,7 +571,7 @@ export default function AdminApp() {
                                   <OrderGrind
                                     label="Grind"
                                     value={bean.grindSize}
-                                    editable={canEditOrderGrind(order)}
+                                    editable={!canEditShot && canEditOrderGrind(order)}
                                     saving={!!saving[order.id]}
                                     onSave={(size) => saveOrder(
                                       order.id,
@@ -620,7 +625,7 @@ export default function AdminApp() {
                           <OrderGrind
                             label="Half-caff grind"
                             value={order.halfCaffGrindSize}
-                            editable={canEditOrderGrind(order)}
+                            editable={!canEditShot && canEditOrderGrind(order)}
                             saving={!!saving[order.id]}
                             onSave={(size) => saveOrder(
                               order.id,
@@ -638,22 +643,7 @@ export default function AdminApp() {
                             ].filter(Boolean).join(', ')} (grind {order.shotFeedback.grindSize})
                           </Text>
                         )}
-                        {order.recordedGrindSize != null && (
-                          <Button
-                            size="compact-xs"
-                            variant="subtle"
-                            color={coffeeBrown}
-                            disabled={saving[order.id]}
-                            style={{ alignSelf: 'flex-start' }}
-                            onClick={() => {
-                              setError('');
-                              setShotOrderId(order.id);
-                            }}
-                          >
-                            Edit shot details
-                          </Button>
-                        )}
-                        {tab === 'current' && order.beans.length > 0 && (
+                        {(order.beans.length > 0 || canEditShot) && (
                           <Button
                             size="xs"
                             variant="light"
@@ -665,7 +655,8 @@ export default function AdminApp() {
                               setHistoryOrderId(order.id);
                             }}
                           >
-                            Grind history
+                            {canEditShot ? 'Edit shot details'
+                              : ['ready', 'picked-up'].includes(order.status) ? 'Edit grind record / history' : 'Grind history'}
                           </Button>
                         )}
                         <OrderNote
@@ -754,7 +745,10 @@ export default function AdminApp() {
       )}
       {historyOrder && (
         <GrindHistoryDialog
-          key={historyOrder.id}
+          key={JSON.stringify([
+            historyOrder.id, historyOrder.status, historyOrder.grinder?.id,
+            historyOrder.recordedGrindSize, historyOrder.shotFeedback?.shotScore,
+          ])}
           admin={admin}
           order={historyOrder}
           onClose={() => setHistoryOrderId(null)}
@@ -762,20 +756,6 @@ export default function AdminApp() {
           saving={!!saving[historyOrder.id]}
           error={error}
           onUnauthorized={leaveAdmin}
-        />
-      )}
-      {shotOrder && (
-        <EditShotDetailsDialog
-          key={JSON.stringify([shotOrder.id, shotOrder.recordedGrindSize, shotOrder.shotFeedback?.shotScore])}
-          order={shotOrder}
-          saving={!!saving[shotOrder.id]}
-          error={error}
-          onClose={() => setShotOrderId(null)}
-          onSave={async (details) => {
-            if (await saveOrder(shotOrder.id, () => updateAdminShotDetails(admin, shotOrder.id, details))) {
-              setShotOrderId(null);
-            }
-          }}
         />
       )}
     </Container>

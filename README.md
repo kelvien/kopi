@@ -293,10 +293,11 @@ automatically. Named (non-numeric) settings can still be typed manually.
 On grinders where lower numbers mean finer, go lower to slow a fast,
 underextracted shot, or go higher to speed up a slow, overextracted shot.
 At **Ready**, the grind used enters history even when the shot-quality slider
-is untouched. On an active order, the grind can be edited while the order is
-**Received** or **Preparing**. Move a **Ready** order back to
-**Preparing** to change it; a different size clears the old rating and the
-new size enters history when the order is marked **Ready** again.
+is untouched. On **Ready** and **Picked up** orders, use **Edit grind record /
+history** to correct the grind size and grinder profile without changing the
+shot rating or recorded time. If you move an order back to **Preparing** and
+change the grind size, the old rating is cleared and the new shot enters
+history when marked **Ready** again.
 **Ready** also has an optional 11-point shot-quality slider: **-5** is much too
 fast, **0** is a **Good shot**, and **+5** is much too slow. Each point away
 from the center recommends that many grind steps finer or coarser. The slider
@@ -306,13 +307,12 @@ translate the physical direction (finer or coarser) into a numeric grind
 setting when it has enough information about how that grinder is numbered;
 otherwise it recommends physical steps without guessing a number.
 In **Past orders → Edit shot details**, admins can correct the grind size and
-add or edit the shot rating in one place on a **Completed** order with a recorded
-grind. Saving updates grind history without reopening the order or changing its
-shot time or the grinder's initial size.
-Current orders with saved beans also have a **Grind history** button, even when
-a grind size is already set. It shows the 10 latest recorded grind sizes,
-results, and dates for that grinder and bean or exact blend, including matching
-shots from past orders. The **Past orders** tab doesn't show the history button.
+profile and add or edit the shot rating in one place on a **Completed** order
+with a recorded grind. Saving updates grind history without reopening the order
+or changing its shot time or the grinder's initial size.
+Orders with saved beans can view the 10 latest recorded grind sizes, results,
+and dates for that grinder and bean or exact blend, including in **Past orders**.
+Cancelled orders are read-only.
 Both history views show the adjustment guidance first when available. Otherwise,
 they highlight the latest **Good shot** from another order with the same grinder
 and bean or exact blend, even if it is older than the latest 10 grind records.
@@ -423,8 +423,11 @@ the first time, or if no admin remains.
 ## Order notifications
 
 After ordering, the top of `/orders/` shows **Your order K-001 is received.**,
-a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button
-(other visits show only **Refresh order queue**). Once tapped, the button is disabled and
+a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button.
+The notification button is available while the customer's order is received or being prepared,
+including on later visits or in another browser such as the iPhone Home Screen app. All browsers
+save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like
+cancelling does. Once tapped, the button is disabled and
 reads **Turning on notifications…**, then **We'll notify you when your coffee is being prepared and when it's
 ready.** (or
 **Notifications blocked** if permission is denied). The browser
@@ -450,8 +453,10 @@ push service reports as expired are removed from the order.
   On desktop, the browser must be running to receive the notification.
 - On iPhone and iPad (iOS 16.4+), web push only works for sites added to the
   Home Screen. In a Safari tab the confirmation explains how: tap Share, then
-  **Add to Home Screen**, and order from the Kopi icon. The Home Screen app
-  keeps its own cookies, so the phone number is entered once more there.
+  **Add to Home Screen**, and open Kopi from its icon. The Home Screen app
+  keeps its own cookies, so the phone number is entered once more there; an
+  order placed in Safari then shows the button on `/orders/`. A Home Screen app
+  on an older iOS is asked to update instead.
 - If notifications are blocked, the confirmation says so; allow them in the
   browser's site settings.
 
@@ -904,9 +909,9 @@ Moving from Preparing to Ready can include `shotScore` (an integer from -5 to 5)
 or the legacy `shotResult` (`good`, `too-fast`, or `too-slow`), plus the order's
 `preparedGrindSize` and `preparedGrinderId`.
 `GET /api/manage/orders/{id}/grind-history` returns
-`{ lastGood, recent, grinder, initialGrindSize }` for that order's bean or
+`{ lastGood, recent, grinder, profiles, initialGrindSize }` for that order's bean or
 exact half-caff pair on the active grinder (or the order's assigned grinder
-while Preparing). Each history entry contains
+while Preparing, Ready, or Picked up, including completed orders). Each history entry contains
 `grindSize`, `result` (possibly `null`), and `at`.
 `lastGood` excludes the selected order; `recent` includes it if it is among the
 latest 10 grind records, ordered newest first. New orders store their chosen
@@ -927,7 +932,8 @@ the admin-only `note` remains separate.
 admin-only note (an empty string or `null` clears it).
 `PUT /api/manage/orders/{id}/shot-rating` with `{ "grindSize": 12, "shotScore": -3 }`
 corrects the grind size and sets the severity and matching result for a completed
-order with a recorded grind. Either field can be omitted to leave it unchanged.
+order with a recorded grind. Include `grinderId` to correct the profile used.
+Only supplied fields change.
 It returns `{ order }` without changing the order status, shot time, or menu settings.
 `PUT /api/manage/half-caff-blends` with
 `{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "initialGrindSize": 13 }`
@@ -940,7 +946,8 @@ decaf or full-caff order's saved grind without changing menu settings
 (`null` or an empty string clears it; half-caff orders and orders without
 a saved bean return 400). Both grind endpoints accept numbers or text up to 40 characters
 and can include `grinderId` to save the profile the barista used. They return 409
-if the order isn't Received or Preparing.
+if the order is cancelled. Ready, Picked up, and completed orders support
+corrections to size and profile without changing their shot rating or recorded time.
 `GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones, flavors, profiles, activeGrinderId }`.
 The starting sizes shown belong to `activeGrinderId` and `currentBeanIds` is `{ caffeinated, decaf }`.
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces

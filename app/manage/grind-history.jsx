@@ -13,7 +13,7 @@ export function useGrindHistory(admin, orderId, onUnauthorized) {
     const controller = new AbortController();
     fetchAdminGrindHistory(admin, orderId, controller.signal).then((value) => {
       if (!controller.signal.aborted) {
-        if (!Array.isArray(value.recent) || !value.grinder?.id) {
+        if (!Array.isArray(value.recent) || !Array.isArray(value.profiles) || !value.grinder?.id) {
           setError('The API needs the latest grind-history update. Update the API and reopen this dialog.');
           return;
         }

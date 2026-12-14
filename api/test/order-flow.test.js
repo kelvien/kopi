@@ -393,7 +393,7 @@ test('completed shot details require a recorded grind, and a concurrent edit win
   assert.deepEqual((await orders.read(id)).grindRecord, otherRating);
 });
 
-test('corrects a completed half-caff grind and rating together without changing its menu default', async () => {
+test('corrects a completed half-caff grind, profile, and rating together without changing its menu default', async () => {
   const { orders, menu } = memoryRepositories();
   const id = '00000000-0000-4000-8000-000000000001';
   const next = '00000000-0000-4000-8000-000000000002';
@@ -403,11 +403,11 @@ test('corrects a completed half-caff grind and rating together without changing 
   await setHalfCaffBlend({ ...pair, grinderId, initialGrindSize: 13 }, menu);
   const snapshot = await loadOrderBeans(menu, 1);
   const grindRecord = {
-    key: JSON.stringify([1, pair.caffeinatedBeanId, pair.decafBeanId]), grinderId,
+    key: JSON.stringify([1, pair.caffeinatedBeanId, pair.decafBeanId]), grinderId: originalGrinder.id,
     grindSize: 16, result: 'too-fast', shotScore: -3, shotSeconds: 24, at,
   };
   const order = {
-    ...snapshot, id, caffeine: 1, status: 'picked-up', isCompleted: true, grindRecord,
+    ...snapshot, id, caffeine: 1, status: 'picked-up', isCompleted: true, grindRecord, grinder: originalGrinder,
     createdAt: at, updatedAt: at, statusHistory: [{ status: 'completed', at, by: 'admin' }],
   };
   await orders.create(order);
@@ -417,14 +417,20 @@ test('corrects a completed half-caff grind and rating together without changing 
     assert.equal((await setOrderShotDetails(id, { grindSize, shotScore: 0 }, orders)).status, 400);
   }
   assert.equal((await setOrderShotDetails(id, { grindSize: 0, shotScore: 6 }, orders)).status, 400);
+  assert.equal((await setOrderShotDetails(id, { grindSize: 0, shotScore: 0, grinderId: 'missing' }, orders, menu)).status, 400);
   assert.deepEqual(await orders.read(id), order);
 
-  const corrected = await setOrderShotDetails(id, { grindSize: '0', shotScore: 0 }, orders);
+  const corrected = await setOrderShotDetails(id, { grindSize: '0', shotScore: 0, grinderId }, orders, menu);
   assert.equal(corrected.status, 200);
   assert.equal(corrected.jsonBody.order.halfCaffGrindSize, 0);
   assert.equal(corrected.jsonBody.order.recordedGrindSize, 0);
   const { _etag, ...saved } = await orders.read(id);
-  assert.deepEqual(saved, { ...order, grindRecord: { ...grindRecord, grindSize: 0, result: 'good', shotScore: 0 } });
+  assert.deepEqual(saved, {
+    ...order,
+    grinder: { id: grinderId, name: 'Espresso grinder' },
+    grindRecord: { ...grindRecord, grinderId, grindSize: 0, result: 'good', shotScore: 0 },
+  });
+  assert.deepEqual(await orders.listGrindRecords(grindRecord.key, 10, undefined, originalGrinder.id), []);
   const { lastGood, recent, initialGrindSize } = (await getGrindHistory(next, orders, menu)).jsonBody;
   assert.deepEqual(lastGood, { grindSize: 0, result: 'good', shotScore: 0, shotSeconds: 24, at });
   assert.deepEqual(recent, [lastGood]);
@@ -449,7 +455,7 @@ test('a reopened order preserves feedback for an unchanged grind and clears it w
   assert.equal((await orders.read(id)).grindRecord.grindSize, 12);
   assert.deepEqual((await getGrindHistory(next, orders)).jsonBody.lastGood, priorShot);
 
-  assert.equal((await setOrderGrindSize(id, { grindSize: 13 }, orders)).status, 409);
+  assert.deepEqual((await setOrderGrindSize(id, { grindSize: 12 }, orders)).jsonBody.order.shotFeedback, priorShot);
   assert.equal((await updateOrderStatus(id, { status: 'preparing', from: 'ready' }, orders)).status, 200);
   assert.deepEqual((await setOrderGrindSize(id, { grindSize: 12 }, orders)).jsonBody.order.shotFeedback, priorShot);
   const edited = await setOrderGrindSize(id, { grindSize: 13 }, orders);

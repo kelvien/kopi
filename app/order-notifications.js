@@ -3,7 +3,8 @@ import { savePushSubscription } from './api-client';
 // Must match the API's WEB_PUSH_PUBLIC_KEY; without it, notifications aren't offered.
 const publicKey = process.env.NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY?.trim();
 
-// 'supported', 'denied', 'ios-home-screen' (iPhone/iPad Safari tab), or 'unsupported'.
+// 'supported', 'denied', 'ios-home-screen' (iPhone/iPad Safari tab), 'ios-update' (Home Screen app on an
+// iOS version without web push), or 'unsupported'.
 export function orderNotificationSupport() {
   if (!publicKey || typeof window === 'undefined') return 'unsupported';
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
@@ -12,7 +13,9 @@ export function orderNotificationSupport() {
   // iOS only offers web push to sites opened from the Home Screen.
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  return ios ? 'ios-home-screen' : 'unsupported';
+  if (!ios) return 'unsupported';
+  const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
+  return standalone ? 'ios-update' : 'ios-home-screen';
 }
 
 // The phone that turned notifications on in this browser. Only that customer's later orders reuse the
@@ -49,7 +52,7 @@ function sameKey(buffer, bytes) {
 // After a customer has turned notifications on in this browser, their later orders reuse that subscription
 // without asking again. Returns false when there's nothing to reuse (or it belongs to another customer),
 // so the button is shown instead.
-export async function resubscribeOrder(orderId, phone) {
+export async function resubscribeOrder({ phone, passcode, number }) {
   if (orderNotificationSupport() !== 'supported' || Notification.permission !== 'granted') return false;
   if (!phone || notificationOwner() !== phone) return false;
   const registration = await navigator.serviceWorker.getRegistration('/');
@@ -57,11 +60,11 @@ export async function resubscribeOrder(orderId, phone) {
   if (!subscription || !sameKey(subscription.options.applicationServerKey, base64UrlToBytes(publicKey))) return false;
   // Picks up a newer sw.js without waiting for the next page load.
   registration.update().catch(() => {});
-  await savePushSubscription(orderId, subscription.toJSON());
+  await savePushSubscription(phone, passcode, number, subscription.toJSON());
   return true;
 }
 
-export async function enableOrderNotifications(orderId, phone) {
+export async function enableOrderNotifications({ phone, passcode, number }) {
   // Ask first, while still handling the tap; Safari ignores permission requests made later.
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
@@ -78,6 +81,6 @@ export async function enableOrderNotifications(orderId, phone) {
     subscription = null;
   }
   subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
-  await savePushSubscription(orderId, subscription.toJSON());
+  await savePushSubscription(phone, passcode, number, subscription.toJSON());
   setNotificationOwner(phone);
 }

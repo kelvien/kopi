@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  completeOrder, listOrders, maxNoteLength, prepDurationMs, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, updateOrderStatus,
+  completeOrder, getGrindHistory, listOrders, maxNoteLength, prepDurationMs, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, updateOrderStatus,
 } from '../src/admin.js';
+import { originalGrinder, readGrinders, setGrinderProfile } from '../src/grinders.js';
 import { publicOrder } from '../src/orders.js';
 import { memoryRepositories } from './memory-repositories.js';
 
@@ -297,22 +298,97 @@ test('single-bean grind edits support legacy snapshots and clearing older named 
   }
 });
 
-test('both grind endpoints reject edits to ready, picked-up, completed, and cancelled orders', async () => {
-  for (const [status, isCompleted] of [['ready', false], ['picked-up', false], ['picked-up', true], ['cancelled', false]]) {
-    for (const [caffeine, save, body] of [
-      [2, setOrderGrindSize, { grindSize: 14 }],
-      [1, setHalfCaffGrindSize, { halfCaffGrindSize: 14 }],
+test('both grind endpoints reject edits to cancelled orders', async () => {
+  for (const [caffeine, save, body] of [
+    [2, setOrderGrindSize, { grindSize: 14 }],
+    [1, setHalfCaffGrindSize, { halfCaffGrindSize: 14 }],
+  ]) {
+    const { orders } = memoryRepositories();
+    const existing = {
+      ...order, status: 'cancelled', caffeine, beans: { caffeinated: { id: 'peru', name: 'Peru' } },
+      grindRecord: { grindSize: 13, result: 'good', at: order.createdAt },
+    };
+    await orders.create(existing);
+    assert.equal((await save(id, body, orders)).status, 409);
+    assert.deepEqual(await orders.read(id), existing);
+  }
+});
+
+test('ready and completed grind corrections preserve the shot and order while moving profile history', async () => {
+  for (const [status, isCompleted] of [['ready', false], ['picked-up', false], ['picked-up', true]]) {
+    for (const [caffeine, save, body, key] of [
+      [0, setOrderGrindSize, { grindSize: 'fine' }, '[0,"swiss"]'],
+      [2, setOrderGrindSize, { grindSize: 'fine' }, '[2,"peru"]'],
+      [1, setHalfCaffGrindSize, { halfCaffGrindSize: 'fine' }, '[1,"peru","swiss"]'],
     ]) {
-      const { orders } = memoryRepositories();
+      const { orders, menu } = memoryRepositories();
+      const created = await setGrinderProfile({ name: 'Correct grinder' }, menu, true);
+      const grinderId = created.jsonBody.activeGrinderId;
+      await setGrinderProfile({ grinderId: originalGrinder.id }, menu, false);
+      const beans = { caffeinated: { id: 'peru', name: 'Peru' }, decaf: { id: 'swiss', name: 'Swiss' } };
       const existing = {
-        ...order, status, isCompleted, caffeine, beans: { caffeinated: { id: 'peru', name: 'Peru' } },
-        grindRecord: { grindSize: 13, result: 'good', at: order.createdAt },
+        ...order, status, isCompleted, caffeine, beans, grinder: originalGrinder,
+        statusHistory: [{ status: 'ready', at: order.createdAt }],
+        grindRecord: { key, grinderId: originalGrinder.id, grindSize: 13, result: 'good', shotScore: 0, shotSeconds: 27, at: order.createdAt },
       };
       await orders.create(existing);
-      assert.equal((await save(id, body, orders)).status, 409);
-      assert.deepEqual(await orders.read(id), existing);
+      const profileOnly = await save(id, {
+        ...(caffeine === 1 ? { halfCaffGrindSize: 13 } : { grindSize: 13 }), grinderId,
+      }, orders, menu);
+      assert.equal(profileOnly.status, 200);
+      assert.deepEqual(profileOnly.jsonBody.order.shotFeedback, {
+        grindSize: 13, result: 'good', shotScore: 0, shotSeconds: 27, at: order.createdAt,
+      });
+      assert.equal(profileOnly.jsonBody.order.grinder.id, grinderId);
+      const saved = await save(id, { ...body, grinderId }, orders, menu);
+      assert.equal(saved.status, 200);
+      const updated = await orders.read(id);
+      assert.deepEqual(updated, {
+        ...existing, _etag: updated._etag, grinder: { id: grinderId, name: 'Correct grinder' },
+        grindRecord: { ...existing.grindRecord, grindSize: 'fine', grinderId },
+      });
+      assert.deepEqual(saved.jsonBody.order.shotFeedback, {
+        grindSize: 'fine', result: 'good', shotScore: 0, shotSeconds: 27, at: order.createdAt,
+      });
+      assert.deepEqual(await orders.listGrindRecords(key, 10, undefined, originalGrinder.id), []);
+      assert.deepEqual(await orders.listGrindRecords(key, 10, undefined, grinderId), [updated.grindRecord]);
+      assert.equal((await readGrinders(menu)).activeGrinderId, originalGrinder.id);
+      const history = (await getGrindHistory(id, orders, menu)).jsonBody;
+      assert.equal(history.grinder.id, grinderId);
+      assert.equal(history.profiles.length, 2);
+      assert.equal(history.recent[0].grindSize, 'fine');
+
+      const invalid = await save(id, { ...body, grinderId: 'missing' }, orders, menu);
+      assert.equal(invalid.status, 400);
+      assert.deepEqual(await orders.read(id), updated);
     }
   }
+});
+
+test('finished legacy shot corrections retain their rating and timestamp, and clearing removes them from history', async () => {
+  const { orders } = memoryRepositories();
+  const key = '[2,"peru"]';
+  const grindTrial = { key, grindSize: 13, result: 'too-fast', at: order.createdAt };
+  await orders.create({
+    ...order, status: 'picked-up', isCompleted: true,
+    bean: { id: 'peru', name: 'Peru', fullCaffGrindSize: 13 }, grindTrial,
+  });
+  assert.equal((await setOrderGrindSize(id, { grindSize: 14 }, orders)).status, 200);
+  assert.deepEqual((await orders.read(id)).grindRecord, { ...grindTrial, grindSize: 14, grinderId: 'original' });
+  assert.equal((await setOrderGrindSize(id, { grindSize: null }, orders)).status, 200);
+  assert.deepEqual(await orders.listGrindRecords(key, 10, undefined, 'original'), []);
+});
+
+test('finished grind corrections reject concurrent changes without overwriting the record', async () => {
+  const { orders } = memoryRepositories();
+  await orders.create({
+    ...order, status: 'ready', beans: { caffeinated: { id: 'peru', name: 'Peru' } },
+  });
+  const stale = await orders.read(id);
+  const repository = { ...orders, read: async () => stale };
+  assert.equal((await setOrderGrindSize(id, { grindSize: 14 }, orders)).status, 200);
+  assert.equal((await setOrderGrindSize(id, { grindSize: 15 }, repository)).status, 409);
+  assert.equal((await orders.read(id)).grindRecord.grindSize, 14);
 });
 
 test('single-bean grind edits reject invalid sizes, missing snapshots, and half-caff orders', async () => {

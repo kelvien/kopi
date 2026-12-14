@@ -1,6 +1,6 @@
 import webpush from 'web-push';
+import { normalizePhone } from './allowed-phones.js';
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const base64url = /^[A-Za-z0-9_-]+={0,2}$/;
 // The API only sends to browser push services, never to arbitrary URLs.
 const pushServiceHosts = [
@@ -36,16 +36,32 @@ export function validateSubscription(body) {
   return { endpoint, keys: { p256dh, auth } };
 }
 
-export async function saveOrderSubscription(id, body, repository) {
-  if (typeof id !== 'string' || !uuid.test(id)) {
-    return { status: 404, jsonBody: { error: 'Order not found.' } };
+// Attaches a subscription to the caller's own order while it still has updates to send.
+export async function saveOwnOrderSubscription(body, repository, findCustomer) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { status: 400, jsonBody: { error: 'A valid browser push subscription is required.' } };
   }
-  const subscription = validateSubscription(body);
+  const phone = normalizePhone(body.phone);
+  if (!phone) {
+    return { status: 400, jsonBody: { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' } };
+  }
+  if (body.number !== null && (typeof body.number !== 'string' || !/^K-\d{3,}$/.test(body.number))) {
+    return { status: 400, jsonBody: { error: 'Choose a valid order number.' } };
+  }
+  const subscription = validateSubscription(body.subscription);
   if (!subscription) {
     return { status: 400, jsonBody: { error: 'A valid browser push subscription is required.' } };
   }
-  const order = await repository.setPushSubscription(id.toLowerCase(), subscription);
-  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
+  if (!(await findCustomer(phone))) {
+    return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
+  }
+  const order = await repository.findCustomerOrder(phone, body.number);
+  if (!order || !['received', 'preparing'].includes(order.status)) {
+    return { status: 409, jsonBody: { error: 'This order has no more updates to notify. Refresh your order page.' } };
+  }
+  if (!(await repository.setPushSubscription(order.id, subscription))) {
+    return { status: 409, jsonBody: { error: 'This order has no more updates to notify. Refresh your order page.' } };
+  }
   return { status: 204 };
 }
 
