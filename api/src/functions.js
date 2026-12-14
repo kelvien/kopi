@@ -19,7 +19,7 @@ import {
   updateOwnCustomerNote,
 } from './orders.js';
 import { getPhoto, maxPhotoBytes, photoContainer, saveOrderPhoto } from './photos.js';
-import { notifyOrderStatus, pushConfig, pushSender, saveOrderSubscription, saveOwnOrderSubscription } from './push.js';
+import { notifyOrderStatus, pushConfig, pushSender, saveOwnOrderSubscription } from './push.js';
 import { BlobServiceClient } from '@azure/storage-blob';
 
 const emulatorOptions = getEmulatorOptions(process.env);
@@ -457,34 +457,6 @@ app.http('completeCustomerOrder', {
     } catch (error) {
       context.error('Customer order completion failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Completing the order is temporarily unavailable. Please try again.' } };
-    }
-  },
-});
-
-app.http('orderPushSubscription', {
-  route: 'orders/{id}/push-subscription',
-  methods: ['PUT'],
-  authLevel: 'anonymous',
-  handler: async (request, context) => {
-    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
-    try {
-      if (!webPush) {
-        return { status: 503, headers, jsonBody: { error: 'Notifications are not available.' } };
-      }
-      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
-        return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
-      }
-      let body;
-      try {
-        body = await request.json();
-      } catch (error) {
-        if (!(error instanceof SyntaxError)) throw error;
-        return { status: 400, headers, jsonBody: { error: 'The request body must be valid JSON.' } };
-      }
-      return { ...(await saveOrderSubscription(request.params.id, body, repository('COSMOS_CONTAINER'))), headers };
-    } catch (error) {
-      context.error('Push subscription failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
-      return { status: 503, headers, jsonBody: { error: 'Notifications are temporarily unavailable. Please try again.' } };
     }
   },
 });

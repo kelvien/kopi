@@ -1,4 +1,4 @@
-import { saveOwnPushSubscription, savePushSubscription } from './api-client';
+import { savePushSubscription } from './api-client';
 
 // Must match the API's WEB_PUSH_PUBLIC_KEY; without it, notifications aren't offered.
 const publicKey = process.env.NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY?.trim();
@@ -49,29 +49,22 @@ function sameKey(buffer, bytes) {
   return current.length === bytes.length && current.every((byte, index) => byte === bytes[index]);
 }
 
-// order is { id, phone } for an order placed in this browser, or { number, phone, passcode } for the customer's
-// order found on the queue (e.g. placed in Safari before Kopi was opened from the iPhone Home Screen).
-function saveSubscription(order, subscription) {
-  if (order.id) return savePushSubscription(order.id, subscription.toJSON());
-  return saveOwnPushSubscription(order.phone, order.passcode, order.number ?? null, subscription.toJSON());
-}
-
 // After a customer has turned notifications on in this browser, their later orders reuse that subscription
 // without asking again. Returns false when there's nothing to reuse (or it belongs to another customer),
 // so the button is shown instead.
-export async function resubscribeOrder(order) {
+export async function resubscribeOrder({ phone, passcode, number }) {
   if (orderNotificationSupport() !== 'supported' || Notification.permission !== 'granted') return false;
-  if (!order.phone || notificationOwner() !== order.phone) return false;
+  if (!phone || notificationOwner() !== phone) return false;
   const registration = await navigator.serviceWorker.getRegistration('/');
   const subscription = await registration?.pushManager.getSubscription();
   if (!subscription || !sameKey(subscription.options.applicationServerKey, base64UrlToBytes(publicKey))) return false;
   // Picks up a newer sw.js without waiting for the next page load.
   registration.update().catch(() => {});
-  await saveSubscription(order, subscription);
+  await savePushSubscription(phone, passcode, number, subscription.toJSON());
   return true;
 }
 
-export async function enableOrderNotifications(order) {
+export async function enableOrderNotifications({ phone, passcode, number }) {
   // Ask first, while still handling the tap; Safari ignores permission requests made later.
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
@@ -88,6 +81,6 @@ export async function enableOrderNotifications(order) {
     subscription = null;
   }
   subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
-  await saveSubscription(order, subscription);
-  setNotificationOwner(order.phone);
+  await savePushSubscription(phone, passcode, number, subscription.toJSON());
+  setNotificationOwner(phone);
 }

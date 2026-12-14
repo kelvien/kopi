@@ -1,7 +1,6 @@
 import webpush from 'web-push';
 import { normalizePhone } from './allowed-phones.js';
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const base64url = /^[A-Za-z0-9_-]+={0,2}$/;
 // The API only sends to browser push services, never to arbitrary URLs.
 const pushServiceHosts = [
@@ -37,22 +36,7 @@ export function validateSubscription(body) {
   return { endpoint, keys: { p256dh, auth } };
 }
 
-export async function saveOrderSubscription(id, body, repository) {
-  if (typeof id !== 'string' || !uuid.test(id)) {
-    return { status: 404, jsonBody: { error: 'Order not found.' } };
-  }
-  const subscription = validateSubscription(body);
-  if (!subscription) {
-    return { status: 400, jsonBody: { error: 'A valid browser push subscription is required.' } };
-  }
-  const order = await repository.setPushSubscription(id.toLowerCase(), subscription);
-  if (!order) return { status: 404, jsonBody: { error: 'Order not found.' } };
-  return { status: 204 };
-}
-
-// Attaches a subscription to the caller's own order that hasn't been notified as ready yet. Used when the
-// order wasn't placed in this browser, e.g. an iPhone customer who ordered in Safari, then opened Kopi from
-// the Home Screen (the only place iOS offers web push).
+// Attaches a subscription to the caller's own order while it still has updates to send.
 export async function saveOwnOrderSubscription(body, repository, findCustomer) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { status: 400, jsonBody: { error: 'A valid browser push subscription is required.' } };

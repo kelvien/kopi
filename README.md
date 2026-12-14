@@ -410,9 +410,10 @@ the first time, or if no admin remains.
 
 After ordering, the top of `/orders/` shows **Your order K-001 is received.**,
 a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button.
-Later visits, or another browser such as the iPhone Home Screen app, also show the button while the
-customer's order is received or being prepared (it's saved through `PUT /api/orders/push-subscription`,
-which checks the phone number like cancelling does); otherwise only **Refresh order queue** shows. Once tapped, the button is disabled and
+The notification button is available while the customer's order is received or being prepared,
+including on later visits or in another browser such as the iPhone Home Screen app. All browsers
+save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like
+cancelling does. Once tapped, the button is disabled and
 reads **Turning on notifications…**, then **We'll notify you when your coffee is being prepared and when it's
 ready.** (or
 **Notifications blocked** if permission is denied). The browser

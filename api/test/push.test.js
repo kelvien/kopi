@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  notifyOrderStatus, pushConfig, saveOrderSubscription, saveOwnOrderSubscription, validateSubscription,
+  notifyOrderStatus, pushConfig, saveOwnOrderSubscription, validateSubscription,
 } from '../src/push.js';
 
 const id = '01234567-89ab-4cde-8f01-23456789abcd';
@@ -52,15 +52,6 @@ test('accepts only browser push service subscriptions', () => {
   assert.equal(validateSubscription(null), null);
 });
 
-test('saves a subscription on an existing order', async () => {
-  const repository = memoryRepository({ id, status: 'received' });
-  assert.equal((await saveOrderSubscription(id.toUpperCase(), subscription, repository)).status, 204);
-  assert.equal(repository.documents.get(id).pushSubscription.endpoint, subscription.endpoint);
-  assert.equal((await saveOrderSubscription(id, { endpoint: 'https://example.com' }, repository)).status, 400);
-  assert.equal((await saveOrderSubscription('bad', subscription, repository)).status, 404);
-  assert.equal((await saveOrderSubscription(id.replace('0123', '9999'), subscription, repository)).status, 404);
-});
-
 test('saves a subscription on the caller\'s own order that still has updates to notify', async () => {
   const phone = '+12345678900';
   const order = { id, number: 'K-007', status: 'received', customer: { phone } };
@@ -89,6 +80,8 @@ test('saves a subscription on the caller\'s own order that still has updates to 
   }
   repository.documents.get(id).status = 'preparing';
   assert.equal((await save()).status, 204);
+  repository.documents.get(id).number = null;
+  assert.equal((await save({ number: null })).status, 204);
 });
 
 test('notifies preparing and ready orders with a subscription', async () => {

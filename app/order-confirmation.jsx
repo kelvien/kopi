@@ -17,17 +17,17 @@ export function rememberOrder(order, phone) {
 export default function OrderConfirmation({ phone, passcode = null, customerOrder = null, refresh }) {
   const notifiable = ['received', 'preparing'].includes(customerOrder?.status);
   const queueNumber = notifiable ? customerOrder.number ?? null : undefined;
-  const order = useMemo(() => {
-    if (receivedOrder?.phone === phone) return { ...receivedOrder, placed: true };
-    if (phone && queueNumber !== undefined) return { number: queueNumber, phone, passcode, placed: false };
-    return null;
-  }, [phone, passcode, queueNumber]);
+  const receipt = receivedOrder?.phone === phone ? receivedOrder : null;
+  const order = useMemo(() => (
+    phone && queueNumber !== undefined ? { number: queueNumber, phone, passcode } : null
+  ), [phone, passcode, queueNumber]);
   const [notifyState, setNotifyState] = useState('unsupported');
   const [notifyError, setNotifyError] = useState('');
 
   useEffect(() => {
     if (!order) return undefined;
     let active = true;
+    setNotifyError('');
     setNotifyState(orderNotificationSupport());
     resubscribeOrder(order).then((enabled) => {
       if (active && enabled) setNotifyState('enabled');
@@ -49,15 +49,15 @@ export default function OrderConfirmation({ phone, passcode = null, customerOrde
     }
   }
 
-  if (!order) return <Group justify="flex-end">{refresh}</Group>;
+  if (!order && !receipt) return <Group justify="flex-end">{refresh}</Group>;
 
   const showNotify = ['supported', 'enabling', 'enabled', 'denied'].includes(notifyState);
   const notifyLabel = { enabling: 'Turning on notifications…', enabled: 'We’ll notify you when your coffee is being prepared and when it’s ready.', denied: 'Notifications blocked' }[notifyState]
     ?? 'Notify me on order updates';
   return (
     <Stack gap="xs" role="status">
-      {order.placed && <Text fw={700}>Your order {order.number ?? order.id.slice(0, 8)} is received.</Text>}
-      {showNotify && (
+      {receipt && <Text fw={700}>Your order {receipt.number ?? receipt.id.slice(0, 8)} is received.</Text>}
+      {order && showNotify && (
         <Button
           fullWidth
           variant="filled"
@@ -71,14 +71,14 @@ export default function OrderConfirmation({ phone, passcode = null, customerOrde
           {notifyLabel}
         </Button>
       )}
-      {notifyState === 'denied' && <Text>Notifications are blocked. Allow them in your browser settings to be notified.</Text>}
-      {notifyState === 'ios-home-screen' && (
+      {order && notifyState === 'denied' && <Text>Notifications are blocked. Allow them in your browser settings to be notified.</Text>}
+      {order && notifyState === 'ios-home-screen' && (
         <Text>To be notified on iPhone, tap Share, then Add to Home Screen, and open Kopi from its icon.</Text>
       )}
-      {notifyState === 'ios-update' && (
+      {order && notifyState === 'ios-update' && (
         <Text>To be notified on iPhone, update to iOS 16.4 or later.</Text>
       )}
-      {notifyError && <Text role="alert">{notifyError}</Text>}
+      {order && notifyError && <Text role="alert">{notifyError}</Text>}
       <Group justify="flex-end" mt="md">{refresh}</Group>
     </Stack>
   );
