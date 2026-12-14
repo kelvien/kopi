@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkPhone, findCustomer } from '../src/allowed-phones.js';
-import { completeOrder, getGrindHistory, listOrders, updateOrderStatus } from '../src/admin.js';
+import { completeOrder, getGrindHistory, listOrders, setOrderGrindSize, updateOrderStatus } from '../src/admin.js';
 import { loadOrderBeans } from '../src/beans.js';
 import {
   cancelOwnOrder, completeOwnOrder, createOrder, listActiveOrders, updateOwnCustomerNote,
@@ -214,12 +214,18 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
     body, orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), async () => 'K-004', menu,
   );
   assert.equal((await place()).status, 201);
+  const { orders: [received] } = (await listOrders(orders)).jsonBody;
+  assert.equal(received.initialGrindSize, 12);
+  assert.equal(received.beans[0].grindSize, null);
+  const chosen = await setOrderGrindSize(id, { grindSize: 14 }, orders);
+  assert.equal(chosen.status, 200);
+  assert.equal(chosen.jsonBody.order.initialGrindSize, 12);
   await updateOrderStatus(id, { status: 'preparing' }, orders);
-  const ready = await updateOrderStatus(id, { status: 'ready', from: 'preparing', shotResult: 'too-fast', preparedGrindSize: 12 }, orders);
-  assert.equal(ready.jsonBody.order.shotFeedback.result, 'too-fast');
+  const ready = await updateOrderStatus(id, { status: 'ready', from: 'preparing', shotResult: 'too-fast', preparedGrindSize: 14 }, orders);
+  assert.deepEqual(ready.jsonBody.order.shotFeedback, { grindSize: 14, result: 'too-fast', at: ready.jsonBody.order.updatedAt });
   const activeQueue = await listActiveOrders({ phone: samplePhone }, orders, allowed);
   for (const response of [activeQueue, await place()]) {
-    assert.doesNotMatch(JSON.stringify(response.jsonBody), /shotFeedback|grindTrial|too-fast/);
+    assert.doesNotMatch(JSON.stringify(response.jsonBody), /grindSize|shotFeedback|grindTrial|too-fast/i);
   }
   assert.equal((await menu.read('local-test-bean')).grindSize, 12);
   await updateOrderStatus(id, { status: 'picked-up' }, orders);
@@ -232,7 +238,7 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
   assert.deepEqual(queue.jsonBody.customerOrder.statusHistory.map(({ status }) => status), [
     'received', 'preparing', 'ready', 'picked-up',
   ]);
-  for (const privateValue of [id, samplePhone, 'Test Customer', 'grindSize', 'shotFeedback', 'grindTrial', 'too-fast']) {
+  for (const privateValue of [id, samplePhone, 'Test Customer', 'initialGrindSize', 'grindSize', 'shotFeedback', 'grindTrial', 'too-fast']) {
     assert.equal(JSON.stringify(queue).includes(privateValue), false);
   }
 

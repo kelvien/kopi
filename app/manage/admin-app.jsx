@@ -12,7 +12,7 @@ import {
 import CancelOrderDialog from '../cancel-order-dialog';
 import MenuManager from './menu-manager';
 import ReadyPhotoDialog, { shotResultLabels } from './ready-photo';
-import GrindHistory from './grind-history';
+import GrindHistory, { useGrindHistory } from './grind-history';
 import DevPhoneReset from '../dev-phone-reset';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import { describeCreamer } from '../orders/describe-order';
@@ -58,11 +58,8 @@ function actionsFor(order) {
 const coffees = { latte: 'Latte', cortado: 'Cortado' };
 const caffeineLevels = ['Decaf', '50% caffeine', '100% caffeine'];
 
-function needsPreparationGrind(order) {
-  if (order.caffeine === 1) return order.beans.length > 0 && order.halfCaffGrindSize == null;
-  const type = order.caffeine === 0 ? 'decaf' : 'caffeinated';
-  const bean = order.beans.find((entry) => entry.type === type);
-  return !!bean && bean.grindSize == null;
+function orderBean(order) {
+  return order.beans.find((bean) => bean.type === (order.caffeine === 0 ? 'decaf' : 'caffeinated'));
 }
 
 function savedOrderGrind(order) {
@@ -76,9 +73,8 @@ function savedOrderGrind(order) {
       size: order.halfCaffGrindSize,
     };
   }
-  const type = order.caffeine === 0 ? 'decaf' : 'caffeinated';
-  const bean = order.beans.find((entry) => entry.type === type);
-  return bean?.id && bean.grindSize != null ? { beanId: bean.id, type, size: bean.grindSize } : null;
+  const bean = orderBean(order);
+  return bean?.id && bean.grindSize != null ? { beanId: bean.id, type: bean.type, size: bean.grindSize } : null;
 }
 
 function formatDuration(ms) {
@@ -139,40 +135,66 @@ function OrderGrind({ label, value, saving, onSave }) {
 }
 
 function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm, onUnauthorized }) {
-  const [grindSize, setGrindSize] = useState('');
+  const [draft, setDraft] = useState(null);
+  const grindHistory = useGrindHistory(admin, order.id, onUnauthorized);
+  const savedGrind = order.caffeine === 1 ? order.halfCaffGrindSize : orderBean(order)?.grindSize;
+  const startingGrind = savedGrind ?? grindHistory.history?.lastGood?.grindSize ?? order.initialGrindSize;
+  const grindSize = draft ?? String(startingGrind ?? '');
+  const waitingForSuggestion = !grindHistory.history && !grindHistory.error && draft === null && savedGrind == null;
+  const canSubmit = !saving && !waitingForSuggestion && !!grindSize.trim();
 
   async function submit(event) {
     event.preventDefault();
-    if (grindSize.trim()) await onConfirm(grindSize.trim());
+    if (canSubmit) await onConfirm(grindSize.trim());
   }
 
   return (
     <Modal opened onClose={saving ? () => {} : onClose} title="Record the grind size" centered>
       <form onSubmit={submit}>
         <Stack gap="sm">
-          <Text size="sm">Choose the grind size to use for {order.number ?? 'this order'}. The menu default stays the same.</Text>
-          <GrindHistory
-            admin={admin}
-            orderId={order.id}
-            onSelect={setGrindSize}
-            saving={saving}
-            onUnauthorized={onUnauthorized}
-          />
+          <Text size="sm">Choose the grind size for {order.number ?? 'this order'}. This only changes the order.</Text>
+          {order.initialGrindSize != null && (
+            <Text size="sm" c="dimmed">Initial grind size: {order.initialGrindSize}</Text>
+          )}
           <TextInput
             label="Grind size"
+            description="If lower numbers mean finer on your grinder: go lower to slow a fast, underextracted shot; go higher to speed up a slow, overextracted shot."
             maxLength={40}
             required
             value={grindSize}
-            onChange={(event) => setGrindSize(event.currentTarget.value)}
+            disabled={saving}
+            onChange={(event) => setDraft(event.currentTarget.value)}
             data-autofocus
           />
+          <GrindHistory {...grindHistory} onSelect={setDraft} saving={saving} />
           {error && <Alert color="red" role="alert">{error}</Alert>}
           <Group justify="flex-end">
             <Button variant="subtle" color="gray" disabled={saving} onClick={onClose}>Cancel</Button>
-            <Button type="submit" color={coffeeBrown} loading={saving} disabled={!grindSize.trim()}>Save &amp; start preparing</Button>
+            <Button type="submit" color={coffeeBrown} loading={saving} disabled={!canSubmit}>Save &amp; start preparing</Button>
           </Group>
         </Stack>
       </form>
+    </Modal>
+  );
+}
+
+function GrindHistoryDialog({ admin, order, saving, error, onClose, onSelect, onUnauthorized }) {
+  const grindHistory = useGrindHistory(admin, order.id, onUnauthorized);
+  return (
+    <Modal
+      opened
+      onClose={onClose}
+      title="Grind history"
+      closeButtonProps={{ 'aria-label': 'Close grind history' }}
+      centered
+      size="lg"
+    >
+      <Stack gap="sm">
+        <Text size="sm" fw={600}>{order.beans.map((bean) => bean.name).join(' + ')}</Text>
+        <Text size="sm" c="dimmed">The 10 most recent recorded shots for this bean or exact blend.</Text>
+        {error && <Alert color="red" role="alert">{error}</Alert>}
+        <GrindHistory {...grindHistory} onSelect={onSelect} saving={saving} />
+      </Stack>
     </Modal>
   );
 }
@@ -559,7 +581,7 @@ export default function AdminApp() {
                               disabled={saving[order.id]}
                               onClick={() => {
                                 if (action.status === 'cancelled') setOrderToCancel(order);
-                                else if (action.status === 'preparing' && needsPreparationGrind(order)) {
+                                else if (action.status === 'preparing' && (order.caffeine === 1 ? order.beans.length > 0 : orderBean(order))) {
                                   setError('');
                                   setPreparingOrderId(order.id);
                                 }
@@ -623,28 +645,16 @@ export default function AdminApp() {
         />
       )}
       {historyOrder && (
-        <Modal
-          opened
+        <GrindHistoryDialog
+          key={historyOrder.id}
+          admin={admin}
+          order={historyOrder}
           onClose={() => setHistoryOrderId(null)}
-          title="Grind history"
-          closeButtonProps={{ 'aria-label': 'Close grind history' }}
-          centered
-          size="lg"
-        >
-          <Stack gap="sm">
-            <Text size="sm" fw={600}>{historyOrder.beans.map((bean) => bean.name).join(' + ')}</Text>
-            <Text size="sm" c="dimmed">The 10 most recent recorded shots for this bean or exact blend.</Text>
-            {error && <Alert color="red" role="alert">{error}</Alert>}
-            <GrindHistory
-              key={historyOrder.id}
-              admin={admin}
-              orderId={historyOrder.id}
-              onSelect={applySuggestedGrind}
-              saving={!!saving[historyOrder.id]}
-              onUnauthorized={leaveAdmin}
-            />
-          </Stack>
-        </Modal>
+          onSelect={applySuggestedGrind}
+          saving={!!saving[historyOrder.id]}
+          error={error}
+          onUnauthorized={leaveAdmin}
+        />
       )}
     </Container>
   );

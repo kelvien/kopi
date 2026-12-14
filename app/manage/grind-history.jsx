@@ -5,7 +5,7 @@ import { shotResultLabels } from './ready-photo';
 
 const coffeeBrown = '#795332';
 
-export default function GrindHistory({ admin, orderId, onSelect, saving, onUnauthorized }) {
+export function useGrindHistory(admin, orderId, onUnauthorized) {
   const [history, setHistory] = useState(null);
   const [error, setError] = useState('');
 
@@ -27,6 +27,10 @@ export default function GrindHistory({ admin, orderId, onSelect, saving, onUnaut
     return () => controller.abort();
   }, [admin, orderId, onUnauthorized]);
 
+  return { history, error };
+}
+
+export default function GrindHistory({ history, error, onSelect, saving }) {
   if (error) return <Alert color="red" role="alert">Could not load grind history: {error}</Alert>;
   if (!history) return <Text size="sm" c="dimmed" role="status">Loading grind history...</Text>;
   const trials = history.recent;

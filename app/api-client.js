@@ -167,8 +167,8 @@ export async function uploadAdminOrderPhoto(admin, id, photo) {
 
 export const photoUrl = (photoId) => `${apiBaseUrl}/photos/${encodeURIComponent(photoId)}.jpg`;
 
-export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, grindSize) {
-  return (await sendAdminJson(admin, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, grindSize })).blend;
+export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId, initialGrindSize) {
+  return (await sendAdminJson(admin, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, initialGrindSize })).blend;
 }
 
 export function fetchAdminMenu(admin, signal) {
@@ -191,8 +191,8 @@ export async function updateAdminBean(admin, id, bean) {
   return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
 }
 
-export async function setAdminBeanGrind(admin, id, caffeine, grindSize) {
-  return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}/grind`, 'PUT', { caffeine, grindSize })).bean;
+export async function setAdminBeanGrind(admin, id, caffeine, initialGrindSize) {
+  return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}/grind`, 'PUT', { caffeine, initialGrindSize })).bean;
 }
 
 // caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.

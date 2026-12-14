@@ -60,6 +60,16 @@ export function memoryRepositories() {
         orders.set(order.id, order);
       },
       read: async (id) => orders.get(id),
+      async setGrindSize(id, path, size) {
+        const order = orders.get(id);
+        if (!order) return undefined;
+        const updated = structuredClone(order);
+        const keys = path.slice(1).split('/');
+        const parent = keys.slice(0, -1).reduce((current, key) => current[key], updated);
+        parent[keys.at(-1)] = size;
+        orders.set(id, updated);
+        return updated;
+      },
       listRecent: async () => [...orders.values()]
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 200),

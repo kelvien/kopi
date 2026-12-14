@@ -132,7 +132,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
         {canFinalize && (
           <Checkbox
             label="Use this grind for future orders with this bean or blend"
-            description="Save this setting as the menu default."
+            description="Update the initial grind size in the menu. Preparing still suggests a setting from history when available."
             checked={finalize}
             disabled={busy}
             onChange={(event) => setFinalize(event.currentTarget.checked)}

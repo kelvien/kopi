@@ -50,7 +50,7 @@ function adminBeans(order) {
   }
   if (!order.bean) return [];
   const beans = [{
-    type: 'caffeinated',
+    type: order.caffeine === 0 ? 'decaf' : 'caffeinated',
     id: order.bean.id ?? null,
     name: order.bean.name,
     grindSize: order.bean[legacyGrindKeys[order.caffeine]] ?? null,
@@ -121,6 +121,9 @@ export function adminOrder(order) {
     updatedAt: order.updatedAt ?? null,
     prepMs: prepDurationMs(order),
     beans: adminBeans(order),
+    initialGrindSize: grindSize(order.caffeine === 1
+      ? order.halfCaffBlend?.initialGrindSize
+      : order.beans?.[order.caffeine === 0 ? 'decaf' : 'caffeinated']?.initialGrindSize),
     halfCaffGrindSize: order.caffeine === 1 ? halfCaffGrindSize(order) : null,
     shotFeedback: order.grindTrial?.result ? grindTrialSummary(order.grindTrial) : null,
     note: typeof order.note === 'string' && order.note ? order.note : null,
