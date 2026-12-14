@@ -193,7 +193,7 @@ function CoffeeIcon({ type, selected }) {
 
 function BeachMug() {
   return (
-    <svg width="190" viewBox="0 0 190 112" style={{ maxWidth: '100%', height: 'auto' }} aria-hidden="true" focusable="false">
+    <svg width="300" viewBox="0 0 190 112" style={{ maxWidth: '100%', height: 'auto' }} aria-hidden="true" focusable="false">
       <circle cx="143" cy="35" r="13" fill="#eedab5" />
       <g fill="none" stroke="#7b9a91" strokeWidth="1.5" strokeLinecap="round">
         <path className="beach-mug__wave" d="M127 63q6-3 12 0t12 0 12 0m-25 8q5-2 10 0t10 0" />
