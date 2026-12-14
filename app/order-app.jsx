@@ -297,7 +297,7 @@ export default function OrderApp({ phone, passcode, name }) {
 
   async function placeOrder(event) {
     event.preventDefault();
-    if (submitting.current || locked || flavorError || activeOrder) return;
+    if (shopOpen !== true || submitting.current || locked || flavorError || activeOrder) return;
     const details = {
       coffee, caffeine, phone, beanIds: selectedBean?.beanIds ?? {},
       creamer: withCreamer ? { flavor: selectedFlavor, amount: creamerAmount } : null,
@@ -336,29 +336,48 @@ export default function OrderApp({ phone, passcode, name }) {
     router.push('/orders/');
   }
 
+  const heading = (
+    <header className="greeting">
+      <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting} 👋</h1>
+    </header>
+  );
+
+  if (shopOpen !== true) {
+    return (
+      <AppShell className="app-shell" padding="md">
+        <AppShell.Main className="app-shell__main">
+          <Container size="xs" py="xl">
+            <Stack gap="lg">
+              {heading}
+              {!apiConfigured ? (
+                <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>
+              ) : shopStatusError ? (
+                <Alert color="red" role="alert">
+                  <Stack gap="xs" align="flex-start">
+                    Could not check whether the shop is open: {shopStatusError}
+                    <Button size="xs" variant="light" color={coffeeBrown} onClick={() => loadShopStatus()}>
+                      Retry shop status
+                    </Button>
+                  </Stack>
+                </Alert>
+              ) : shopOpen === false ? (
+                <Alert color="yellow" title="Shop's closed" role="status">{shopClosedMessage}</Alert>
+              ) : (
+                <Text size="sm" c="dimmed" role="status">Checking whether the shop is open...</Text>
+              )}
+            </Stack>
+          </Container>
+        </AppShell.Main>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell className="app-shell" padding="md">
       <AppShell.Main className="app-shell__main">
         <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" py="xl">
           <Stack gap="lg">
-            <header className="greeting">
-              <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting} 👋</h1>
-            </header>
-            {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
-            {shopStatusError ? (
-              <Alert color="red" role="alert">
-                <Stack gap="xs" align="flex-start">
-                  Could not check whether the shop is open: {shopStatusError}
-                  <Button size="xs" variant="light" color={coffeeBrown} disabled={locked} onClick={() => loadShopStatus()}>
-                    Retry shop status
-                  </Button>
-                </Stack>
-              </Alert>
-            ) : shopOpen === null ? (
-              <Text size="sm" c="dimmed" role="status">Checking whether the shop is open...</Text>
-            ) : !shopOpen ? (
-              <Alert color="yellow" title="Shop's closed" role="status">{shopClosedMessage}</Alert>
-            ) : null}
+            {heading}
             {activeOrder && (
               <Alert color="yellow" title="Order in progress" role="status">
                 <Stack gap="xs" align="flex-start">
@@ -529,13 +548,12 @@ export default function OrderApp({ phone, passcode, name }) {
             fullWidth
             type="submit"
             form="order-form"
-            disabled={!apiConfigured || shopOpen !== true || locked || Boolean(flavorError) || Boolean(activeOrder)}
+            disabled={locked || Boolean(flavorError) || Boolean(activeOrder)}
             loading={locked}
             aria-busy={locked}
           >
             <span className="order-label" aria-live="polite">
-              {shopOpen !== true ? shopOpen === false ? 'Shop is closed' : 'Checking shop status'
-                : orderStage === 'idle' ? 'Place order' : orderStage === 'success' ? 'Ordered' : 'Locking order in'}
+              {orderStage === 'idle' ? 'Place order' : orderStage === 'success' ? 'Ordered' : 'Locking order in'}
             </span>
           </Button>
         </Container>

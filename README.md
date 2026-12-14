@@ -360,8 +360,8 @@ edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
 The **Menu** tab's **Taking orders** switch closes ordering for a break or
-vacation; when closed, the order page says, "The espresso machine has signed off
-for the day. Try again tomorrow." New submissions are also rejected by the API.
+vacation; when closed, the order page hides the form and says, "The espresso machine
+has signed off for the day. Try again tomorrow." The API also rejects new orders.
 The shop defaults to open until an admin changes this setting.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
