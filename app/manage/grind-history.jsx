@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Stack, Table, Text } from '@mantine/core';
 import { fetchAdminGrindHistory } from '../api-client';
 import { shotResultLabels } from './ready-photo';
-import { suggestGrindAdjustment } from './grind-size';
+import { stepRuleOfThumb, suggestFromResults, suggestGrindAdjustment } from './grind-size';
 
 export function useGrindHistory(admin, orderId, onUnauthorized) {
   const [history, setHistory] = useState(null);
@@ -30,9 +30,53 @@ export function useGrindHistory(admin, orderId, onUnauthorized) {
 }
 
 const seconds = (value) => `${Number(value.toFixed(1))}s`;
+const resultText = { good: 'Good', 'too-fast': 'too fast', 'too-slow': 'too slow' };
+const fixText = { 'too-fast': 'finer', 'too-slow': 'coarser' };
+const direction = (steps) => `${steps > 0 ? 'up' : 'down'} ${Math.abs(steps)}`;
 
-function AdjustmentGuide({ records }) {
+function AdjustmentGuide({ records, lastGood }) {
   const suggestion = suggestGrindAdjustment(records);
+  const rated = suggestFromResults(records, lastGood);
+  if (suggestion.steps && !(rated.latest?.at > suggestion.latest.at)) {
+    const { latest, targetSeconds, steps, secondsPerStep, grindSize } = suggestion;
+    return (
+      <Alert color="blue" title={`Suggested grind: ${grindSize} (${direction(steps)})`}>
+        <Text size="sm">
+          The latest timed shot ran {seconds(latest.shotSeconds)} at grind {latest.grindSize}; Good shots average {seconds(targetSeconds)}.
+          Recent shots change about {seconds(Math.abs(secondsPerStep))} per grind step,
+          so {steps > 0 ? 'increase' : 'decrease'} by {Math.abs(steps)}.
+        </Text>
+      </Alert>
+    );
+  }
+  if (rated.latest && rated.reason !== 'good') {
+    const { latest, other } = rated;
+    const latestText = `Grind ${latest.grindSize} was ${resultText[latest.result]}`;
+    if (rated.steps) {
+      return (
+        <Alert color="blue" title={`Suggested grind: ${rated.grindSize} (${direction(rated.steps)})`}>
+          <Text size="sm">
+            {rated.basis === 'good'
+              ? `${latestText} and grind ${other.grindSize} was Good, so go back to ${other.grindSize}.`
+              : `${latestText} and grind ${other.grindSize} was ${resultText[other.result]}, so the right grind is between them.`}
+            {' '}Record shot times for a more precise suggestion.
+          </Text>
+        </Alert>
+      );
+    }
+    return (
+      <Alert color="yellow" title={`Grind ${fixText[latest.result]}`}>
+        <Text size="sm">
+          {rated.reason === 'between'
+            ? `${latestText} and grind ${other.grindSize} was ${resultText[other.result]}, so the right grind is between them. Try a half step toward ${other.grindSize} if your grinder allows it.`
+            : `${latestText}, so grind ${fixText[latest.result]}. ${stepRuleOfThumb} Rate and time the next shot so grind history can narrow it down.`}
+        </Text>
+      </Alert>
+    );
+  }
+  if (rated.reason === 'good' && !(suggestion.latest?.at > rated.latest.at)) {
+    return <Text size="sm" c="dimmed">The latest rated shot at grind {rated.latest.grindSize} was Good. Keep that grind.</Text>;
+  }
   if (suggestion.reason === 'no-times') {
     return <Text size="sm" c="dimmed">Record shot times when marking orders Ready to see how many grind steps to adjust.</Text>;
   }
@@ -44,21 +88,10 @@ function AdjustmentGuide({ records }) {
   if (suggestion.reason === 'on-target') {
     return <Text size="sm" c="dimmed">{latestText} No grind change needed.</Text>;
   }
-  if (suggestion.reason) {
-    return (
-      <Text size="sm" c="dimmed">
-        {latestText} Record shot times at different grind sizes to estimate how far to adjust.
-      </Text>
-    );
-  }
-  const { steps, secondsPerStep, grindSize } = suggestion;
   return (
-    <Alert color="blue" title={`Suggested grind: ${grindSize} (${steps > 0 ? 'up' : 'down'} ${Math.abs(steps)})`}>
-      <Text size="sm">
-        {latestText} Recent shots change about {seconds(Math.abs(secondsPerStep))} per grind step,
-        so {steps > 0 ? 'increase' : 'decrease'} by {Math.abs(steps)}.
-      </Text>
-    </Alert>
+    <Text size="sm" c="dimmed">
+      {latestText} Record shot times at different grind sizes to estimate how far to adjust.
+    </Text>
   );
 }
 
@@ -84,7 +117,7 @@ export default function GrindHistory({ history, error }) {
       )}
       {records.length > 0 ? (
         <>
-          <AdjustmentGuide records={records} />
+          <AdjustmentGuide records={records} lastGood={history.lastGood} />
           <Text size="sm" fw={600}>Recent grind results</Text>
           <Table>
             <Table.Thead>

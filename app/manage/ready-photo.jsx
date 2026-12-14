@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Group, Image, Modal, NumberInput, Stack, Text } from '@mantine/core';
 import { photoUrl } from '../api-client';
+import { stepRuleOfThumb } from './grind-size';
 
 const coffeeBrown = '#795332';
 const maxSide = 1600;
@@ -133,6 +134,12 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
                 </Button>
               ))}
             </Group>
+            {(shotResult === 'too-fast' || shotResult === 'too-slow') && (
+              <Text size="sm" c="dimmed">
+                Next shot: grind {shotResult === 'too-fast' ? 'finer' : 'coarser'}. {stepRuleOfThumb} Grind history
+                suggests an exact size once it has a Good shot or results on both sides.
+              </Text>
+            )}
             <NumberInput
               label="Shot time in seconds (optional)"
               description="Timing each shot lets grind history suggest how many steps to adjust."

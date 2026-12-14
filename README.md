@@ -302,6 +302,12 @@ shots at two or more grind sizes and at least one timed **Good shot**, grind
 history estimates the seconds each grind step changes and suggests how many
 steps (for example **-2** or **+3**) move the latest timed shot to the average
 **Good shot** time.
+Without shot times, grind history still uses the ratings: after a **Too fast**
+or **Too slow** shot it suggests going back to a **Good shot** size, or halfway
+between sizes rated **Too fast** and **Too slow**. With only one direction
+known, it says to grind finer or coarser by 1 step if the shot was a little
+off, 2–3 if clearly off, and 4–5 only if it gushed or choked. The **Ready**
+dialog shows the same advice when **Too fast** or **Too slow** is selected.
 Current orders with saved beans also have a **Grind history** button, even when
 a grind size is already set. It shows the 10 latest recorded grind sizes,
 results, and dates for that grinder and bean or exact blend, including matching

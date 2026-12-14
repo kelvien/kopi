@@ -13,6 +13,30 @@ function numericSize(value) {
   return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : null;
 }
 
+const oppositeResult = { 'too-fast': 'too-slow', 'too-slow': 'too-fast' };
+export const stepRuleOfThumb = 'Move 1 step if the shot was a little off, 2–3 if it was clearly off, and 4–5 only if it gushed or choked.';
+
+// Suggests a grind from Good / Too fast / Too slow ratings alone, so it works without shot times.
+// Grinders number their sizes in either direction, so the direction comes from recorded results.
+export function suggestFromResults(records, lastGood) {
+  const rated = [...(records ?? []), ...(lastGood ? [lastGood] : [])]
+    .map((record) => ({ ...record, size: numericSize(record.grindSize) }))
+    .filter((record) => record.size !== null && (record.result === 'good' || record.result in oppositeResult));
+  const latest = rated[0];
+  if (!latest) return { reason: 'no-results' };
+  if (latest.result === 'good') return { reason: 'good', latest };
+  const good = rated.find((record) => record.result === 'good' && record.size !== latest.size);
+  if (good) {
+    return { basis: 'good', latest, other: good, steps: Number((good.size - latest.size).toFixed(6)), grindSize: String(good.grindSize).trim() };
+  }
+  const opposite = rated.find((record) => record.result === oppositeResult[latest.result] && record.size !== latest.size);
+  if (!opposite) return { reason: 'no-direction', latest };
+  const gap = opposite.size - latest.size;
+  if (Math.abs(gap) < 2) return { reason: 'between', latest, other: opposite };
+  const steps = Math.sign(gap) * Math.round(Math.abs(gap) / 2);
+  return { basis: 'between', latest, other: opposite, steps, grindSize: adjustGrindSize(latest.grindSize, steps) };
+}
+
 // Estimates how many grind steps move the latest timed shot to the average time of Good shots,
 // using a straight-line fit of shot time against grind size across recent timed shots.
 export function suggestGrindAdjustment(records) {
