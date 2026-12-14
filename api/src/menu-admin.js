@@ -1,7 +1,7 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
 import { orderCounterId } from './orders.js';
 import { creamerType, publicCreamer } from './creamers.js';
-import { isShopOpen, shopStatusId } from './shop.js';
+import { readShopSettings, shopStatusId } from './shop.js';
 import { originalGrinder, readGrinders, resolveGrinder, unknownGrinder } from './grinders.js';
 import {
   beanCaffeine, beanCaffeineTypes, beanInitialGrindSize, beanSubtext, beanType, blendId, blendInitialGrindSize,
@@ -135,14 +135,14 @@ export async function setHalfCaffBlend(body, repository) {
 }
 
 export async function getMenu(repository) {
-  const [beans, blends, pointer, phones, flavors, grinders, shopOpen] = await Promise.all([
+  const [beans, blends, pointer, phones, flavors, grinders, shop] = await Promise.all([
     repository.listBeans(),
     repository.listBlends(),
     repository.read(currentBeanId),
     repository.read(allowedPhonesId),
     repository.listCreamers(),
     readGrinders(repository),
-    isShopOpen(repository),
+    readShopSettings(repository),
   ]);
   return {
     status: 200,
@@ -152,7 +152,7 @@ export async function getMenu(repository) {
       currentBeanIds: currentBeanIds(pointer),
       ...grinders,
       phones: adminPhones(phones),
-      shopOpen,
+      shop,
       flavors: flavors.map((document) => ({ id: document.id,
         flavor: document.flavor ?? '', manufacturer: document.manufacturer ?? '', available: document.available === true }))
         .sort((a, b) => a.flavor.localeCompare(b.flavor) || a.manufacturer.localeCompare(b.manufacturer)),

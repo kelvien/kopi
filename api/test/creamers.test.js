@@ -193,6 +193,11 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
   assert.equal((await call('shop-status')).jsonBody.open, true);
   assert.equal((await handlers.get('manage/shop-status')({ headers: new Headers() }, context)).status, 401);
   assert.equal((await call('manage/shop-status', { open: false })).status, 200);
+  const schedule = { enabled: true, days: [1, 3, 5], opensAt: '08:00', closesAt: '14:00' };
+  const updatedShop = await call('manage/shop-status', { schedule });
+  assert.equal(updatedShop.status, 200);
+  assert.deepEqual(updatedShop.jsonBody, { open: false, schedule, timeZone: 'America/New_York' });
+  assert.deepEqual((await call('manage/menu')).jsonBody.shop, updatedShop.jsonBody);
   assert.equal((await call('shop-status')).jsonBody.open, false);
   const closedOrder = await call('orders', {
     requestId: '11234567-89ab-4cde-8f01-23456789abcd',

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Group, Loader, SegmentedControl, Select, Stack, Switch, TagsInput, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, SegmentedControl, Select, Stack, Switch, TagsInput, Text, TextInput, Title } from '@mantine/core';
 import {
   addAdminPhone,
   createAdminBean,
@@ -13,13 +13,14 @@ import {
   setAdminCurrentBean,
   setAdminCreamerAvailability,
   setAdminHalfCaffBlend,
-  setAdminShopOpen,
   updateAdminBean,
   updateAdminCreamer,
   updateAdminPhone,
+  updateAdminShopSettings,
 } from '../api-client';
 
 const coffeeBrown = '#795332';
+const openingDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const emptyBean = { name: '', url: '', caffeine: '', initialGrindSize: '', subtext: [] };
 const subtextSuggestions = [
   'Light roast', 'Medium roast', 'Dark roast',
@@ -275,12 +276,71 @@ function AddBlendForm({ caffeinatedBeans, decafBeans, hasBlend, onAdd }) {
   );
 }
 
+function ShopHours({ shop, busy, onSave }) {
+  const [draft, setDraft] = useState(null);
+  const schedule = draft ?? shop.schedule;
+  const edit = (changes) => setDraft({ ...schedule, ...changes });
+
+  async function saveHours(event) {
+    event.preventDefault();
+    if (await onSave({ schedule })) setDraft(null);
+  }
+
+  return (
+    <Card withBorder padding="md">
+      <Stack gap="sm">
+        <Switch
+          label="Taking orders"
+          description="Turn off to close immediately, even during scheduled hours."
+          checked={shop.open}
+          disabled={busy}
+          onChange={(event) => onSave({ open: event.currentTarget.checked })}
+        />
+        <form onSubmit={saveHours}>
+          <Stack gap="sm">
+            <Switch
+              label="Use scheduled hours"
+              description="When off, the shop is always open while Taking orders is on."
+              checked={schedule.enabled}
+              disabled={busy}
+              onChange={(event) => edit({ enabled: event.currentTarget.checked })}
+            />
+            <Text size="sm" c="dimmed">Time zone: Eastern Time ({shop.timeZone})</Text>
+            <Checkbox.Group
+              label="Opening days"
+              value={schedule.days.map(String)}
+              onChange={(days) => edit({ days: days.map(Number) })}
+            >
+              <Group gap="sm" mt="xs">
+                {openingDays.map((day, index) => (
+                  <Checkbox key={day} label={day} value={String(index)} disabled={busy} />
+                ))}
+              </Group>
+            </Checkbox.Group>
+            <Group gap="sm">
+              <TextInput label="Opens at" type="time" required value={schedule.opensAt} disabled={busy}
+                onChange={(event) => edit({ opensAt: event.currentTarget.value })} />
+              <TextInput label="Closes at" type="time" required value={schedule.closesAt} disabled={busy}
+                onChange={(event) => edit({ closesAt: event.currentTarget.value })} />
+            </Group>
+            <Text size="sm" c="dimmed">A closing time earlier than opening time means the shop closes the next day.</Text>
+            <Group>
+              <Button type="submit" color={coffeeBrown} disabled={!draft || busy}>Save hours</Button>
+            </Group>
+          </Stack>
+        </form>
+      </Stack>
+    </Card>
+  );
+}
+
 // section is 'menu' (coffee beans), 'flavors', or 'customers' (allowed phone numbers).
 export default function MenuManager({ section, admin, onUnauthorized }) {
   const [menu, setMenu] = useState(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
   const [switching, setSwitching] = useState(null);
+  const [savingShop, setSavingShop] = useState(false);
   const [changingGrinder, setChangingGrinder] = useState(false);
   const [grinderName, setGrinderName] = useState('');
   const [phoneDraft, setPhoneDraft] = useState({ phone: '', name: '', isAdmin: false });
@@ -354,13 +414,14 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
     setSwitching(null);
   }
 
-  async function toggleShop(open) {
-    setSwitching('shop');
-    await run(async () => {
-      const shopOpen = await setAdminShopOpen(admin, open);
-      setMenu((current) => ({ ...current, shopOpen }));
+  async function saveShop(changes) {
+    setSavingShop(true);
+    const saved = await run(async () => {
+      const shop = await updateAdminShopSettings(admin, changes);
+      setMenu((current) => ({ ...current, shop }));
     });
-    setSwitching(null);
+    setSavingShop(false);
+    return saved;
   }
 
   // Adds or removes one bean from today's menu for its type.
@@ -463,20 +524,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
       {section === 'menu' && (
         <Stack gap="sm">
           <Title order={2}>Coffee beans</Title>
-          <Card withBorder padding="md">
-            <Stack gap="xs">
-              <Switch
-                label="Taking orders"
-                description="Turn this off to close ordering while the shop is away."
-                checked={menu.shopOpen}
-                disabled={switching !== null}
-                onChange={(event) => toggleShop(event.currentTarget.checked)}
-              />
-              <Text size="sm" c="dimmed">
-                Customers see {menu.shopOpen ? 'the ordering form' : 'a closed-shop message'}.
-              </Text>
-            </Stack>
-          </Card>
+          <ShopHours shop={menu.shop} busy={savingShop || changingGrinder} onSave={saveShop} />
           <Card withBorder padding="md">
             <Stack gap="xs">
               <Select
@@ -485,14 +533,15 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                 data={menu.profiles?.map(({ id, name }) => ({ value: id, label: name }))}
                 value={menu.activeGrinderId ?? null}
                 allowDeselect={false}
-                disabled={changingGrinder || !menu.profiles}
+                disabled={changingGrinder || savingShop || !menu.profiles}
                 onChange={(id) => {
                   if (id && id !== menu.activeGrinderId) changeGrinder(() => selectAdminGrinder(admin, id));
                 }}
               />
               <form onSubmit={async (event) => {
                 event.preventDefault();
-                if (grinderName.trim() && !changingGrinder && await changeGrinder(() => createAdminGrinder(admin, grinderName.trim()))) {
+                if (grinderName.trim() && !changingGrinder && !savingShop
+                  && await changeGrinder(() => createAdminGrinder(admin, grinderName.trim()))) {
                   setGrinderName('');
                 }
               }}>
@@ -505,7 +554,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                     onChange={(event) => setGrinderName(event.currentTarget.value)}
                     disabled={changingGrinder || !menu.profiles}
                   />
-                  <Button type="submit" variant="default" loading={changingGrinder} disabled={!grinderName.trim() || !menu.profiles}>
+                  <Button type="submit" variant="default" loading={changingGrinder} disabled={savingShop || !grinderName.trim() || !menu.profiles}>
                     Add &amp; use grinder
                   </Button>
                 </Group>

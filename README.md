@@ -359,10 +359,14 @@ tab adds or removes allowed phone numbers and edits customer names. New or
 edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
-The **Menu** tab's **Taking orders** switch closes ordering for a break or
-vacation; when closed, the order page hides the form and says, "Closed for now.
-The beans can wait." The API also rejects new orders.
-The shop defaults to open until an admin changes this setting.
+In **Manage → Menu**, turn off **Taking orders** to close immediately without
+changing the schedule. Turn on **Use scheduled hours**, select the opening days,
+enter the opening and closing times, and click **Save hours**. Hours use Eastern
+Time (`America/New_York`) and follow daylight saving time. A closing time earlier
+than opening time applies to the next day. With scheduled hours off, the master
+switch alone controls availability. The shop defaults to open.
+When closed, the order page hides the form and says, "Closed for now. The beans
+can wait." The API rejects new orders but allows retries of already-saved orders.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
@@ -919,8 +923,12 @@ whose entry has `"isAdmin": true` and an `X-Admin-Passcode` header with one of
 the `ADMIN_PASSCODES`. Otherwise they return 401 with
 "Your phone number is not part of the Kopi club yet.", the same error message
 as a rejected phone check:
-`PUT /api/manage/shop-status` with `{ "open": false }` closes ordering; set
-`"open": true` to reopen it. The response is `{ "open": boolean }`.
+`PUT /api/manage/shop-status` accepts `open` (the master switch), `schedule`, or
+both. Omitted settings are unchanged. A schedule contains `enabled`, `days`
+(opening weekdays, Sunday `0` through Saturday `6`), `opensAt`, and `closesAt`
+(24-hour `HH:mm`). Opening is inclusive; closing is exclusive. The response and
+the `shop` field in `GET /api/manage/menu` contain `open`, `schedule`, and
+`timeZone`. The public `GET /api/shop-status` returns only the effective `open`.
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready", "from": "preparing" }`
 updates one. `from` is optional; the change returns 409 if the order no longer

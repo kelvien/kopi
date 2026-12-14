@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getMenu } from '../src/menu-admin.js';
 import { createOrder } from '../src/orders.js';
-import { getShopStatus, setShopOpen, shopClosedMessage } from '../src/shop.js';
+import { getShopStatus, updateShopSettings, shopClosedMessage } from '../src/shop.js';
 import { memoryRepositories, samplePhone } from './memory-repositories.js';
 
 const request = {
@@ -13,17 +13,68 @@ const request = {
   creamer: null,
 };
 const findCustomer = async (phone) => ({ phone, name: 'Customer' });
+const weekdayHours = { enabled: true, days: [1, 2, 3, 4, 5], opensAt: '09:00', closesAt: '17:00' };
 
 test('shop availability defaults open, persists changes, and rejects invalid values', async () => {
   const { menu } = memoryRepositories();
   assert.deepEqual((await getShopStatus(menu)).jsonBody, { open: true });
-  assert.equal((await getMenu(menu)).jsonBody.shopOpen, true);
-  assert.equal((await setShopOpen({ open: 'false' }, menu)).status, 400);
-  assert.equal((await setShopOpen({ open: false }, menu)).status, 200);
+  assert.equal((await getMenu(menu)).jsonBody.shop.open, true);
+  assert.equal((await updateShopSettings({ open: 'false' }, menu)).status, 400);
+  assert.equal((await updateShopSettings({ open: false }, menu)).status, 200);
   assert.deepEqual((await getShopStatus(menu)).jsonBody, { open: false });
-  assert.equal((await getMenu(menu)).jsonBody.shopOpen, false);
-  assert.equal((await setShopOpen({ open: true }, menu)).status, 200);
+  assert.equal((await getMenu(menu)).jsonBody.shop.open, false);
+  assert.equal((await updateShopSettings({ open: true }, menu)).status, 200);
   assert.deepEqual((await getShopStatus(menu)).jsonBody, { open: true });
+});
+
+test('scheduled hours follow Eastern time, weekday selection, and daylight saving time', async () => {
+  const { menu } = memoryRepositories();
+  assert.equal((await updateShopSettings({ schedule: weekdayHours }, menu)).status, 200);
+  assert.deepEqual((await getMenu(menu)).jsonBody.shop, {
+    open: true, schedule: weekdayHours, timeZone: 'America/New_York',
+  });
+  const openAt = async (iso) => (await getShopStatus(menu, new Date(iso))).jsonBody.open;
+  assert.equal(await openAt('2026-01-05T13:59:59Z'), false);
+  assert.equal(await openAt('2026-01-05T14:00:00Z'), true);
+  assert.equal(await openAt('2026-01-05T22:00:00Z'), false);
+  assert.equal(await openAt('2026-07-06T13:00:00Z'), true);
+  assert.equal(await openAt('2026-07-11T13:00:00Z'), false);
+  await updateShopSettings({ open: false }, menu);
+  assert.equal(await openAt('2026-07-06T13:00:00Z'), false);
+  await updateShopSettings({ open: true }, menu);
+  assert.equal(await openAt('2026-07-06T13:00:00Z'), true);
+  assert.equal(await openAt('2026-07-11T13:00:00Z'), false);
+  await updateShopSettings({ schedule: { ...weekdayHours, enabled: false } }, menu);
+  assert.equal(await openAt('2026-07-11T13:00:00Z'), true);
+});
+
+test('overnight hours belong to the opening day, including across the end of the week', async () => {
+  const { menu } = memoryRepositories();
+  const schedule = { enabled: true, days: [6], opensAt: '22:00', closesAt: '02:00' };
+  await updateShopSettings({ schedule }, menu);
+  for (const invalid of [{ days: [] }, { days: [6, 6] }, { closesAt: '24:00' }, { closesAt: '22:00' }]) {
+    assert.equal((await updateShopSettings({ schedule: { ...schedule, ...invalid } }, menu)).status, 400);
+  }
+  const openAt = async (iso) => (await getShopStatus(menu, new Date(iso))).jsonBody.open;
+  assert.equal(await openAt('2026-01-11T03:00:00Z'), true); // Saturday 10 PM in New York
+  assert.equal(await openAt('2026-01-11T06:59:59Z'), true);
+  assert.equal(await openAt('2026-01-11T07:00:00Z'), false);
+  assert.equal(await openAt('2026-01-12T06:00:00Z'), false);
+});
+
+test('closing time during order submission releases the slot', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-05T21:59:59Z') });
+  const { menu, orders } = memoryRepositories();
+  await updateShopSettings({ schedule: weekdayHours }, menu);
+  const loadBeans = async () => {
+    t.mock.timers.tick(1000);
+    return { beans: {} };
+  };
+  const closed = await createOrder(request, orders, findCustomer, loadBeans, undefined, menu);
+  assert.equal(closed.status, 409);
+  assert.equal(closed.jsonBody.error, shopClosedMessage);
+  assert.equal(await menu.read(`active-order:${samplePhone}`), undefined);
+  assert.equal(await orders.read(request.requestId), undefined);
 });
 
 test('closed shop rejects new orders without taking a slot but still accepts a retry of an existing order', async () => {
@@ -31,7 +82,7 @@ test('closed shop rejects new orders without taking a slot but still accepts a r
   const place = (body = request) => createOrder(body, orders, findCustomer, undefined, undefined, menu);
 
   assert.equal((await place()).status, 201);
-  assert.equal((await setShopOpen({ open: false }, menu)).status, 200);
+  assert.equal((await updateShopSettings({ open: false }, menu)).status, 200);
   assert.equal((await place()).status, 200);
 
   const otherPhone = '+12025550124';
@@ -46,14 +97,14 @@ test('closed shop rejects new orders without taking a slot but still accepts a r
 
 test('shop availability reports conditional-write conflicts and propagates storage failures', async () => {
   const { menu } = memoryRepositories();
-  await setShopOpen({ open: false }, menu);
+  await updateShopSettings({ open: false }, menu);
   const existing = await menu.read('shop-status');
   const stale = { ...menu, read: async (id) => (id === 'shop-status' ? existing : menu.read(id)) };
-  await setShopOpen({ open: true }, menu);
-  assert.equal((await setShopOpen({ open: false }, { ...stale, replace: async () => {
+  await updateShopSettings({ open: true }, menu);
+  assert.equal((await updateShopSettings({ open: false }, { ...stale, replace: async () => {
     throw Object.assign(new Error('Changed'), { code: 412 });
   } })).status, 409);
-  await assert.rejects(setShopOpen({ open: false }, {
+  await assert.rejects(updateShopSettings({ open: false }, {
     ...menu, replace: async () => { throw new Error('Cosmos unavailable'); },
   }), /Cosmos unavailable/);
 });

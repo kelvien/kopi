@@ -1,6 +1,6 @@
 import { normalizePhone } from './allowed-phones.js';
 import { isCreamerId, publicOrderCreamer } from './creamers.js';
-import { isShopOpen, shopClosedMessage } from './shop.js';
+import { isShopOpen, shopClosedMessage, shopTimeZone } from './shop.js';
 
 const coffees = new Set(['latte', 'cortado']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -8,12 +8,11 @@ export const activeStatuses = ['received', 'preparing', 'ready'];
 const shopClosed = { status: 409, jsonBody: { error: shopClosedMessage } };
 export const maxCustomerNoteLength = 500;
 export const orderCounterId = 'order-counter';
-export const orderNumberTimeZone = 'America/New_York';
 
 // The calendar date in the shop's timezone, as YYYY-MM-DD.
 export function businessDate(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: orderNumberTimeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: shopTimeZone, year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(now);
 }
 

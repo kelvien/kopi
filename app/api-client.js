@@ -184,8 +184,8 @@ export function fetchAdminMenu(admin, signal) {
   return request('/manage/menu', { headers: adminHeaders(admin), signal });
 }
 
-export async function setAdminShopOpen(admin, open) {
-  return (await sendAdminJson(admin, '/manage/shop-status', 'PUT', { open })).open;
+export function updateAdminShopSettings(admin, changes) {
+  return sendAdminJson(admin, '/manage/shop-status', 'PUT', changes);
 }
 
 export function createAdminGrinder(admin, name) {
