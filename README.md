@@ -283,10 +283,10 @@ for it and shows the last good shot and recent grind results for that bean or
 exact blend. At **Ready**, the grind used is recorded in history, and baristas
 can optionally rate the shot **Good shot**, **Too fast**, or **Too slow**. The
 recorded grind stays the same if the order's grind is edited later.
-Every current and past order with saved beans also has a **Grind history** button,
-even when a grind size is already set. It shows the 10 latest recorded grind sizes,
-results, and dates for that bean or exact blend. This includes the selected order
-when it is among the latest 10 trials.
+Current orders with saved beans also have a **Grind history** button, even when
+a grind size is already set. It shows the 10 latest recorded grind sizes,
+results, and dates for that bean or exact blend, including matching shots from
+past orders. The **Past orders** tab doesn't show the history button.
 Choosing **Use this grind for future orders** is a separate, explicit action
 that saves the default and can create a blend for the pair. Grind history and
 shot feedback aren't returned to customers, and they expire with the order.

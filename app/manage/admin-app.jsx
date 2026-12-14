@@ -506,7 +506,7 @@ export default function AdminApp() {
                             Shot result: {shotResultLabels[order.shotFeedback.result]} (grind {order.shotFeedback.grindSize})
                           </Text>
                         )}
-                        {order.beans.length > 0 && (
+                        {tab === 'current' && order.beans.length > 0 && (
                           <Button
                             size="xs"
                             variant="light"
