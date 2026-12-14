@@ -74,6 +74,22 @@ function AdjustmentGuide({ records, lastGood }) {
       </Alert>
     );
   }
+  return (
+    <>
+      {lastGood && (
+        <Alert color="green" title={`Latest Good grind: ${lastGood.grindSize}`}>
+          <Text size="sm">
+            Latest Good shot from another order with this grinder and bean or exact blend,
+            recorded {new Date(lastGood.at).toLocaleString()}.
+          </Text>
+        </Alert>
+      )}
+      {records.length > 0 && <AdjustmentNotes suggestion={suggestion} rated={rated} />}
+    </>
+  );
+}
+
+function AdjustmentNotes({ suggestion, rated }) {
   if (rated.reason === 'good' && !(suggestion.latest?.at > rated.latest.at)) {
     return <Text size="sm" c="dimmed">The latest rated shot at grind {rated.latest.grindSize} was Good. Keep that grind.</Text>;
   }
@@ -98,26 +114,19 @@ function AdjustmentGuide({ records, lastGood }) {
 export default function GrindHistory({ history, error }) {
   if (error) return <Alert color="red" role="alert">Could not load grind history: {error}</Alert>;
   if (!history) return <Text size="sm" c="dimmed" role="status">Loading grind history...</Text>;
-  const records = history.recent;
+  const { recent: records, lastGood } = history;
 
   return (
     <Stack gap="xs">
       <Text size="sm" c="dimmed">Grinder profile: {history.grinder.name}</Text>
-      {history.lastGood ? (
-        <Alert color="green" title={`Latest Good grind: ${history.lastGood.grindSize}`}>
-          <Text size="sm">
-            Latest Good shot from another order with this grinder and bean or exact blend,
-            recorded {new Date(history.lastGood.at).toLocaleString()}.
-          </Text>
-        </Alert>
-      ) : records.length > 0 && (
+      <AdjustmentGuide records={records} lastGood={lastGood} />
+      {!lastGood && records.length > 0 && (
         <Text size="sm" c="dimmed">
           No Good shot recorded for this grinder and bean or blend yet.
         </Text>
       )}
       {records.length > 0 ? (
         <>
-          <AdjustmentGuide records={records} lastGood={history.lastGood} />
           <Text size="sm" fw={600}>Recent grind results</Text>
           <Table>
             <Table.Thead>
@@ -140,7 +149,7 @@ export default function GrindHistory({ history, error }) {
             </Table.Tbody>
           </Table>
         </>
-      ) : !history.lastGood && (
+      ) : !lastGood && (
         <Text size="sm" c="dimmed">
           No grind results for this grinder and bean or blend yet. Mark an order Ready to record the grind used.
         </Text>
