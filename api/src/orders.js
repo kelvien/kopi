@@ -47,6 +47,20 @@ export function validateOrder(body) {
   if (!coffees.has(body.coffee) || ![0, 1, 2].includes(body.caffeine)) {
     return { error: 'Choose a valid coffee and caffeine level.' };
   }
+  let beanIds;
+  if (body.beanIds !== undefined) {
+    if (!body.beanIds || typeof body.beanIds !== 'object' || Array.isArray(body.beanIds)) {
+      return { error: 'Choose valid coffee beans.' };
+    }
+    const expectedTypes = body.caffeine === 0 ? ['decaf'] : body.caffeine === 1 ? ['caffeinated', 'decaf'] : ['caffeinated'];
+    beanIds = {};
+    for (const [type, id] of Object.entries(body.beanIds)) {
+      if (!expectedTypes.includes(type) || typeof id !== 'string' || !id.trim() || id.length > 255) {
+        return { error: 'Choose valid coffee beans.' };
+      }
+      beanIds[type] = id;
+    }
+  }
   const phone = normalizePhone(body.phone);
   if (!phone) {
     return { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' };
@@ -63,6 +77,7 @@ export function validateOrder(body) {
       id: body.requestId.toLowerCase(),
       coffee: body.coffee,
       caffeine: body.caffeine,
+      ...(beanIds && { beanIds }),
       creamer: body.creamer === null ? null : {
         flavor: body.creamer.flavor,
         amount: body.creamer.amount,
@@ -241,7 +256,10 @@ export async function cancelOwnOrder(body, repository, findCustomer, now = new D
 }
 
 function sameRequest(existing, incoming) {
-  return existing.coffee === incoming.coffee
+  const beansMatch = !incoming.beanIds || Object.entries(incoming.beanIds)
+    .every(([type, id]) => existing.beans?.[type]?.id === id);
+  return beansMatch
+    && existing.coffee === incoming.coffee
     && existing.caffeine === incoming.caffeine
     && (existing.creamer?.flavor ?? null) === (incoming.creamer?.flavor ?? null)
     && (existing.creamer?.amount ?? null) === (incoming.creamer?.amount ?? null)
@@ -348,7 +366,7 @@ export async function createOrder(
   let selection;
   let creamer;
   try {
-    selection = await loadBeans(value.caffeine);
+    selection = await loadBeans(value.caffeine, value.beanIds);
     creamer = value.creamer ? await loadCreamer(value.creamer.flavor) : null;
   } catch (loadError) {
     await giveUp();
@@ -364,7 +382,7 @@ export async function createOrder(
   }
 
   const createdAt = now.toISOString();
-  const { phone, ...details } = value;
+  const { phone, beanIds, ...details } = value;
   let number;
   try {
     number = await nextNumber();

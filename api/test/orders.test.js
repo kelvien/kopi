@@ -95,6 +95,8 @@ test('rejects invalid input without writing', async () => {
     { ...request, caffeine: 50 },
     { ...request, phone: '5551234' }, { ...request, phone: '+1234567890' },
     { ...request, phone: '+123456789001' }, { ...request, creamer: undefined },
+    { ...request, beanIds: null }, { ...request, beanIds: { caffeinated: 12 } },
+    { ...request, beanIds: { decaf: 'swiss' } },
     { ...request, creamer: { flavor: 'invalid', amount: 50 } },
     { ...request, creamer: { flavor: 'gingerbread', amount: 30 } },
   ]) {
@@ -155,6 +157,24 @@ test('saves the beans and half-caff blend for the caffeine level on new orders w
   const halfResult = await createOrder(halfCaff, repository, allowAll, async () => ({ beans, halfCaffBlend }));
   assert.deepEqual(repository.documents.get(halfCaff.requestId).halfCaffBlend, halfCaffBlend);
   assert.equal(halfResult.jsonBody.order.halfCaffBlend, undefined);
+});
+
+test('validates, loads, and binds selected beans to idempotent order retries', async () => {
+  const repository = memoryRepository();
+  const selection = { caffeinated: 'peru' };
+  const beans = { caffeinated: { id: 'peru', name: 'Peru' } };
+  const loadBeans = async (caffeine, beanIds) => {
+    assert.equal(caffeine, 2);
+    assert.deepEqual(beanIds, selection);
+    return { beans };
+  };
+  const body = { ...request, beanIds: selection };
+  const first = await createOrder(body, repository, allowAll, loadBeans);
+  assert.equal(first.status, 201);
+  assert.deepEqual(repository.documents.get(request.requestId).beans, beans);
+  assert.equal((await createOrder(body, repository, allowAll, loadBeans)).status, 200);
+  const changedSelection = await createOrder({ ...body, beanIds: { caffeinated: 'kenya' } }, repository, allowAll, loadBeans);
+  assert.equal(changedSelection.status, 409);
 });
 
 test('rejects a caffeine level that today\'s beans do not cover', async () => {

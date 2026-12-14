@@ -204,9 +204,9 @@ export async function updateAdminBean(admin, id, bean) {
   return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
 }
 
-// caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.
-export async function setAdminCurrentBean(admin, caffeine, beanId) {
-  return (await sendAdminJson(admin, '/manage/current-bean', 'PUT', { caffeine, beanId })).currentBeanIds;
+// caffeine is 'caffeinated' or 'decaf'; selected adds or removes this bean from the menu.
+export async function setAdminCurrentBean(admin, caffeine, beanId, selected) {
+  return (await sendAdminJson(admin, '/manage/current-bean', 'PUT', { caffeine, beanId, selected })).currentBeanIds;
 }
 
 export async function addAdminPhone(admin, phone, name, isAdmin = false) {

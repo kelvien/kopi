@@ -224,7 +224,7 @@ export async function updateBean(id, body, repository) {
   if (error) return { status: 400, jsonBody: { error } };
   if (bean.caffeine !== beanCaffeine(existing)) {
     const ids = currentBeanIds(await repository.read(currentBeanId));
-    if (Object.values(ids).includes(id)) {
+    if (Object.values(ids).some((currentIds) => currentIds.includes(id))) {
       return { status: 409, jsonBody: { error: 'Take this bean off the current menu before changing its type.' } };
     }
   }
@@ -263,13 +263,20 @@ async function saveBeanGrind(repository, existing, document, grinderId, size) {
   return { status: 200, jsonBody: { bean: adminBean(updated, grinderId) } };
 }
 
-// Sets or clears (beanId null) the current bean of one type: { caffeine: 'decaf', beanId: 'swiss-decaf' }.
+// Adds or removes one bean from its type's current menu. The old request shape
+// still replaces that type's menu with one bean (or clears it when beanId is null).
 export async function setCurrentBean(body, repository) {
   const caffeine = body?.caffeine;
   if (!beanCaffeineTypes.includes(caffeine)) {
     return { status: 400, jsonBody: { error: 'Choose caffeinated or decaf.' } };
   }
   const beanId = typeof body.beanId === 'string' ? body.beanId : null;
+  if (body.beanId != null && beanId === null) {
+    return { status: 400, jsonBody: { error: 'Choose a valid bean.' } };
+  }
+  if (typeof body.selected !== 'undefined' && typeof body.selected !== 'boolean') {
+    return { status: 400, jsonBody: { error: 'Menu selection must be true or false.' } };
+  }
   if (beanId !== null) {
     const bean = !reservedIds.has(beanId) ? await repository.read(beanId) : undefined;
     if (bean?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
@@ -277,8 +284,22 @@ export async function setCurrentBean(body, repository) {
       return { status: 400, jsonBody: { error: `This bean isn't ${caffeine === 'decaf' ? 'decaf' : 'caffeinated'}.` } };
     }
   }
-  const ids = { ...currentBeanIds(await repository.read(currentBeanId)), [caffeine]: beanId };
-  await repository.upsert({ id: currentBeanId, caffeinatedBeanId: ids.caffeinated, decafBeanId: ids.decaf });
+  if (typeof body.selected === 'boolean' && beanId === null) {
+    return { status: 400, jsonBody: { error: 'Choose a bean to add or remove.' } };
+  }
+  const ids = currentBeanIds(await repository.read(currentBeanId));
+  if (typeof body.selected === 'boolean') {
+    ids[caffeine] = body.selected
+      ? [...new Set([...ids[caffeine], beanId])]
+      : ids[caffeine].filter((id) => id !== beanId);
+  } else {
+    ids[caffeine] = beanId ? [beanId] : [];
+  }
+  await repository.upsert({
+    id: currentBeanId,
+    caffeinatedBeanIds: ids.caffeinated,
+    decafBeanIds: ids.decaf,
+  });
   return { status: 200, jsonBody: { currentBeanIds: ids } };
 }
 
