@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Group, Stack, Table, Text } from '@mantine/core';
+import { Alert, Button, Stack, Table, Text } from '@mantine/core';
 import { fetchAdminGrindHistory } from '../api-client';
 import { shotResultLabels } from './ready-photo';
 
@@ -33,15 +33,33 @@ export default function GrindHistory({ admin, orderId, onSelect, saving, onUnaut
 
   return (
     <Stack gap="xs">
-      {onSelect && history.lastGood && (
-        <Group gap="xs">
-          <Text size="sm"><b>Last good shot:</b> grind {history.lastGood.grindSize}</Text>
-          <Button type="button" size="compact-xs" variant="subtle" color={coffeeBrown} disabled={saving}
-            onClick={() => onSelect(String(history.lastGood.grindSize))}
-          >
-            Use this grind
-          </Button>
-        </Group>
+      {history.lastGood ? (
+        <Alert color="green" title={`Suggested grind: ${history.lastGood.grindSize}`}>
+          <Stack gap="xs">
+            <Text size="sm">
+              Based on the latest Good shot from another order with this bean or exact blend,
+              recorded {new Date(history.lastGood.at).toLocaleString()}.
+            </Text>
+            {onSelect && (
+              <Button
+                type="button"
+                size="xs"
+                variant="light"
+                color={coffeeBrown}
+                disabled={saving}
+                loading={saving}
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => onSelect(String(history.lastGood.grindSize))}
+              >
+                Use suggested grind
+              </Button>
+            )}
+          </Stack>
+        </Alert>
+      ) : trials.length > 0 && (
+        <Text size="sm" c="dimmed">
+          No proven grind suggestion yet. Record a Good shot on another order with this bean or blend to get a suggestion.
+        </Text>
       )}
       {trials.length > 0 ? (
         <>
@@ -65,7 +83,7 @@ export default function GrindHistory({ admin, orderId, onSelect, saving, onUnaut
             </Table.Tbody>
           </Table>
         </>
-      ) : !(onSelect && history.lastGood) && (
+      ) : !history.lastGood && (
         <Text size="sm" c="dimmed">
           No recorded grind results yet for this bean or blend. Record a shot result when marking an order Ready.
         </Text>

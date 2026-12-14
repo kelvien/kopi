@@ -287,6 +287,11 @@ Current orders with saved beans also have a **Grind history** button, even when
 a grind size is already set. It shows the 10 latest recorded grind sizes,
 results, and dates for that bean or exact blend, including matching shots from
 past orders. The **Past orders** tab doesn't show the history button.
+Both history views suggest the grind from the latest **Good shot** on another
+order with the same bean or exact blend, even if it is older than the latest 10
+trials. **Use suggested grind** fills the Preparing input or saves it to the
+current order from the history dialog; it does not change the menu default.
+Without a recorded Good shot, no grind setting is guessed.
 Choosing **Use this grind for future orders** is a separate, explicit action
 that saves the default and can create a blend for the pair. Grind history and
 shot feedback aren't returned to customers, and they expire with the order.

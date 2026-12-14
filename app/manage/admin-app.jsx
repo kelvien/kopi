@@ -320,6 +320,15 @@ export default function AdminApp() {
     return started;
   }
 
+  async function applySuggestedGrind(grindSize) {
+    if (!historyOrder) return;
+    const { id, caffeine } = historyOrder;
+    const saved = await saveOrder(id, () => caffeine === 1
+      ? updateAdminHalfCaffGrind(admin, id, grindSize)
+      : updateAdminOrderGrind(admin, id, grindSize));
+    if (saved) setHistoryOrderId((current) => current === id ? null : current);
+  }
+
   function confirmCancellation() {
     if (!orderToCancel) return;
     setOrderToCancel(null);
@@ -513,7 +522,10 @@ export default function AdminApp() {
                             color={coffeeBrown}
                             disabled={saving[order.id]}
                             style={{ alignSelf: 'flex-start' }}
-                            onClick={() => setHistoryOrderId(order.id)}
+                            onClick={() => {
+                              setError('');
+                              setHistoryOrderId(order.id);
+                            }}
                           >
                             Grind history
                           </Button>
@@ -614,10 +626,13 @@ export default function AdminApp() {
           <Stack gap="sm">
             <Text size="sm" fw={600}>{historyOrder.beans.map((bean) => bean.name).join(' + ')}</Text>
             <Text size="sm" c="dimmed">The 10 most recent recorded shots for this bean or exact blend.</Text>
+            {error && <Alert color="red" role="alert">{error}</Alert>}
             <GrindHistory
               key={historyOrder.id}
               admin={admin}
               orderId={historyOrder.id}
+              onSelect={applySuggestedGrind}
+              saving={!!saving[historyOrder.id]}
               onUnauthorized={leaveAdmin}
             />
           </Stack>

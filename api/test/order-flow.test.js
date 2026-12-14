@@ -66,12 +66,13 @@ test('grind history returns the last good shot and recent grinds for the exact b
     await create(10 + minute, 1, 'swiss', trial(blendKey, 16 + minute, minute === 5 ? null : 'too-fast', minute));
   }
   await create(19, 1, 'swiss', trial(blendKey, 15, 'too-slow', 7));
+  await create(18, 1, 'swiss', trial(blendKey, 14, 'good', 6));
   const next = await create(20, 1, 'swiss', { ...trial(blendKey, 97, 'good', 9), experimental: true });
   const { recent, ...history } = (await getGrindHistory(next, orders)).jsonBody;
   assert.deepEqual(history, {
-    lastGood: { grindSize: 16, result: 'good', at: '2020-01-01T10:01:00.000Z' },
+    lastGood: { grindSize: 14, result: 'good', at: '2020-01-01T10:06:00.000Z' },
   });
-  assert.equal(recent.length, 7);
+  assert.equal(recent.length, 8);
   assert.deepEqual(recent.slice(0, 2), [
     { grindSize: 97, result: 'good', at: '2020-01-01T10:09:00.000Z' },
     { grindSize: 15, result: 'too-slow', at: '2020-01-01T10:07:00.000Z' },
@@ -98,9 +99,18 @@ test('recent grind results include past orders with saved grinds and are limited
       },
     });
   }
-  const { recent } = (await getGrindHistory('00000000-0000-4000-8000-000000000012', orders)).jsonBody;
+  const currentId = '00000000-0000-4000-8000-000000000012';
+  const { lastGood, recent } = (await getGrindHistory(currentId, orders)).jsonBody;
+  assert.equal(lastGood, null);
   assert.deepEqual(recent.map(({ grindSize }) => grindSize), [12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
   assert.equal(recent.every(({ result }) => result === 'too-slow'), true);
+  await orders.create({
+    id: '00000000-0000-4000-8000-000000000013',
+    grindTrial: { key, grindSize: 2, result: 'good', at: '2020-01-01T10:00:00.000Z' },
+  });
+  const withOlderGood = (await getGrindHistory(currentId, orders)).jsonBody;
+  assert.equal(withOlderGood.lastGood.grindSize, 2);
+  assert.deepEqual(withOlderGood.recent, recent);
 });
 
 test('Ready snapshots rated and unrated grinds without a flag and preserves existing feedback when rerating is skipped', async () => {
