@@ -191,6 +191,27 @@ function CoffeeIcon({ type, selected }) {
   );
 }
 
+function BeachMug() {
+  return (
+    <svg width="192" height="128" viewBox="0 0 192 128" aria-hidden="true" focusable="false">
+      <circle cx="142" cy="33" r="13" fill="#edbc75" />
+      <path d="M12 69c13-5 20 5 33 0s20-5 30 0m55 0c13-5 20 5 33 0 6-2 12-2 17 0"
+        fill="none" stroke="#719a94" strokeWidth="2" strokeLinecap="round" />
+      <path d="M14 101c26-20 58-19 85-13s52 3 81 13c-39 17-128 17-166 0Z" fill="#efdbb6" />
+      <ellipse cx="93" cy="97" rx="33" ry="5" fill="#d9b786" />
+      <g stroke={coffeeBrown} strokeWidth="2" strokeLinejoin="round">
+        <path d="M117 56h9a10 10 0 0 1 0 20h-10v-6h10a4 4 0 0 0 0-8h-9Z" fill="#fff5df" />
+        <path d="M64 50h58l-5 33a13 13 0 0 1-13 11H82a13 13 0 0 1-13-11Z" fill="#fff5df" />
+        <ellipse cx="93" cy="50" rx="29" ry="9" fill="#ae744c" />
+      </g>
+      <path d="M87 49c2-3 5-2 6 0 2-2 5-3 7 0 1 2-3 4-7 6-4-2-7-4-6-6Z" fill="#fff5df" />
+      <path d="M74 66l8 1 8-1-2 7c-1 4-9 4-11 0Zm22 0 8 1 8-1-3 7c-2 4-10 4-11 0Z"
+        fill="#305b50" />
+      <path d="M90 69q3-3 6 0" fill="none" stroke="#305b50" strokeWidth="2" />
+    </svg>
+  );
+}
+
 // passcode is the admin promo code from the phone cookie, or null.
 export default function OrderApp({ phone, passcode, name }) {
   const router = useRouter();
@@ -361,7 +382,10 @@ export default function OrderApp({ phone, passcode, name }) {
                   </Stack>
                 </Alert>
               ) : shopOpen === false ? (
-                <Alert color="yellow" role="status">{shopClosedMessage}</Alert>
+                <Stack gap="sm">
+                  <Group justify="center"><BeachMug /></Group>
+                  <Alert color="yellow" role="status">{shopClosedMessage}</Alert>
+                </Stack>
               ) : (
                 <Text size="sm" c="dimmed" role="status">Checking whether the shop is open...</Text>
               )}
