@@ -212,6 +212,13 @@ function BeachMug() {
         <path d="M92 57q3-3 5 0 2-3 5 0-1 2-5 4-4-2-5-4Z" fill="#faf6eb" stroke="none" />
         <path d="M96 48c-6-5 5-7 0-13" fill="none" />
       </g>
+      <g transform="rotate(-5 97 71)" fill="#3e554c">
+        <path d="M93 70q4-3 8 0" fill="none" stroke="#3e554c" strokeWidth="1.5" />
+        <rect x="82" y="65" width="13" height="10" rx="4" />
+        <rect x="99" y="65" width="13" height="10" rx="4" />
+        <path d="m85 70 3-2m14 2 3-2" fill="none" stroke="#c3d0c4" strokeWidth="1.25" strokeLinecap="round" />
+      </g>
+      <path d="M93 79q5 5 10-1" fill="none" stroke="#627568" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   );
 }
