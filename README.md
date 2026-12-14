@@ -319,9 +319,10 @@ and bean or exact blend, even if it is older than the latest 10 grind records.
 is a suggestion. **Save grind** applies the size to the order without changing
 the menu setting.
 Without a saved setting or a recorded Good shot, no grind setting is guessed.
-Choosing **Use this grind for future orders** is a separate, explicit action
-that updates the grind's own profile and can create a blend for the pair. Grind history and
-shot feedback aren't returned to customers, and they expire with the order.
+Marking an order **Ready** does not change the grinder's **Initial grind
+size**. Edit that setting for the bean or blend in **Manage → Menu**.
+Grind history and shot feedback aren't returned to customers, and they expire
+with the order.
 
 ## Admin page
 

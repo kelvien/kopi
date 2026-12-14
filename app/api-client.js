@@ -118,9 +118,9 @@ export function fetchAdminGrindHistory(admin, id, signal) {
 }
 
 // from is the status the admin saw, so the change fails (409) if the order changed meanwhile.
-export async function updateAdminOrderStatus(admin, id, status, from, { shotScore, shotResult, shotSeconds, finalizedGrind, preparedGrindSize, preparedGrinderId, fromCompleted } = {}) {
+export async function updateAdminOrderStatus(admin, id, status, from, { shotScore, shotResult, shotSeconds, preparedGrindSize, preparedGrinderId, fromCompleted } = {}) {
   const { order } = await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}`, 'PATCH', {
-    status, from, shotScore, shotResult, shotSeconds, finalizedGrind, preparedGrindSize, preparedGrinderId, fromCompleted,
+    status, from, shotScore, shotResult, shotSeconds, preparedGrindSize, preparedGrinderId, fromCompleted,
   });
   return order;
 }
@@ -201,10 +201,6 @@ export async function createAdminBean(admin, bean) {
 
 export async function updateAdminBean(admin, id, bean) {
   return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
-}
-
-export async function setAdminBeanGrind(admin, id, caffeine, initialGrindSize, grinderId) {
-  return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}/grind`, 'PUT', { caffeine, initialGrindSize, grinderId })).bean;
 }
 
 // caffeine is 'caffeinated' or 'decaf'; a null beanId takes that type off the menu.

@@ -6,7 +6,7 @@ import {
   Alert, Badge, Button, Card, Container, Group, Modal, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl, setAdminBeanGrind, setAdminHalfCaffBlend,
+  apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl,
   updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus, updateAdminShotRating, uploadAdminOrderPhoto,
 } from '../api-client';
 import CancelOrderDialog from '../cancel-order-dialog';
@@ -79,19 +79,14 @@ function startingOrderGrind(order, history) {
   return saved ?? history?.lastGood?.grindSize ?? history?.initialGrindSize;
 }
 
-function savedOrderGrind(order) {
+function savedOrderGrindSize(order) {
   if (order.caffeine === 1) {
     const caffeinated = order.beans.find((bean) => bean.type === 'caffeinated');
     const decaf = order.beans.find((bean) => bean.type === 'decaf');
-    if (!caffeinated?.id || !decaf?.id || order.halfCaffGrindSize == null) return null;
-    return {
-      caffeinatedId: caffeinated.id,
-      decafId: decaf.id,
-      size: order.halfCaffGrindSize,
-    };
+    return caffeinated?.id && decaf?.id ? order.halfCaffGrindSize ?? null : null;
   }
   const bean = orderBean(order);
-  return bean?.id && bean.grindSize != null ? { beanId: bean.id, type: bean.type, size: bean.grindSize } : null;
+  return bean?.id ? bean.grindSize ?? null : null;
 }
 
 function formatDuration(ms) {
@@ -344,7 +339,7 @@ export default function AdminApp() {
   const [ratingOrderId, setRatingOrderId] = useState(null);
   const photoOrderId = photoAction?.id;
   const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
-  const photoGrind = photoAction?.ready && photoOrder?.status === 'preparing' ? savedOrderGrind(photoOrder) : null;
+  const photoGrindSize = photoAction?.ready && photoOrder?.status === 'preparing' ? savedOrderGrindSize(photoOrder) : null;
   const preparingOrder = orders?.find((order) => order.id === preparingOrderId) ?? null;
   const historyOrder = orders?.find((order) => order.id === historyOrderId) ?? null;
   const ratingOrder = orders?.find((order) => order.id === ratingOrderId && order.canEditShotRating);
@@ -460,24 +455,16 @@ export default function AdminApp() {
     }
   }
 
-  async function markPhotoOrderReady(finalizedGrind, shotScore, shotSeconds) {
+  async function markPhotoOrderReady(shotScore, shotSeconds) {
     if (!photoOrder) return false;
     const id = photoOrderId;
-    const grinderId = photoGrind ? photoOrder.grinder?.id : undefined;
-    const markedReady = await saveOrder(id, async () => {
-      if (finalizedGrind) {
-        if (photoGrind.beanId) await setAdminBeanGrind(admin, photoGrind.beanId, photoGrind.type, photoGrind.size, grinderId);
-        else await setAdminHalfCaffBlend(admin, photoGrind.caffeinatedId, photoGrind.decafId, photoGrind.size, grinderId);
-      }
-      return updateAdminOrderStatus(admin, id, 'ready', photoOrder.status, {
-        shotScore,
-        shotSeconds,
-        finalizedGrind,
-        preparedGrindSize: photoGrind?.size,
-        preparedGrinderId: grinderId,
-        fromCompleted: photoOrder.isCompleted,
-      });
-    });
+    const markedReady = await saveOrder(id, () => updateAdminOrderStatus(admin, id, 'ready', photoOrder.status, {
+      shotScore,
+      shotSeconds,
+      preparedGrindSize: photoGrindSize ?? undefined,
+      preparedGrinderId: photoGrindSize != null ? photoOrder.grinder?.id : undefined,
+      fromCompleted: photoOrder.isCompleted,
+    }));
     if (markedReady) setPhotoAction(null);
     return markedReady;
   }
@@ -735,8 +722,7 @@ export default function AdminApp() {
         onClose={() => setPhotoAction(null)}
         onUpload={uploadPhoto}
         onReady={photoAction?.ready ? markPhotoOrderReady : undefined}
-        grindSize={photoGrind?.size}
-        canFinalize={!!photoGrind}
+        grindSize={photoGrindSize}
         saveError={error}
       />
       {preparingOrder && (

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Group, Image, Modal, NumberInput, Stack, Text } from '@mantine/core';
+import { Alert, Button, Group, Image, Modal, NumberInput, Stack, Text } from '@mantine/core';
 import { photoUrl } from '../api-client';
 import ShotRatingInput from './shot-rating-input';
 
@@ -36,14 +36,13 @@ async function toJpeg(file) {
 }
 
 // Without onReady, this only saves a photo and leaves the order's status alone.
-export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, grindSize, canFinalize, saveError = '' }) {
+export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, grindSize, saveError = '' }) {
   const cameraInput = useRef(null);
   const uploadInput = useRef(null);
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [finalize, setFinalize] = useState(false);
   const [shotScore, setShotScore] = useState(null);
   const [shotSeconds, setShotSeconds] = useState('');
 
@@ -53,7 +52,6 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
   }, [order?.id]);
 
   useEffect(() => {
-    setFinalize(false);
     setShotScore(null);
     setShotSeconds('');
   }, [order?.id, order?.grinder?.id, grindSize]);
@@ -91,7 +89,6 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
       setPhoto(null);
       if (onReady) {
         await onReady(
-          canFinalize && finalize,
           grindSize != null ? shotScore ?? undefined : undefined,
           grindSize != null && typeof shotSeconds === 'number' ? shotSeconds : undefined,
         );
@@ -137,15 +134,6 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
             />
           </Stack>
         )}
-        {canFinalize && (
-          <Checkbox
-            label="Use this grind for future orders with this bean or blend"
-            description="Update the initial size for the grinder used on this order. A good shot from history still takes priority."
-            checked={finalize}
-            disabled={busy}
-            onChange={(event) => setFinalize(event.currentTarget.checked)}
-          />
-        )}
         {shown && <Image src={shown} alt="Photo of the finished coffee" radius="md" mah={360} fit="contain" />}
         {(error || saveError) && <Alert color="red" role="alert">{error || saveError}</Alert>}
         <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={choose} />
@@ -162,7 +150,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
           <Button variant="subtle" color="gray" disabled={busy} onClick={onClose}>Cancel</Button>
           <Button color={coffeeBrown} loading={busy} disabled={!onReady && !photo} onClick={save}>
             {onReady
-              ? canFinalize && finalize ? 'Finalize grind & mark ready' : photo ? 'Save photo & mark ready' : shown ? 'Keep photo & mark ready' : 'Mark ready without photo'
+              ? photo ? 'Save photo & mark ready' : shown ? 'Keep photo & mark ready' : 'Mark ready without photo'
               : 'Save photo'}
           </Button>
         </Group>
