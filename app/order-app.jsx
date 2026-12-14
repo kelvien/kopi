@@ -7,7 +7,7 @@ import { useReducedMotion } from '@mantine/hooks';
 import {
   apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, fetchShopStatus, submitOrder,
 } from './api-client';
-import { beanChoices, beansOfType } from './bean-options';
+import { availableLevels, beanChoices, beansOfType } from './bean-options';
 import { creamerLabel, selectedCreamerId } from './creamer-options';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
@@ -28,16 +28,6 @@ const caffeineOptions = [
   { label: '100%', valueText: '100% caffeine', emoji: '🤪' },
 ];
 const caffeineMarks = caffeineOptions.map((_, value) => ({ value }));
-const allLevels = [0, 1, 2];
-
-// Decaf needs a decaf bean, 100% a caffeinated bean, and 50% both. With no current beans, every level is open.
-function availableLevels(beans) {
-  const hasCaffeinated = beansOfType(beans, 'caffeinated').length > 0;
-  const hasDecaf = beansOfType(beans, 'decaf').length > 0;
-  if (!hasCaffeinated && !hasDecaf) return allLevels;
-  return allLevels.filter((level) => (level === 2 || hasDecaf) && (level === 0 || hasCaffeinated));
-}
-
 function BeanName({ bean }) {
   return bean.url ? <a href={bean.url} target="_blank" rel="noreferrer">{bean.name}</a> : bean.name;
 }
