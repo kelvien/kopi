@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, Group, NativeSelect, Radio, ScrollArea, SegmentedControl, SimpleGrid, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, submitOrder } from './api-client';
+import { beanChoices, beansOfType } from './bean-options';
 import { creamerLabel, selectedCreamerId } from './creamer-options';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
@@ -27,11 +28,6 @@ const caffeineMarks = caffeineOptions.map((_, value) => ({ value }));
 const allLevels = [0, 1, 2];
 
 // Decaf needs a decaf bean, 100% a caffeinated bean, and 50% both. With no current beans, every level is open.
-function beansOfType(beans, type) {
-  const entries = beans?.[type];
-  return Array.isArray(entries) ? entries : entries ? [entries] : [];
-}
-
 function availableLevels(beans) {
   const hasCaffeinated = beansOfType(beans, 'caffeinated').length > 0;
   const hasDecaf = beansOfType(beans, 'decaf').length > 0;
@@ -58,23 +54,23 @@ function BeanLine({ bean }) {
   );
 }
 
-function BeanCard({ bean, name, checked, disabled, onSelect }) {
-  const subtext = subtextOf(bean);
+function BeanCard({ option, checked, disabled, onSelect }) {
+  const subtext = option.parts.length === 1 ? subtextOf(option.parts[0]) : [];
   return (
     <Radio.Card
       className="bean-card"
       radius="md"
-      name={name}
-      value={bean.id}
+      name="coffee-beans"
+      value={option.id}
       checked={checked}
       disabled={disabled}
       onClick={onSelect}
-      aria-label={[bean.name, ...subtext].join(', ')}
+      aria-label={[option.name, ...subtext].join(', ')}
     >
       <Group wrap="nowrap" gap="sm" align="flex-start">
         <Radio.Indicator color={coffeeBrown} mt={1} />
         <span className="bean-card__body">
-          <Text component="span" className="bean-card__name order-label">{bean.name}</Text>
+          <Text component="span" className="bean-card__name order-label">{option.name}</Text>
           {subtext.length > 0 && (
             <span className="bean-subtext">
               {subtext.map((item) => <span key={item} className="bean-subtext__item order-label">{item}</span>)}
@@ -83,6 +79,61 @@ function BeanCard({ bean, name, checked, disabled, onSelect }) {
         </span>
       </Group>
     </Radio.Card>
+  );
+}
+
+function BeanPicker({ options, selected, heading, disabled, onSelect }) {
+  if (!selected) return null;
+  const [bean, decaf] = selected.parts;
+  if (options.length === 1) {
+    return (
+      <Text className="bean-origin order-label">
+        <Text span inherit c="var(--mantine-color-text)">{heading}:</Text>{' '}
+        {decaf ? <><BeanName bean={bean} /> + <BeanName bean={decaf} /></> : <BeanLine bean={bean} />}
+      </Text>
+    );
+  }
+
+  const cards = options.map((option) => (
+    <BeanCard
+      key={option.id}
+      option={option}
+      checked={option.id === selected.id}
+      disabled={disabled}
+      onSelect={() => onSelect(option.beanIds)}
+    />
+  ));
+  const linkedBeans = selected.parts.filter((part) => part.url);
+  return (
+    <Stack gap="xs">
+      <Text className="order-label">{heading}</Text>
+      {options.length > 2 ? (
+        <ScrollArea
+          type="auto"
+          scrollbars="x"
+          offsetScrollbars="x"
+          scrollbarSize={6}
+          scrollFade="x"
+          className="bean-scroller"
+          classNames={{ viewport: 'bean-scroller__viewport' }}
+        >
+          <div role="radiogroup" aria-label={heading} className="bean-cards">{cards}</div>
+        </ScrollArea>
+      ) : (
+        <SimpleGrid role="radiogroup" aria-label={heading} cols={{ base: 1, xs: 2 }} spacing="xs">{cards}</SimpleGrid>
+      )}
+      {decaf ? linkedBeans.length > 0 && (
+        <Text className="order-label">
+          Learn more: {linkedBeans.map((part, index) => (
+            <span key={index}>{index > 0 && ' + '}<BeanName bean={part} /></span>
+          ))}
+        </Text>
+      ) : bean.url && (
+        <Text className="order-label">
+          <a href={bean.url} target="_blank" rel="noreferrer">Learn more about your coffee beans</a>
+        </Text>
+      )}
+    </Stack>
   );
 }
 
@@ -164,17 +215,7 @@ export default function OrderApp({ phone, passcode, name }) {
   const flavorError = withCreamer && (flavorsLoading || flavorsError || !selectedFlavor) ? 'Choose an available flavor.' : undefined;
   const locked = orderStage !== 'idle';
   const levels = availableLevels(beans);
-  const selectedBeanTypes = caffeine === 0 ? ['decaf'] : caffeine === 1 ? ['caffeinated', 'decaf'] : ['caffeinated'];
-  // One entry per bean type the level uses that has current beans, with the customer's pick (or the first bean).
-  const beanChoices = selectedBeanTypes.flatMap((type) => {
-    const options = beansOfType(beans, type);
-    const selected = options.find((bean) => bean.id === beanSelection[type]) ?? options[0];
-    return selected ? [{ type, options, selected }] : [];
-  });
-  const selectedBeanIds = Object.fromEntries(beanChoices
-    .filter(({ selected }) => typeof selected.id === 'string')
-    .map(({ type, selected }) => [type, selected.id]));
-  const beanHeading = caffeine === 1 ? 'Blended coffee beans' : 'Coffee beans';
+  const { options: beanOptions, selected: selectedBean } = beanChoices(beans, caffeine, beanSelection);
 
   useEffect(() => {
     setGreeting(getGreeting());
@@ -233,7 +274,7 @@ export default function OrderApp({ phone, passcode, name }) {
     event.preventDefault();
     if (submitting.current || locked || flavorError || activeOrder) return;
     const details = {
-      coffee, caffeine, phone, beanIds: selectedBeanIds,
+      coffee, caffeine, phone, beanIds: selectedBean?.beanIds ?? {},
       creamer: withCreamer ? { flavor: selectedFlavor, amount: creamerAmount } : null,
     };
     const signature = JSON.stringify(details);
@@ -370,67 +411,13 @@ export default function OrderApp({ phone, passcode, name }) {
                 </Text>
               )}
             </Stack>
-            {beanChoices.length > 0 && (beanChoices.every(({ options }) => options.length === 1) ? (
-              <Text className="bean-origin order-label">
-                <Text span inherit c="var(--mantine-color-text)">{beanHeading}:</Text>{' '}
-                {beanChoices.map(({ type, selected }, index) => (
-                  <span key={type}>{index > 0 && ' + '}<BeanLine bean={selected} /></span>
-                ))}
-              </Text>
-            ) : (
-              <Stack gap="xs" align="stretch">
-                <Text className="order-label">{beanHeading}</Text>
-                {beanChoices.map(({ type, options, selected }) => {
-                  const typeLabel = type === 'decaf' ? 'Decaf' : 'Caffeinated';
-                  if (options.length === 1) {
-                    return (
-                      <Text key={type} className="bean-origin order-label">
-                        {caffeine === 1 && <>{typeLabel}: </>}<BeanLine bean={selected} />
-                      </Text>
-                    );
-                  }
-                  const label = caffeine === 1 ? `${beanHeading}, ${typeLabel.toLowerCase()}` : beanHeading;
-                  const cards = options.map((bean) => (
-                    <BeanCard
-                      key={bean.id}
-                      bean={bean}
-                      name={`beans-${type}`}
-                      checked={bean.id === selected.id}
-                      disabled={locked}
-                      onSelect={() => setBeanSelection((current) => ({ ...current, [type]: bean.id }))}
-                    />
-                  ));
-                  return (
-                    <Stack key={type} gap={6}>
-                      {caffeine === 1 && <Text className="order-label" c="dimmed">{typeLabel}</Text>}
-                      {options.length > 2 ? (
-                        // More than two beans scroll sideways in one row instead of stacking down the page.
-                        <ScrollArea
-                          type="auto"
-                          scrollbars="x"
-                          offsetScrollbars="x"
-                          scrollbarSize={6}
-                          scrollFade="x"
-                          className="bean-scroller"
-                          classNames={{ viewport: 'bean-scroller__viewport' }}
-                        >
-                          <div role="radiogroup" aria-label={label} className="bean-cards">{cards}</div>
-                        </ScrollArea>
-                      ) : (
-                        <SimpleGrid role="radiogroup" aria-label={label} cols={{ base: 1, xs: 2 }} spacing="xs">
-                          {cards}
-                        </SimpleGrid>
-                      )}
-                      {selected.url && (
-                        <Text className="order-label">
-                          <a href={selected.url} target="_blank" rel="noreferrer">Learn more about your coffee beans</a>
-                        </Text>
-                      )}
-                    </Stack>
-                  );
-                })}
-              </Stack>
-            ))}
+            <BeanPicker
+              options={beanOptions}
+              selected={selectedBean}
+              heading={caffeine === 1 ? 'Blended coffee beans' : 'Coffee beans'}
+              disabled={locked}
+              onSelect={(beanIds) => setBeanSelection((current) => ({ ...current, ...beanIds }))}
+            />
             <Stack gap="sm">
               {(withCreamer || flavorsLoading || flavorsError || flavors.length > 0) && (
                 <Checkbox

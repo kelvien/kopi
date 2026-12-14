@@ -57,15 +57,13 @@ Use the slider to choose decaf, 50% caffeine, or 100% caffeine; the emoji next
 to the label changes with the selection. Levels need today's beans: decaf needs
 at least one current decaf bean, 100% at least one current caffeinated bean, and
 50% both. The selected level's beans appear under **Coffee beans** (decaf or
-100%) or **Blended coffee beans** (50%), left-aligned. When a type has multiple
-beans, choose one by tapping its card; the selected card is highlighted, and
-"Learn more about your coffee beans" links to it when it has a link. Each card
-lists the bean's subtext, such as Medium roast or Nutty. With more than two
-beans of a type, the cards sit in one row that scrolls left and right, with a
-fade at the edge that hides more beans. At 50%,
-each type with several beans is labeled Caffeinated or Decaf. When every type has a
-single bean, they appear on one line, such as "Coffee beans: Peru (Medium roast, Nutty)" or "Blended
-coffee beans: Peru + Swiss Water Decaf", linked when the bean has a link.
+100%) or **Blended coffee beans** (50%), left-aligned. At 50%, each option
+pairs one current caffeinated bean with one current decaf bean and shows just
+their names. Decaf and 100% options also show bean subtext, such as Medium
+roast or Nutty. A single option appears inline and links to the beans when
+available. When there are multiple options, tap a card to select it; links for
+the selected beans appear below when available. With more than two options,
+the cards sit in a single row that scrolls left and right.
 Levels without their beans are
 crossed out and can't be chosen, and the API rejects them too. With no current
 beans at all, every level stays available.
@@ -187,9 +185,8 @@ Beans live in the Cosmos DB `menu` container. Each bean is either
 **caffeinated** or **decaf**, and the menu can have multiple current beans of
 either type. Decaf orders choose from current decaf beans,
 full-caff orders choose from current caffeinated beans, and half-caff orders
-choose one of each. A single option appears inline; multiple options appear as
-selectable cards (one scrolling row for more than two), with a link to learn more
-about the selected beans when available. Each bean's subtext (roast level, taste, and so on) appears next to it.
+choose a pair from all current caffeinated and decaf combinations. Subtext
+(roast level, taste, and so on) appears only on single-bean drinks.
 
 The easiest way to manage beans is the **Menu** tab on the
 [admin page](#admin-page): add a bean, choose its type, edit its name, link,
