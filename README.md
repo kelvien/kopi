@@ -293,8 +293,8 @@ automatically. Named (non-numeric) settings can still be typed manually.
 On grinders where lower numbers mean finer, go lower to slow a fast,
 underextracted shot, or go higher to speed up a slow, overextracted shot.
 At **Ready**, the grind used enters history even when the shot-quality slider
-is untouched. On **Ready** and **Picked up** orders, use **Edit grind record /
-history** to correct the grind size and grinder profile without changing the
+is untouched. On **Ready** and **Picked up** orders, use **Edit grind**
+to correct the grind size and grinder profile without changing the
 shot rating or recorded time. If you move an order back to **Preparing** and
 change the grind size, the old rating is cleared and the new shot enters
 history when marked **Ready** again.
@@ -310,15 +310,14 @@ In **Past orders → Edit shot details**, admins can correct the grind size and
 profile and add or edit the shot rating in one place on a **Completed** order
 with a recorded grind. Saving updates grind history without reopening the order
 or changing its shot time or the grinder's initial size.
-Orders with saved beans can view the 10 latest recorded grind sizes, results,
-and dates for that grinder and bean or exact blend, including in **Past orders**.
-Cancelled orders are read-only.
+**Grind history** is read-only. It shows the 10 latest recorded grind sizes,
+results, and dates for that grinder and bean or exact blend, including in
+**Past orders**. Cancelled orders have no edit action for grind details.
 Both history views show the adjustment guidance first when available. Otherwise,
 they highlight the latest **Good shot** from another order with the same grinder
 and bean or exact blend, even if it is older than the latest 10 grind records.
-**Use latest Good size** remains available for editable orders even when there
-is a suggestion. **Save grind** applies the size to the order without changing
-the menu setting.
+**Use latest Good size** is available in the editor even when there is a
+suggestion. Saving changes the order without changing the menu setting.
 Without a saved setting or a recorded Good shot, no grind setting is guessed.
 Marking an order **Ready** does not change the grinder's **Initial grind
 size**. Edit that setting for the bean or blend in **Manage → Menu**.
