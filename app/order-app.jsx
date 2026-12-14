@@ -4,13 +4,16 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, Group, NativeSelect, Radio, ScrollArea, SegmentedControl, SimpleGrid, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, submitOrder } from './api-client';
+import {
+  apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, fetchShopStatus, submitOrder,
+} from './api-client';
 import { beanChoices, beansOfType } from './bean-options';
 import { creamerLabel, selectedCreamerId } from './creamer-options';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
 
 const coffeeBrown = '#795332';
+const shopClosedMessage = 'The espresso machine has signed off for the day. Try again tomorrow.';
 // Extra time the half-full wave stays up so the brewing message can be read.
 const messageHoldMs = 400;
 
@@ -204,6 +207,8 @@ export default function OrderApp({ phone, passcode, name }) {
   const [beans, setBeans] = useState(null);
   const [beanSelection, setBeanSelection] = useState({ caffeinated: '', decaf: '' });
   const [orderError, setOrderError] = useState('');
+  const [shopOpen, setShopOpen] = useState(null);
+  const [shopStatusError, setShopStatusError] = useState('');
   // The customer's own active order or uncompleted pickup receipt blocks another order.
   const [activeOrder, setActiveOrder] = useState(null);
   const pendingRequest = useRef(null);
@@ -234,12 +239,32 @@ export default function OrderApp({ phone, passcode, name }) {
     }
   }, []);
 
+  const loadShopStatus = useCallback(async (signal) => {
+    setShopStatusError('');
+    try {
+      const { open } = await fetchShopStatus(signal);
+      if (!signal?.aborted) setShopOpen(open);
+    } catch (error) {
+      if (!signal?.aborted) {
+        setShopOpen(null);
+        setShopStatusError(error.message);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     if (!apiConfigured) return;
     const controller = new AbortController();
     loadFlavors(controller.signal);
     return () => controller.abort();
   }, [loadFlavors]);
+
+  useEffect(() => {
+    if (!apiConfigured) return;
+    const controller = new AbortController();
+    loadShopStatus(controller.signal);
+    return () => controller.abort();
+  }, [loadShopStatus]);
 
   const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, passcode, signal).then(({ customerOrder }) => {
     if (!signal?.aborted) setActiveOrder(customerOrder);
@@ -297,7 +322,10 @@ export default function OrderApp({ phone, passcode, name }) {
       const rejected = [400, 403, 409, 415].includes(error.status);
       if (rejected) pendingRequest.current = null;
       setOrderError(rejected ? error.message : `${error.message} If the result is uncertain, retry without changing the order to avoid duplicates.`);
-      if (error.status === 409) checkActiveOrder();
+      if (error.status === 409) {
+        checkActiveOrder();
+        loadShopStatus();
+      }
       setOrderStage('idle');
       submitting.current = false;
       return;
@@ -317,6 +345,20 @@ export default function OrderApp({ phone, passcode, name }) {
               <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting} 👋</h1>
             </header>
             {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
+            {shopStatusError ? (
+              <Alert color="red" role="alert">
+                <Stack gap="xs" align="flex-start">
+                  Could not check whether the shop is open: {shopStatusError}
+                  <Button size="xs" variant="light" color={coffeeBrown} disabled={locked} onClick={() => loadShopStatus()}>
+                    Retry shop status
+                  </Button>
+                </Stack>
+              </Alert>
+            ) : shopOpen === null ? (
+              <Text size="sm" c="dimmed" role="status">Checking whether the shop is open...</Text>
+            ) : !shopOpen ? (
+              <Alert color="yellow" title="Shop's closed" role="status">{shopClosedMessage}</Alert>
+            ) : null}
             {activeOrder && (
               <Alert color="yellow" title="Order in progress" role="status">
                 <Stack gap="xs" align="flex-start">
@@ -487,12 +529,13 @@ export default function OrderApp({ phone, passcode, name }) {
             fullWidth
             type="submit"
             form="order-form"
-            disabled={!apiConfigured || locked || Boolean(flavorError) || Boolean(activeOrder)}
+            disabled={!apiConfigured || shopOpen !== true || locked || Boolean(flavorError) || Boolean(activeOrder)}
             loading={locked}
             aria-busy={locked}
           >
             <span className="order-label" aria-live="polite">
-              {orderStage === 'idle' ? 'Place order' : orderStage === 'success' ? 'Ordered' : 'Locking order in'}
+              {shopOpen !== true ? shopOpen === false ? 'Shop is closed' : 'Checking shop status'
+                : orderStage === 'idle' ? 'Place order' : orderStage === 'success' ? 'Ordered' : 'Locking order in'}
             </span>
           </Button>
         </Container>

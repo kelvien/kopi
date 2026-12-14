@@ -13,6 +13,7 @@ import {
   setAdminCurrentBean,
   setAdminCreamerAvailability,
   setAdminHalfCaffBlend,
+  setAdminShopOpen,
   updateAdminBean,
   updateAdminCreamer,
   updateAdminPhone,
@@ -353,6 +354,15 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
     setSwitching(null);
   }
 
+  async function toggleShop(open) {
+    setSwitching('shop');
+    await run(async () => {
+      const shopOpen = await setAdminShopOpen(admin, open);
+      setMenu((current) => ({ ...current, shopOpen }));
+    });
+    setSwitching(null);
+  }
+
   // Adds or removes one bean from today's menu for its type.
   async function setCurrent(caffeine, beanId, selected, busyId) {
     setSwitching(busyId);
@@ -453,6 +463,20 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
       {section === 'menu' && (
         <Stack gap="sm">
           <Title order={2}>Coffee beans</Title>
+          <Card withBorder padding="md">
+            <Stack gap="xs">
+              <Switch
+                label="Taking orders"
+                description="Turn this off to close ordering while the shop is away."
+                checked={menu.shopOpen}
+                disabled={switching !== null}
+                onChange={(event) => toggleShop(event.currentTarget.checked)}
+              />
+              <Text size="sm" c="dimmed">
+                Customers see {menu.shopOpen ? 'the ordering form' : 'a closed-shop message'}.
+              </Text>
+            </Stack>
+          </Card>
           <Card withBorder padding="md">
             <Stack gap="xs">
               <Select

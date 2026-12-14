@@ -141,10 +141,11 @@ in `out/` at build time. The phone entry page (`/start/`) is prerendered; the
 order form at `/` appears after a browser-side phone check. There is no Next.js server to run in
 production, and no Next.js API routes, Server Actions, or request-time rendering.
 
-Order submission, the active queue, current coffee beans, and creamer flavors use the separate Azure Functions
-API from the browser. None is fetched at build time or embedded in the
-static HTML, so submitting orders and changing beans, flavors, or statuses do not require
-rebuilding the site.
+Order submission, the active queue, current coffee beans, creamer flavors, and
+shop availability use the separate Azure Functions API from the browser. None
+is fetched at build time or embedded in the
+static HTML, so submitting orders and changing beans, flavors, shop availability,
+or order statuses do not require rebuilding the site.
 
 ## Creamer flavors
 
@@ -358,6 +359,10 @@ tab adds or removes allowed phone numbers and edits customer names. New or
 edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
+The **Menu** tab's **Taking orders** switch closes ordering for a break or
+vacation; when closed, the order page says, "The espresso machine has signed off
+for the day. Try again tomorrow." New submissions are also rejected by the API.
+The shop defaults to open until an admin changes this setting.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
@@ -886,6 +891,10 @@ also accept an optional `passcode`. Admin numbers need a valid admin passcode
 there; without one they get the same 403 as numbers not on the allow-list.
 Other numbers ignore it.
 
+`GET /api/shop-status` returns `{ "open": true }` or `{ "open": false }`.
+The setting defaults to open when it has not been saved. New orders submitted
+while closed return 409.
+
 `POST /api/check-phone` accepts `{ "phone": "+12345678900", "passcode": "..." }`
 (`passcode` optional) and returns `{ "allowed": true, "isAdmin": false }` for an
 approved number, with `name` included when it is nonempty. `isAdmin` is true
@@ -910,6 +919,8 @@ whose entry has `"isAdmin": true` and an `X-Admin-Passcode` header with one of
 the `ADMIN_PASSCODES`. Otherwise they return 401 with
 "Your phone number is not part of the Kopi club yet.", the same error message
 as a rejected phone check:
+`PUT /api/manage/shop-status` with `{ "open": false }` closes ordering; set
+`"open": true` to reopen it. The response is `{ "open": boolean }`.
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready", "from": "preparing" }`
 updates one. `from` is optional; the change returns 409 if the order no longer

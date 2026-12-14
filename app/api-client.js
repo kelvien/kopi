@@ -83,6 +83,10 @@ export async function fetchAvailableCreamers(signal) {
   return (await request('/flavors', { signal })).flavors;
 }
 
+export function fetchShopStatus(signal) {
+  return request('/shop-status', { signal });
+}
+
 export async function createAdminCreamer(admin, flavor) {
   return (await sendAdminJson(admin, '/manage/flavors', 'POST', flavor)).flavor;
 }
@@ -178,6 +182,10 @@ export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanI
 
 export function fetchAdminMenu(admin, signal) {
   return request('/manage/menu', { headers: adminHeaders(admin), signal });
+}
+
+export async function setAdminShopOpen(admin, open) {
+  return (await sendAdminJson(admin, '/manage/shop-status', 'PUT', { open })).open;
 }
 
 export function createAdminGrinder(admin, name) {

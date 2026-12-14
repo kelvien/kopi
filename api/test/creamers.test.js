@@ -125,7 +125,7 @@ test('legacy orders retain their old flavor IDs and do not expose extra fields',
     { flavor: 'gingerbread', amount: 25, name: 'Gingerbread', manufacturer: 'Test' });
 });
 
-test('HTTP flavor routes use Cosmos, enforce admin auth, snapshot orders and report service errors', async (t) => {
+test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the shop is closed', async (t) => {
   const { app } = await import('@azure/functions');
   const { CosmosClient } = await import('@azure/cosmos');
   const previousEnv = process.env;
@@ -190,6 +190,16 @@ test('HTTP flavor routes use Cosmos, enforce admin auth, snapshot orders and rep
   assert.equal(order.status, 201);
   assert.equal(order.jsonBody.order.creamer.name, 'Vanilla');
   assert.equal(order.jsonBody.order.creamer.manufacturer, 'Test Creamery');
+  assert.equal((await call('shop-status')).jsonBody.open, true);
+  assert.equal((await handlers.get('manage/shop-status')({ headers: new Headers() }, context)).status, 401);
+  assert.equal((await call('manage/shop-status', { open: false })).status, 200);
+  assert.equal((await call('shop-status')).jsonBody.open, false);
+  const closedOrder = await call('orders', {
+    requestId: '11234567-89ab-4cde-8f01-23456789abcd',
+    coffee: 'latte', caffeine: 2, phone: samplePhone, creamer: null,
+  });
+  assert.equal(closedOrder.status, 409);
+  assert.equal(closedOrder.jsonBody.error, 'The espresso machine has signed off for the day. Try again tomorrow.');
   assert.equal((await call('manage/flavors/{id}', { ...draft, flavor: 'Caramel' }, id)).status, 200);
   assert.equal((await call('manage/flavors/{id}/availability', { available: false }, id)).status, 200);
   assert.deepEqual((await call('flavors')).jsonBody.flavors, []);

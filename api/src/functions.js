@@ -10,6 +10,7 @@ import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
 import { originalGrinder, setGrinderProfile } from './grinders.js';
+import { getShopStatus, setShopOpen } from './shop.js';
 import {
   addPhone, createBean, createCreamer, getMenu, removePhone, setCreamerAvailability, setCurrentBean, setHalfCaffBlend,
   setBeanGrindSize, updateBean, updateCreamer, updatePhone,
@@ -524,6 +525,21 @@ app.http('flavors', {
   },
 });
 
+app.http('shopStatus', {
+  route: 'shop-status',
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  handler: async (_request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      return { ...(await getShopStatus(repository('COSMOS_MENU_CONTAINER'))), headers };
+    } catch (error) {
+      context.error('Shop status request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'Shop availability is temporarily unavailable.' } };
+    }
+  },
+});
+
 // Azure Functions reserves routes starting with "admin", so admin APIs live under "manage".
 function adminHandler(handle) {
   return async (request, context) => {
@@ -677,6 +693,13 @@ app.http('manageMenu', {
   methods: ['GET'],
   authLevel: 'anonymous',
   handler: adminHandler(() => getMenu(repository('COSMOS_MENU_CONTAINER'))),
+});
+
+app.http('manageShopStatus', {
+  route: 'manage/shop-status',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((_request, body) => setShopOpen(body, repository('COSMOS_MENU_CONTAINER')))),
 });
 
 app.http('manageGrinders', {
