@@ -106,7 +106,7 @@ export default function Page() {
           <TextInput
             ref={input}
             label="Phone number"
-            description="11 digits including the country code (+1 is filled in). No plus sign needed."
+            description="11 digits including the country code."
             placeholder="1 (234) 567-8901"
             leftSection="+"
             leftSectionWidth={26}
