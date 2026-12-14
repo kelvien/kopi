@@ -1,5 +1,8 @@
 const allowed = /^[+\d\s().-]*$/;
 
+// The phone field starts with the US/Canada country code so most customers only type 10 digits.
+export const defaultCountryCode = '1';
+
 // Formats up to 11 digits as 1 (234) 567-8901, never ending on a separator so Backspace always removes a digit.
 export function formatPhone(digits) {
   if (!digits) return '';
@@ -44,8 +47,10 @@ export function editPhone(previous, value, caret = value.length, inputType = '')
 }
 
 // A pasted full number replaces the field instead of being inserted into it.
+// A 10-digit number without a country code gets the default one.
 export function pastedPhone(text) {
   if (!allowed.test(text)) return null;
   const digits = text.replace(/\D/g, '');
+  if (digits.length === 10 && !text.trim().startsWith('+')) return defaultCountryCode + digits;
   return digits.length === 11 ? digits : null;
 }
