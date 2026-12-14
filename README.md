@@ -141,10 +141,11 @@ in `out/` at build time. The phone entry page (`/start/`) is prerendered; the
 order form at `/` appears after a browser-side phone check. There is no Next.js server to run in
 production, and no Next.js API routes, Server Actions, or request-time rendering.
 
-Order submission, the active queue, current coffee beans, and creamer flavors use the separate Azure Functions
-API from the browser. None is fetched at build time or embedded in the
-static HTML, so submitting orders and changing beans, flavors, or statuses do not require
-rebuilding the site.
+Order submission, the active queue, current coffee beans, creamer flavors, and
+shop availability use the separate Azure Functions API from the browser. None
+is fetched at build time or embedded in the
+static HTML, so submitting orders and changing beans, flavors, shop availability,
+or order statuses do not require rebuilding the site.
 
 ## Creamer flavors
 
@@ -358,6 +359,16 @@ tab adds or removes allowed phone numbers and edits customer names. New or
 edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
+In **Manage → Barista**, turn off **Taking orders** to close immediately without
+changing the schedule. Turn on **Use scheduled hours**, select the opening days,
+enter the opening and closing times, and click **Save hours**. Hours use Eastern
+Time (`America/New_York`) and follow daylight saving time. A closing time earlier
+than opening time applies to the next day. With scheduled hours off, the master
+switch alone controls availability. The shop defaults to open.
+When closed, the order page hides the form and shows the next opening in Eastern
+Time if scheduled hours are active. If the master switch is off, it just says,
+"Closed for now. Back brewing soon." The API rejects new orders but allows retries
+of already-saved orders.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
@@ -886,6 +897,11 @@ also accept an optional `passcode`. Admin numbers need a valid admin passcode
 there; without one they get the same 403 as numbers not on the allow-list.
 Other numbers ignore it.
 
+`GET /api/shop-status` returns the effective `open` and, when closed by the
+schedule, a `message` with the next opening time.
+The setting defaults to open when it has not been saved. New orders submitted
+while closed return 409.
+
 `POST /api/check-phone` accepts `{ "phone": "+12345678900", "passcode": "..." }`
 (`passcode` optional) and returns `{ "allowed": true, "isAdmin": false }` for an
 approved number, with `name` included when it is nonempty. `isAdmin` is true
@@ -910,6 +926,12 @@ whose entry has `"isAdmin": true` and an `X-Admin-Passcode` header with one of
 the `ADMIN_PASSCODES`. Otherwise they return 401 with
 "Your phone number is not part of the Kopi club yet.", the same error message
 as a rejected phone check:
+`PUT /api/manage/shop-status` accepts `open` (the master switch), `schedule`, or
+both. Omitted settings are unchanged. A schedule contains `enabled`, `days`
+(opening weekdays, Sunday `0` through Saturday `6`), `opensAt`, and `closesAt`
+(24-hour `HH:mm`). Opening is inclusive; closing is exclusive. The response and
+the `shop` field in `GET /api/manage/menu` contain `open`, `schedule`, and
+`timeZone`.
 `GET /api/manage/orders` lists recent orders, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready", "from": "preparing" }`
 updates one. `from` is optional; the change returns 409 if the order no longer

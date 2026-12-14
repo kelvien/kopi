@@ -508,6 +508,7 @@ export default function AdminApp() {
                   {label}{orders && ` (${orders.filter((order) => tabStatuses.includes(order.status)).length})`}
                 </Tabs.Tab>
               ))}
+              <Tabs.Tab value="barista">Barista</Tabs.Tab>
               <Tabs.Tab value="menu">Menu</Tabs.Tab>
               <Tabs.Tab value="flavors">Flavors</Tabs.Tab>
               <Tabs.Tab value="customers">Customers</Tabs.Tab>

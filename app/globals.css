@@ -404,6 +404,26 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .beach-mug__wave {
+    animation: beach-wave 2.25s ease-in-out infinite alternate;
+  }
+
+  .beach-mug__wave--offset {
+    animation-delay: -1s;
+  }
+}
+
+@keyframes beach-wave {
+  from {
+    transform: translate(-2px, 0);
+  }
+
+  to {
+    transform: translate(2px, -1px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .coffee-icon__liquid {
     transition: none;

@@ -1,6 +1,7 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
 import { orderCounterId } from './orders.js';
 import { creamerType, publicCreamer } from './creamers.js';
+import { readShopSettings, shopStatusId } from './shop.js';
 import { originalGrinder, readGrinders, resolveGrinder, unknownGrinder } from './grinders.js';
 import {
   beanCaffeine, beanCaffeineTypes, beanInitialGrindSize, beanSubtext, beanType, blendId, blendInitialGrindSize,
@@ -8,7 +9,7 @@ import {
 } from './beans.js';
 
 
-const reservedIds = new Set([currentBeanId, allowedPhonesId, orderCounterId]);
+const reservedIds = new Set([currentBeanId, allowedPhonesId, orderCounterId, shopStatusId]);
 const conflict = { status: 409, jsonBody: { error: 'The menu changed while saving. Refresh and try again.' } };
 
 function withInitialGrind(document, grinderId, size) {
@@ -134,13 +135,14 @@ export async function setHalfCaffBlend(body, repository) {
 }
 
 export async function getMenu(repository) {
-  const [beans, blends, pointer, phones, flavors, grinders] = await Promise.all([
+  const [beans, blends, pointer, phones, flavors, grinders, shop] = await Promise.all([
     repository.listBeans(),
     repository.listBlends(),
     repository.read(currentBeanId),
     repository.read(allowedPhonesId),
     repository.listCreamers(),
     readGrinders(repository),
+    readShopSettings(repository),
   ]);
   return {
     status: 200,
@@ -150,6 +152,7 @@ export async function getMenu(repository) {
       currentBeanIds: currentBeanIds(pointer),
       ...grinders,
       phones: adminPhones(phones),
+      shop,
       flavors: flavors.map((document) => ({ id: document.id,
         flavor: document.flavor ?? '', manufacturer: document.manufacturer ?? '', available: document.available === true }))
         .sort((a, b) => a.flavor.localeCompare(b.flavor) || a.manufacturer.localeCompare(b.manufacturer)),

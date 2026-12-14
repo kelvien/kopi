@@ -4,13 +4,16 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, Group, NativeSelect, Radio, ScrollArea, SegmentedControl, SimpleGrid, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, submitOrder } from './api-client';
+import {
+  apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, fetchShopStatus, submitOrder,
+} from './api-client';
 import { availableLevels, beanChoices, beansOfType } from './bean-options';
 import { creamerLabel, selectedCreamerId } from './creamer-options';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
 
 const coffeeBrown = '#795332';
+const shopClosedMessage = 'Closed for now. Back brewing soon.';
 // Extra time the half-full wave stays up so the brewing message can be read.
 const messageHoldMs = 400;
 
@@ -178,6 +181,37 @@ function CoffeeIcon({ type, selected }) {
   );
 }
 
+function BeachMug() {
+  return (
+    <svg width="300" viewBox="0 0 190 112" style={{ maxWidth: '100%', height: 'auto' }} aria-hidden="true" focusable="false">
+      <circle cx="143" cy="35" r="13" fill="#eedab5" />
+      <g fill="none" stroke="#7b9a91" strokeWidth="1.5" strokeLinecap="round">
+        <path className="beach-mug__wave" d="M127 63q6-3 12 0t12 0 12 0m-25 8q5-2 10 0t10 0" />
+        <path className="beach-mug__wave beach-mug__wave--offset" d="M18 68q6-3 12 0t12 0" />
+      </g>
+      <path d="M22 91c26-9 49-9 76-5 25 3 48-1 70 6-36 12-113 11-146-1Z" fill="#f3e7d2" />
+      <g stroke="#71877a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M53 85l7-43" fill="none" />
+        <path d="M37 53q8-14 23-11 15 2 20 18-8-6-15-2-6-5-14-2-7-4-14-3Z" fill="#e1e9dd" />
+        <path d="M51 56q3-9 9-14 5 7 5 16" fill="none" />
+      </g>
+      <g stroke="#627568" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M114 63h6a8 8 0 0 1 0 16h-9" fill="none" />
+        <path d="M77 58h39l-3 21c-1 7-7 11-16 11s-15-4-16-11Z" fill="#faf6eb" />
+        <ellipse cx="96.5" cy="58" rx="19.5" ry="6" fill="#c6a889" />
+      </g>
+      <path d="M86 46c-5-5 4-8 0-14m11 15c-7-7 6-12 0-20m10 19c-4-4 5-8 1-13" fill="none" stroke="#71877a" strokeWidth="1.5" strokeLinecap="round" />
+      <g transform="rotate(-5 97 71)" fill="#3e554c">
+        <path d="M93 70q4-3 8 0" fill="none" stroke="#3e554c" strokeWidth="1.5" />
+        <rect x="82" y="65" width="13" height="10" rx="4" />
+        <rect x="99" y="65" width="13" height="10" rx="4" />
+        <path d="m85 70 3-2m14 2 3-2" fill="none" stroke="#c3d0c4" strokeWidth="1.25" strokeLinecap="round" />
+      </g>
+      <path d="M93 79q5 5 10-1" fill="none" stroke="#627568" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 // passcode is the admin promo code from the phone cookie, or null.
 export default function OrderApp({ phone, passcode, name }) {
   const router = useRouter();
@@ -194,6 +228,9 @@ export default function OrderApp({ phone, passcode, name }) {
   const [beans, setBeans] = useState(null);
   const [beanSelection, setBeanSelection] = useState({ caffeinated: '', decaf: '' });
   const [orderError, setOrderError] = useState('');
+  const [shopStatus, setShopStatus] = useState(null);
+  const shopOpen = shopStatus?.open;
+  const [shopStatusError, setShopStatusError] = useState('');
   // The customer's own active order or uncompleted pickup receipt blocks another order.
   const [activeOrder, setActiveOrder] = useState(null);
   const pendingRequest = useRef(null);
@@ -224,12 +261,32 @@ export default function OrderApp({ phone, passcode, name }) {
     }
   }, []);
 
+  const loadShopStatus = useCallback(async (signal) => {
+    setShopStatusError('');
+    try {
+      const status = await fetchShopStatus(signal);
+      if (!signal?.aborted) setShopStatus(status);
+    } catch (error) {
+      if (!signal?.aborted) {
+        setShopStatus(null);
+        setShopStatusError(error.message);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     if (!apiConfigured) return;
     const controller = new AbortController();
     loadFlavors(controller.signal);
     return () => controller.abort();
   }, [loadFlavors]);
+
+  useEffect(() => {
+    if (!apiConfigured) return;
+    const controller = new AbortController();
+    loadShopStatus(controller.signal);
+    return () => controller.abort();
+  }, [loadShopStatus]);
 
   const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, passcode, signal).then(({ customerOrder }) => {
     if (!signal?.aborted) setActiveOrder(customerOrder);
@@ -262,7 +319,7 @@ export default function OrderApp({ phone, passcode, name }) {
 
   async function placeOrder(event) {
     event.preventDefault();
-    if (submitting.current || locked || flavorError || activeOrder) return;
+    if (shopOpen !== true || submitting.current || locked || flavorError || activeOrder) return;
     const details = {
       coffee, caffeine, phone, beanIds: selectedBean?.beanIds ?? {},
       creamer: withCreamer ? { flavor: selectedFlavor, amount: creamerAmount } : null,
@@ -287,7 +344,10 @@ export default function OrderApp({ phone, passcode, name }) {
       const rejected = [400, 403, 409, 415].includes(error.status);
       if (rejected) pendingRequest.current = null;
       setOrderError(rejected ? error.message : `${error.message} If the result is uncertain, retry without changing the order to avoid duplicates.`);
-      if (error.status === 409) checkActiveOrder();
+      if (error.status === 409) {
+        checkActiveOrder();
+        loadShopStatus();
+      }
       setOrderStage('idle');
       submitting.current = false;
       return;
@@ -298,15 +358,51 @@ export default function OrderApp({ phone, passcode, name }) {
     router.push('/orders/');
   }
 
+  const heading = (
+    <header className="greeting">
+      <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting} 👋</h1>
+    </header>
+  );
+
+  if (shopOpen !== true) {
+    return (
+      <AppShell className="app-shell" padding="md">
+        <AppShell.Main className="app-shell__main">
+          <Container size="xs" py="xl">
+            <Stack gap="lg">
+              {heading}
+              {!apiConfigured ? (
+                <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>
+              ) : shopStatusError ? (
+                <Alert color="red" role="alert">
+                  <Stack gap="xs" align="flex-start">
+                    Could not check whether the shop is open: {shopStatusError}
+                    <Button size="xs" variant="light" color={coffeeBrown} onClick={() => loadShopStatus()}>
+                      Retry shop status
+                    </Button>
+                  </Stack>
+                </Alert>
+              ) : shopOpen === false ? (
+                <Stack gap="sm">
+                  <Alert color="yellow" role="status"><strong>{shopStatus.message ?? shopClosedMessage}</strong></Alert>
+                  <Group justify="center"><BeachMug /></Group>
+                </Stack>
+              ) : (
+                <Text size="sm" c="dimmed" role="status">Checking whether the shop is open...</Text>
+              )}
+            </Stack>
+          </Container>
+        </AppShell.Main>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell className="app-shell" padding="md">
       <AppShell.Main className="app-shell__main">
         <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" py="xl">
           <Stack gap="lg">
-            <header className="greeting">
-              <h1 className="greeting__text">{name ? `${greeting}, ${name}` : greeting} 👋</h1>
-            </header>
-            {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
+            {heading}
             {activeOrder && (
               <Alert color="yellow" title="Order in progress" role="status">
                 <Stack gap="xs" align="flex-start">
@@ -477,7 +573,7 @@ export default function OrderApp({ phone, passcode, name }) {
             fullWidth
             type="submit"
             form="order-form"
-            disabled={!apiConfigured || locked || Boolean(flavorError) || Boolean(activeOrder)}
+            disabled={locked || Boolean(flavorError) || Boolean(activeOrder)}
             loading={locked}
             aria-busy={locked}
           >

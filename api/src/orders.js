@@ -1,17 +1,18 @@
 import { normalizePhone } from './allowed-phones.js';
 import { isCreamerId, publicOrderCreamer } from './creamers.js';
+import { isShopOpen, shopClosedMessage, shopTimeZone } from './shop.js';
 
 const coffees = new Set(['latte', 'cortado']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export const activeStatuses = ['received', 'preparing', 'ready'];
+const shopClosed = { status: 409, jsonBody: { error: shopClosedMessage } };
 export const maxCustomerNoteLength = 500;
 export const orderCounterId = 'order-counter';
-export const orderNumberTimeZone = 'America/New_York';
 
 // The calendar date in the shop's timezone, as YYYY-MM-DD.
 export function businessDate(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: orderNumberTimeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: shopTimeZone, year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(now);
 }
 
@@ -353,6 +354,7 @@ export async function createOrder(
   // A retry after a lost response returns the stored order instead of tripping the in-progress check.
   const previous = await repository.read(value.id);
   if (previous) return retryResponse(previous, { ...value, customer });
+  if (!(await isShopOpen(locks))) return shopClosed;
   const slot = await claimOrderSlot(value.phone, value.id, locks, repository, now);
   if (slot.busy) return inProgress;
   const giveUp = async () => { if (slot.lock) await releaseLock(locks, slot.lock); };
@@ -365,9 +367,11 @@ export async function createOrder(
   }
   let selection;
   let creamer;
+  let shopOpen;
   try {
     selection = await loadBeans(value.caffeine, value.beanIds);
     creamer = value.creamer ? await loadCreamer(value.creamer.flavor) : null;
+    shopOpen = await isShopOpen(locks);
   } catch (loadError) {
     await giveUp();
     throw loadError;
@@ -379,6 +383,10 @@ export async function createOrder(
   if (value.creamer && !creamer) {
     await giveUp();
     return { status: 400, jsonBody: { error: 'That creamer flavor is no longer available. Refresh and choose an available flavor.' } };
+  }
+  if (!shopOpen) {
+    await giveUp();
+    return shopClosed;
   }
 
   const createdAt = now.toISOString();
