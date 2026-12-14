@@ -192,58 +192,26 @@ function CoffeeIcon({ type, selected }) {
 }
 
 function BeachMug() {
-  const archId = useId();
-
   return (
-    <svg width="300" viewBox="0 -50 260 228" style={{ maxWidth: '100%', height: 'auto' }} aria-hidden="true" focusable="false">
-      <defs>
-        <path id={archId} d="M13 25Q130-56 247 25" />
-      </defs>
-      <text fill="#183e31" fontFamily="Georgia, serif" fontSize="22" fontWeight="bold" letterSpacing="2">
-        <textPath href={`#${archId}`} startOffset="50%" textAnchor="middle">KOPI BEACH CLUB</textPath>
-      </text>
-      <path d="M20 155c35-13 60-13 104-9 39 3 74-8 118 10-41 19-175 24-222-1Z" fill="#fff1d2" />
-      <circle cx="207" cy="49" r="18" fill="#fff1d2" stroke="#2b5948" strokeWidth="2" />
-      <g fill="none" stroke="#2b5948" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path className="beach-mug__wave" d="M191 87q7-4 14 0t14 0 14 0m-34 9q6-3 12 0t12 0" />
-        <path className="beach-mug__wave beach-mug__wave--offset" d="M22 116q6-3 12 0t12 0" />
-        <path d="M49 148l17-105" strokeWidth="3" />
-        <path d="M20 75c10-20 27-32 46-32s36 20 38 40c-8-7-17-8-26-2-9-8-20-9-29-3-7-6-18-8-29-3Z" fill="#fff1d2" />
-        <path d="M49 78c2-15 8-27 17-35 8 11 13 24 12 38-9-8-20-9-29-3Z" fill="#2b5948" />
-        <path d="M34 157h9m11 7h15m145-4h13m-30 6h7M189 27l-5-5m25 1v-7m18 13 5-5" />
+    <svg width="190" viewBox="0 0 190 112" style={{ maxWidth: '100%', height: 'auto' }} aria-hidden="true" focusable="false">
+      <circle cx="143" cy="35" r="13" fill="#eedab5" />
+      <g fill="none" stroke="#7b9a91" strokeWidth="1.5" strokeLinecap="round">
+        <path className="beach-mug__wave" d="M127 63q6-3 12 0t12 0 12 0m-25 8q5-2 10 0t10 0" />
+        <path className="beach-mug__wave beach-mug__wave--offset" d="M18 68q6-3 12 0t12 0" />
       </g>
-      <g stroke="#183e31" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M86 164l37-48m56 21 22 25" fill="none" />
-        <path d="M75 100l11-8 46 41 61 7 8 10-75-3Z" fill="#fff1d2" />
-        <path d="M83 94l47 43 67 8" fill="none" stroke="#679080" strokeWidth="5" />
-        <path d="M140 123q13 13 35 13m-18-17q11 11 30 10" fill="none" strokeWidth="6" />
-        <path d="M184 126q8-10 14-7c5 2 4 7 0 11l-10 6q-8 2-8-3Zm-12 9q10-8 16-4c5 3 2 9-3 12l-12 3q-8 0-7-5Z" fill="#fff1d2" />
+      <path d="M22 91c26-9 49-9 76-5 25 3 48-1 70 6-36 12-113 11-146-1Z" fill="#f3e7d2" />
+      <g stroke="#71877a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M53 85l7-43" fill="none" />
+        <path d="M37 53q8-14 23-11 15 2 20 18-8-6-15-2-6-5-14-2-7-4-14-3Z" fill="#e1e9dd" />
+        <path d="M51 56q3-9 9-14 5 7 5 16" fill="none" />
       </g>
-      <g transform="rotate(-12 135 99)" stroke="#183e31" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M166 78c24-9 35 22 10 33l-13 4 2-10 8-3c14-6 10-21-5-15Z" fill="#fff1d2" />
-        <path d="M97 70h75l-5 46c-2 16-62 16-64 0Z" fill="#fff1d2" />
-        <ellipse cx="134.5" cy="70" rx="37.5" ry="12" fill="#fff1d2" />
-        <ellipse cx="134.5" cy="72" rx="29" ry="6" fill="#183e31" stroke="none" />
-        <path d="M122 72q10-6 21 0m-13 1q5-2 9 0" fill="none" stroke="#fff1d2" strokeWidth="1.5" />
-        <path d="M127 57c-10-12 4-14 3-24 13 14-5 15 3 24m9-4c-4-8 6-10 6-16 7 9-4 12-3 16" fill="none" stroke="#2b5948" strokeWidth="2" />
-        <path d="M100 88l9 1m20 1q5-4 10 0m20-1 12-2" fill="none" />
-        <path d="M106 87q10-2 23 0l-2 8q-8 12-18 1Zm33 0q11-3 23-1l-2 9q-8 11-18 2Z" fill="#183e31" />
-        <path d="M111 93l6-4m28 6 9-7" fill="none" stroke="#fff1d2" strokeWidth="2" />
-        <path d="M124 108q9 6 19 0c-4 14-15 14-19 0Z" fill="#183e31" />
-        <path d="M128 115q4-3 9-2" fill="none" stroke="#fff1d2" strokeWidth="2" />
-        <path d="M157 109l6-3m-7 8 6-3m-7 8 6-3" fill="none" strokeWidth="1.5" />
-        <path d="M105 109q-17 2-20-13" fill="none" strokeWidth="5" />
-        <path d="M86 100c-6 0-10-5-9-9-4-4-1-7 3-5-1-6 5-7 7-2 3-4 8-1 5 4 6 1 5 6 0 7l-4 4Z" fill="#fff1d2" />
+      <g stroke="#627568" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M114 63h6a8 8 0 0 1 0 16h-9" fill="none" />
+        <path d="M77 58h39l-3 21c-1 7-7 11-16 11s-15-4-16-11Z" fill="#faf6eb" />
+        <ellipse cx="96.5" cy="58" rx="19.5" ry="6" fill="#c6a889" />
+        <path d="M92 57q3-3 5 0 2-3 5 0-1 2-5 4-4-2-5-4Z" fill="#faf6eb" stroke="none" />
+        <path d="M96 48c-6-5 5-7 0-13" fill="none" />
       </g>
-      <g transform="rotate(8 226 137)" stroke="#183e31" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M239 123c14-4 15 13-1 15l1-5c8-1 8-7 0-5Z" fill="#fff1d2" />
-        <path d="M210 120h31l-3 24c-1 8-23 8-25 0Z" fill="#fff1d2" />
-        <ellipse cx="225.5" cy="120" rx="15.5" ry="5" fill="#fff1d2" />
-        <path d="M216 120q10-4 19 0m-16 13v2m11-2v2m-11 5q6 7 11 0" fill="none" />
-        <path d="M227 110c-6-4 5-6 2-12" fill="none" />
-      </g>
-      <path d="M92 16q1 7 7 8-6 1-7 8-1-7-7-8 6-1 7-8m81 3q1 5 5 6-4 1-5 6-1-5-5-6 4-1 5-6"
-        fill="#2b5948" />
     </svg>
   );
 }

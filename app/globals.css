@@ -406,7 +406,7 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 
 @media (prefers-reduced-motion: no-preference) {
   .beach-mug__wave {
-    animation: beach-wave 3.5s ease-in-out infinite alternate;
+    animation: beach-wave 4.5s ease-in-out infinite alternate;
   }
 
   .beach-mug__wave--offset {
@@ -416,11 +416,11 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 
 @keyframes beach-wave {
   from {
-    transform: translate(-3px, 1px);
+    transform: translate(-2px, 0);
   }
 
   to {
-    transform: translate(4px, -2px);
+    transform: translate(2px, -1px);
   }
 }
 
