@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { CosmosClient } from '@azure/cosmos';
 import { getEmulatorOptions } from '../src/cosmos-emulator.js';
 import { allowedPhonesId } from '../src/allowed-phones.js';
-import { orderGrind } from '../src/admin.js';
+import { orderGrind, shotResultFromScore } from '../src/admin.js';
 import {
   beanType, blendId, blendType, currentBeanId, orderBeans, orderHalfCaffBlend,
 } from '../src/beans.js';
@@ -65,7 +65,7 @@ const sampleOrders = [
     creamer: null,
     history: [['received', 45], ['preparing', 44], ['ready', 41], ['picked-up', 40], ['completed', 39]],
     grindSize: 14,
-    shotResult: 'good',
+    shotScore: 0,
   },
   {
     n: 2,
@@ -82,14 +82,24 @@ const sampleOrders = [
     creamer: null,
     history: [['received', 35], ['preparing', 34], ['ready', 31], ['picked-up', 30], ['completed', 29]],
     grindSize: 18,
-    shotResult: 'good',
+    shotScore: 0,
+    grinder: demoGrinder,
+  },
+  {
+    n: 4,
+    coffee: 'cortado',
+    caffeine: 1,
+    creamer: null,
+    history: [['received', 25], ['preparing', 24], ['ready', 21], ['picked-up', 20]],
+    grindSize: 21,
+    shotScore: -3,
     grinder: demoGrinder,
   },
 ];
 
 const sampleCurrent = { caffeinated: sampleBean, decaf: sampleDecafBean };
 
-function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = null, shotResult, grinder }, now) {
+function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = null, shotScore, grinder }, now) {
   const statusHistory = history.map(([status, minutesAgo]) => ({
     status,
     at: new Date(now - minutesAgo * 60_000).toISOString(),
@@ -120,7 +130,11 @@ function sampleOrder({ n, coffee, caffeine, creamer, history, note, grindSize = 
     const ready = statusHistory.find(({ status }) => status === 'ready');
     order.grindRecord = {
       key, grindSize, grinderId: (grinder ?? originalGrinder).id,
-      ...(ready && { result: shotResult ?? null, at: ready.at }),
+      ...(ready && {
+        result: shotScore === undefined ? null : shotResultFromScore(shotScore),
+        ...(shotScore !== undefined && { shotScore }),
+        at: ready.at,
+      }),
     };
   }
   return order;

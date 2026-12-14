@@ -577,7 +577,9 @@ completed with a **Good shot** at grind 14 on Original; `K-002` is a received
 half-caff latte with gingerbread creamer and no chosen grind; and `K-003` is
 completed with a **Good shot** at grind 18 on Demo. Open **Preparing** on
 `K-002`: Original suggests 14, while switching to Demo suggests 18 (or its
-initial grind of 19 if the shot is unrated). The next order that day is `K-004`.
+initial grind of 19 if the shot is unrated). `K-004` is rated **3/5 too fast**
+at grind 21 on Demo, so its history suggests 3 steps finer (grind 18). The next
+order that day is `K-005`.
 
 `npm run dev:all` in any terminal starts the Cosmos emulator container, Azurite (data in
 `.azurite/`), the Functions API, and the site with labeled output in one

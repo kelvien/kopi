@@ -106,7 +106,7 @@ export function orderGrind(order) {
   };
 }
 
-function shotResultFromScore(score) {
+export function shotResultFromScore(score) {
   return score === 0 ? 'good' : score < 0 ? 'too-fast' : 'too-slow';
 }
 
