@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Group, Image, Modal, Stack, Text } from '@mantine/core';
+import { Alert, Button, Checkbox, Group, Image, Modal, NumberInput, Stack, Text } from '@mantine/core';
 import { photoUrl } from '../api-client';
 
 const coffeeBrown = '#795332';
@@ -46,6 +46,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
   const [busy, setBusy] = useState(false);
   const [finalize, setFinalize] = useState(false);
   const [shotResult, setShotResult] = useState();
+  const [shotSeconds, setShotSeconds] = useState('');
 
   useEffect(() => {
     setPhoto(null);
@@ -55,6 +56,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
   useEffect(() => {
     setFinalize(false);
     setShotResult(undefined);
+    setShotSeconds('');
   }, [order?.id, order?.grinder?.id, grindSize]);
 
   useEffect(() => {
@@ -89,7 +91,11 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
       if (photo && !(await onUpload(photo))) return;
       setPhoto(null);
       if (onReady) {
-        await onReady(canFinalize && finalize, grindSize != null ? shotResult : undefined);
+        await onReady(
+          canFinalize && finalize,
+          grindSize != null ? shotResult : undefined,
+          grindSize != null && typeof shotSeconds === 'number' ? shotSeconds : undefined,
+        );
       } else onClose();
     } catch (uploadError) {
       setError(uploadError.message);
@@ -127,6 +133,19 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
                 </Button>
               ))}
             </Group>
+            <NumberInput
+              label="Shot time in seconds (optional)"
+              description="Timing each shot lets grind history suggest how many steps to adjust."
+              value={shotSeconds}
+              onChange={setShotSeconds}
+              min={1}
+              max={600}
+              decimalScale={1}
+              allowNegative={false}
+              suffix="s"
+              disabled={busy}
+              style={{ maxWidth: 240 }}
+            />
           </Stack>
         )}
         {canFinalize && (

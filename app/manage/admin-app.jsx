@@ -428,7 +428,7 @@ export default function AdminApp() {
     }
   }
 
-  async function markPhotoOrderReady(finalizedGrind, shotResult) {
+  async function markPhotoOrderReady(finalizedGrind, shotResult, shotSeconds) {
     if (!photoOrder) return false;
     const id = photoOrderId;
     const grinderId = photoGrind ? photoOrder.grinder?.id : undefined;
@@ -439,6 +439,7 @@ export default function AdminApp() {
       }
       return updateAdminOrderStatus(admin, id, 'ready', photoOrder.status, {
         shotResult,
+        shotSeconds,
         finalizedGrind,
         preparedGrindSize: photoGrind?.size,
         preparedGrinderId: grinderId,
@@ -595,7 +596,7 @@ export default function AdminApp() {
                         )}
                         {order.shotFeedback && (
                           <Text size="sm" c="dimmed">
-                            Shot result: {shotResultLabels[order.shotFeedback.result]} (grind {order.shotFeedback.grindSize})
+                            Shot result: {[shotResultLabels[order.shotFeedback.result], order.shotFeedback.shotSeconds != null && `${order.shotFeedback.shotSeconds}s`].filter(Boolean).join(', ')} (grind {order.shotFeedback.grindSize})
                           </Text>
                         )}
                         {tab === 'current' && order.beans.length > 0 && (

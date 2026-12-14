@@ -71,11 +71,11 @@ test('grind history returns the last good shot and recent grinds for the exact b
   await create(18, 1, 'swiss', record(blendKey, 14, 'good', 6));
   const next = await create(20, 1, 'swiss', { ...record(blendKey, 97, 'good', 9), experimental: true });
   const { recent, lastGood } = (await getGrindHistory(next, orders)).jsonBody;
-  assert.deepEqual(lastGood, { grindSize: 14, result: 'good', at: '2020-01-01T10:06:00.000Z' });
+  assert.deepEqual(lastGood, { grindSize: 14, result: 'good', shotSeconds: null, at: '2020-01-01T10:06:00.000Z' });
   assert.equal(recent.length, 8);
   assert.deepEqual(recent.slice(0, 2), [
-    { grindSize: 97, result: 'good', at: '2020-01-01T10:09:00.000Z' },
-    { grindSize: 15, result: 'too-slow', at: '2020-01-01T10:07:00.000Z' },
+    { grindSize: 97, result: 'good', shotSeconds: null, at: '2020-01-01T10:09:00.000Z' },
+    { grindSize: 15, result: 'too-slow', shotSeconds: null, at: '2020-01-01T10:07:00.000Z' },
   ]);
   assert.equal(recent.some(({ grindSize }) => grindSize === 98 || grindSize === 99), false);
   const singleBean = await create(21, 2);
@@ -242,7 +242,7 @@ test('Ready snapshots rated and unrated grinds without a flag and preserves exis
   const rated = await ready({ shotResult: 'good', preparedGrindSize: 13, finalizedGrind: true });
   assert.equal(rated.status, 200);
   const snapshot = rated.jsonBody.order.shotFeedback;
-  assert.deepEqual(snapshot, { grindSize: 13, result: 'good', at: rated.jsonBody.order.updatedAt });
+  assert.deepEqual(snapshot, { grindSize: 13, result: 'good', shotSeconds: null, at: rated.jsonBody.order.updatedAt });
   assert.equal((await ready({ shotResult: 'too-slow', preparedGrindSize: 13 })).status, 409);
   await updateOrderStatus(id, { status: 'preparing', from: 'ready' }, orders);
   assert.deepEqual((await ready({ finalizedGrind: true, preparedGrindSize: 13 })).jsonBody.order.shotFeedback, snapshot);
@@ -255,12 +255,42 @@ test('Ready snapshots rated and unrated grinds without a flag and preserves exis
   assert.deepEqual(recent.map(({ grindSize, result }) => [grindSize, result]).sort(), [[13, null], [13, 'good']]);
 });
 
+test('Ready records an optional shot time with or without a rating and rejects invalid times', async () => {
+  const { orders } = memoryRepositories();
+  const create = async (index) => {
+    const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+    await orders.create({
+      id, caffeine: 0, status: 'preparing', statusHistory: [],
+      beans: { decaf: { id: 'swiss', name: 'Decaf', grindSize: 13 } },
+    });
+    return id;
+  };
+  const ready = (id, options) => updateOrderStatus(id, { status: 'ready', from: 'preparing', preparedGrindSize: 13, ...options }, orders);
+  const id = await create(1);
+  for (const shotSeconds of ['25', 0, -3, 601, Number.NaN, null]) {
+    assert.equal((await ready(id, { shotResult: 'too-fast', shotSeconds })).status, 400);
+  }
+  assert.equal((await orders.read(id)).status, 'preparing');
+  const timed = await ready(id, { shotResult: 'too-fast', shotSeconds: 18.26 });
+  assert.equal(timed.status, 200);
+  assert.deepEqual(timed.jsonBody.order.shotFeedback, { grindSize: 13, result: 'too-fast', shotSeconds: 18.3, at: timed.jsonBody.order.updatedAt });
+
+  const timeOnly = await ready(await create(2), { shotSeconds: 31 });
+  assert.deepEqual(timeOnly.jsonBody.order.shotFeedback, { grindSize: 13, result: null, shotSeconds: 31, at: timeOnly.jsonBody.order.updatedAt });
+  const { recent } = (await getGrindHistory(await create(3), orders)).jsonBody;
+  assert.deepEqual(recent.map(({ result, shotSeconds }) => [result, shotSeconds]).sort(), [[null, 31], ['too-fast', 18.3]]);
+
+  const noGrind = '00000000-0000-4000-8000-000000000004';
+  await orders.create({ id: noGrind, caffeine: 0, status: 'preparing', statusHistory: [], beans: { decaf: { id: 'swiss', name: 'Decaf' } } });
+  assert.equal((await updateOrderStatus(noGrind, { status: 'ready', from: 'preparing', shotSeconds: 25 }, orders)).status, 400);
+});
+
 test('a reopened order preserves feedback for an unchanged grind and clears it when the grind is edited', async () => {
   const { orders } = memoryRepositories();
   const id = '00000000-0000-4000-8000-000000000001';
   const next = '00000000-0000-4000-8000-000000000002';
   const beans = { decaf: { id: 'swiss', name: 'Decaf', grindSize: 12 } };
-  const priorShot = { grindSize: 12, result: 'good', at: '2020-01-01T10:00:00.000Z' };
+  const priorShot = { grindSize: 12, result: 'good', shotSeconds: 27, at: '2020-01-01T10:00:00.000Z' };
   await orders.create({
     id, caffeine: 0, status: 'preparing', statusHistory: [], beans,
     grindTrial: { key: JSON.stringify([0, 'swiss']), ...priorShot },
@@ -284,7 +314,7 @@ test('a reopened order preserves feedback for an unchanged grind and clears it w
   const readyAgain = await ready();
   assert.equal(readyAgain.status, 200);
   const { recent, lastGood } = (await getGrindHistory(next, orders)).jsonBody;
-  assert.deepEqual(recent, [{ grindSize: 13, result: null, at: readyAgain.jsonBody.order.updatedAt }]);
+  assert.deepEqual(recent, [{ grindSize: 13, result: null, shotSeconds: null, at: readyAgain.jsonBody.order.updatedAt }]);
   assert.equal(lastGood, null);
 });
 
@@ -362,7 +392,7 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
   assert.equal(draft.beans.caffeinated.grindSize, undefined);
   await updateOrderStatus(id, { status: 'preparing' }, orders);
   const ready = await updateOrderStatus(id, { status: 'ready', from: 'preparing', shotResult: 'too-fast', preparedGrindSize: 14 }, orders);
-  assert.deepEqual(ready.jsonBody.order.shotFeedback, { grindSize: 14, result: 'too-fast', at: ready.jsonBody.order.updatedAt });
+  assert.deepEqual(ready.jsonBody.order.shotFeedback, { grindSize: 14, result: 'too-fast', shotSeconds: null, at: ready.jsonBody.order.updatedAt });
   const activeQueue = await listActiveOrders({ phone: samplePhone }, orders, allowed);
   for (const response of [activeQueue, await place()]) {
     assert.doesNotMatch(JSON.stringify(response.jsonBody), /grindSize|shotFeedback|grindRecord|grindTrial|too-fast/i);

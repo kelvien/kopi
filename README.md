@@ -297,6 +297,11 @@ At **Ready**, the grind used enters history even without a shot rating
 the order is **Received** or **Preparing**. Move a **Ready** order back to
 **Preparing** to change it; a different size clears the old rating and the
 new size enters history when the order is marked **Ready** again.
+**Ready** also takes an optional shot time in seconds. Once history has timed
+shots at two or more grind sizes and at least one timed **Good shot**, grind
+history estimates the seconds each grind step changes and suggests how many
+steps (for example **-2** or **+3**) move the latest timed shot to the average
+**Good shot** time.
 Current orders with saved beans also have a **Grind history** button, even when
 a grind size is already set. It shows the 10 latest recorded grind sizes,
 results, and dates for that grinder and bean or exact blend, including matching
