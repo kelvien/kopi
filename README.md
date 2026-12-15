@@ -147,6 +147,17 @@ is fetched at build time or embedded in the
 static HTML, so submitting orders and changing beans, flavors, shop availability,
 or order statuses do not require rebuilding the site.
 
+## App icon
+
+The squirrel-and-cup artwork in `public/kopi.png` (1254×1254, white background)
+is the source for every icon. The favicon (`favicon.png`, 256×256), the iPhone
+Home Screen icon (`kopi-180.png`), and the Android and desktop install icons
+(`kopi-192.png`, `kopi-512.png`) are cropped and resized from it. Chrome on
+Android builds the app's launch splash screen from the manifest icon on the
+manifest's white `background_color`. `kopi-maskable-512.png` keeps the artwork
+inside the central 80% so launchers can crop it to a circle or rounded square
+without cutting anything off. The notification icon is `kopi-192.png`.
+
 ## Creamer flavors
 
 The **Flavors** tab on `/manage/` adds and edits **Creamer flavor** and

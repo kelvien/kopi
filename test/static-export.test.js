@@ -104,7 +104,7 @@ test('exports the notification service worker and a Home Screen manifest', () =>
   assert.equal(manifest.display, 'standalone');
   const apple = html.match(/<link\b[^>]*\brel="apple-touch-icon"[^>]*\bhref="([^"]+)"/)?.[1];
   assert.ok(apple?.startsWith('/'));
-  for (const [size, purpose] of [[192, 'any'], [512, 'maskable'], [180, 'apple']]) {
+  for (const [size, purpose] of [[192, 'any'], [512, 'any'], [512, 'maskable'], [180, 'apple']]) {
     const src = purpose === 'apple' ? apple : manifest.icons.find(
       (icon) => icon.sizes === `${size}x${size}` && icon.purpose.split(' ').includes(purpose),
     )?.src;

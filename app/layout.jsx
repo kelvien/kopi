@@ -6,7 +6,7 @@ import './globals.css';
 export const metadata = {
   title: 'Kopi | Order a coffee',
   icons: {
-    icon: { url: '/favicon.png', type: 'image/png', sizes: '64x64' },
+    icon: { url: '/favicon.png', type: 'image/png', sizes: '256x256' },
     apple: { url: '/kopi-180.png', type: 'image/png', sizes: '180x180' },
   },
   // iPhone web push needs Kopi added to the Home Screen as a web app.
