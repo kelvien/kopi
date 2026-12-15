@@ -100,8 +100,10 @@ function BeachMug() {
         <path d="M73 63h46c-2 22-9 29-23 29S75 85 73 63Z" fill="#fbeacb" />
         <ellipse cx="96" cy="63" rx="23" ry="7" fill="#fbeacb" />
       </g>
-      <path d="M96 60c12-6 6-15 10-25 4-11 20-12 25-2 6 11-8 20-14 12 1 10-4 16-12 19Z" fill="#5b2915" />
-      <path d="M106 58c7-8 1-15 7-22 4-5 12-4 14 2 1 4-2 6-5 5 1-3-3-5-5-2-3 4 0 12-11 17Z" fill="#d58647" />
+      <g className="beach-mug__tail">
+        <path d="M96 60c12-6 6-15 10-25 4-11 20-12 25-2 6 11-8 20-14 12 1 10-4 16-12 19Z" fill="#5b2915" />
+        <path d="M106 58c7-8 1-15 7-22 4-5 12-4 14 2 1 4-2 6-5 5 1-3-3-5-5-2-3 4 0 12-11 17Z" fill="#d58647" />
+      </g>
       <path d="M90 62c-1-8 5-14 12-13 8 1 12 8 11 15-6 2-17 2-23-2Z" fill="#bc6b37" stroke="#5b2915" strokeWidth="2" />
       <g transform="rotate(-14 88 58)">
         <path d="M76 53c-3-10 4-14 9-5m6 0c4-8 11-6 9 5" fill="#d58647" stroke="#5b2915" strokeWidth="2" strokeLinejoin="round" />
