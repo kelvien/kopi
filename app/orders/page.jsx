@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Alert, Badge, Button, Container, Group, Loader, Stack, Table, Text } from '@mantine/core';
+import { Alert, Badge, Button, Container, Stack, Table, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { checkPhone, completeCustomerOrder, fetchActiveOrders } from '../api-client';
 import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from '../coffee-overlay';
@@ -17,44 +17,49 @@ const statusLabels = { received: 'Received', preparing: 'Preparing', ready: 'Rea
 const statusColors = { received: 'gray', preparing: 'orange', ready: 'green' };
 
 export default function OrdersPage() {
-  const [phone, setPhone] = useState(null);
-  const [passcode, setPasscode] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [customer, setCustomer] = useState(null);
+  const [access, setAccess] = useState(null);
   const [orders, setOrders] = useState(null);
   const [customerOrder, setCustomerOrder] = useState(null);
   const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
+  const [queueError, setQueueError] = useState('');
   const [completionError, setCompletionError] = useState('');
   const [completing, setCompleting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const reduceMotion = useReducedMotion();
   const duration = reduceMotion ? 0 : coffeeWaveDurationMs;
-  // Covered until the customer's order is confirmed, so the queue never shows before a redirect.
   const { stage: overlayStage, uncover, leave } = useCoffeeCover(duration);
+  const { phone = null, passcode = null } = customer ?? {};
+  const isAdmin = access?.isAdmin;
+  const pageError = queueError || access?.error;
+  // Neither request can reveal the page while the other can still redirect.
+  const ready = access !== null && (orders !== null || Boolean(queueError));
+  const pickedUp = ready && customerOrder?.status === 'picked-up';
 
   useEffect(() => {
-    const customer = getStoredCustomer();
-    if (!customer) leave('/start/');
-    else {
-      setPasscode(customer.passcode);
-      setPhone(customer.phone);
-      const controller = new AbortController();
-      checkPhone(customer.phone, customer.passcode, controller.signal).then(({ isAdmin: admin = false }) => {
-        if (!controller.signal.aborted) setIsAdmin(admin);
-      }).catch((checkError) => {
-        if (controller.signal.aborted) return;
-        if (checkError.status === 400 || checkError.status === 403) {
-          clearStoredPhone();
-          leave('/start/');
-        } else setError(checkError.message);
-      });
-      return () => controller.abort();
-    }
-    return undefined;
+    const stored = getStoredCustomer();
+    if (stored) setCustomer(stored);
+    else leave('/start/');
   }, [leave]);
 
-  const ready = orders !== null || Boolean(error);
+  useEffect(() => {
+    if (!phone || isAdmin !== undefined) return undefined;
+    const controller = new AbortController();
+    checkPhone(phone, passcode, controller.signal).then(({ isAdmin: admin = false }) => {
+      if (!controller.signal.aborted) setAccess({ isAdmin: admin });
+    }).catch((checkError) => {
+      if (controller.signal.aborted) return;
+      if (checkError.status === 400 || checkError.status === 403) {
+        clearStoredPhone();
+        leave('/start/');
+      } else {
+        setAccess({ error: checkError.message || 'Could not verify your phone number. Please try again.' });
+      }
+    });
+    return () => controller.abort();
+  }, [phone, passcode, isAdmin, attempt, leave]);
+
   useEffect(() => {
     if (ready) uncover();
   }, [ready, uncover]);
@@ -72,7 +77,7 @@ export default function OrdersPage() {
       }
       setOrders(current.orders);
       setCustomerOrder(current.customerOrder);
-      setError('');
+      setQueueError('');
       setCompletionError('');
     }, (loadError) => {
       if (controller.signal.aborted) return;
@@ -80,7 +85,7 @@ export default function OrdersPage() {
         clearStoredPhone();
         leave('/start/');
       } else {
-        setError(loadError.message || 'Could not load orders. Please try again.');
+        setQueueError(loadError.message || 'Could not load orders. Please try again.');
       }
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
@@ -105,17 +110,17 @@ export default function OrdersPage() {
 
   return (
     <main className="app-shell">
-      <DevPhoneReset isAdmin={isAdmin} />
+      {ready && <DevPhoneReset isAdmin={isAdmin} />}
       <Container className="app-shell__main" size="sm" py="xl" w="100%">
         <Stack gap="lg">
           <header className="greeting">
             <h1 className="greeting__text">
-              {customerOrder?.status === 'picked-up'
+              {pickedUp
                 ? 'Your patience is strong. Your coffee will be, too.'
                 : 'Brewing patience…'}
             </h1>
           </header>
-          {customerOrder?.status !== 'picked-up' && (
+          {ready && !pickedUp && (
             <OrderConfirmation
               phone={phone}
               passcode={passcode}
@@ -133,10 +138,10 @@ export default function OrdersPage() {
               )}
             />
           )}
-          {error && <Alert color="red" role="alert">{error} {orders && 'The list may be out of date.'}</Alert>}
-          {orders === null ? (
-            !error && <Group gap="xs"><Loader size="sm" color={coffeeBrown} /><Text>Checking your access and loading orders...</Text></Group>
-          ) : customerOrder?.status === 'picked-up' ? (
+          {ready && pageError && (
+            <Alert color="red" role="alert">{pageError} {queueError && orders && 'The list may be out of date.'}</Alert>
+          )}
+          {!ready || orders === null ? null : pickedUp ? (
             <OrderReceipt
               phone={phone}
               passcode={passcode}
@@ -193,7 +198,7 @@ export default function OrdersPage() {
           )}
         </Stack>
       </Container>
-      {customerOrder?.status === 'picked-up' && (
+      {pickedUp && (
         <footer className="order-footer">
           <Container size="xs">
             <Button

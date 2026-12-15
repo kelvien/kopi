@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { Alert, Button, Container, Stack } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { checkPhone, fetchActiveOrders } from './api-client';
+import { apiConfigured, checkPhone, fetchActiveOrders, fetchShopStatus } from './api-client';
 import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from './coffee-overlay';
 import DevPhoneReset from './dev-phone-reset';
 import OrderApp from './order-app';
@@ -14,11 +14,13 @@ export default function OrderPage() {
   const [customer, setCustomer] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [shop, setShop] = useState(null);
+  const [shopAttempt, setShopAttempt] = useState(0);
   const reduceMotion = useReducedMotion();
   const duration = reduceMotion ? 0 : coffeeWaveDurationMs;
   // Covered while loading, then the brewing message stays up briefly before draining.
   const { stage: overlayStage, uncover, leave } = useCoffeeCover(duration);
-  const ready = Boolean(customer || error);
+  const ready = Boolean(error || (customer && (!apiConfigured || shop)));
 
   useEffect(() => {
     if (ready) uncover();
@@ -57,6 +59,19 @@ export default function OrderPage() {
     return () => controller.abort();
   }, [leave, attempt]);
 
+  useEffect(() => {
+    if (!customer || !apiConfigured) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    fetchShopStatus(signal).then((status) => {
+      if (typeof status?.open !== 'boolean') throw new Error('Invalid shop status response.');
+      if (!signal.aborted) setShop({ status, attempt: shopAttempt });
+    }).catch((err) => {
+      if (!signal.aborted) setShop({ error: err.message, attempt: shopAttempt });
+    });
+    return () => controller.abort();
+  }, [customer, shopAttempt]);
+
   return (
     <div className="order-page">
       <div className="order-wordmark">
@@ -64,7 +79,16 @@ export default function OrderPage() {
         <span>KOPI</span>
       </div>
       <DevPhoneReset isAdmin={customer?.isAdmin} />
-      {customer ? <OrderApp phone={customer.phone} passcode={customer.passcode} name={customer.name} /> : (
+      {customer ? (
+        <OrderApp
+          phone={customer.phone}
+          passcode={customer.passcode}
+          name={customer.name}
+          shop={shop}
+          refreshingShop={shop?.attempt !== shopAttempt}
+          refreshShopStatus={() => setShopAttempt((value) => value + 1)}
+        />
+      ) : (
         <main className="entry-page">
           <Container size="xs" className="entry-page__form">
             {error ? (

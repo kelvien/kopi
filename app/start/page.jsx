@@ -11,8 +11,6 @@ import CoffeeOverlay, {
 import { getStoredCustomer, storeCustomer } from '../phone-cookie';
 import { defaultCountryCode, editPhone, formatPhone, pastedPhone } from '../phone-input';
 
-const checkingMessage = 'Checking if you are on the coffee club...';
-
 export default function Page() {
   const router = useRouter();
   const [digits, setDigits] = useState(defaultCountryCode);
@@ -150,15 +148,15 @@ export default function Page() {
           )}
           {!apiConfigured && <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>}
           {error && <Alert color="red" role="alert">{error}</Alert>}
-          <Button type="submit" color="#795332" loading={loading} disabled={!apiConfigured}>Continue</Button>
+          <Button type="submit" color="#795332" disabled={loading || !apiConfigured}>Continue</Button>
         </Stack>
       </Container>
       {loading && (
         <CoffeeOverlay
           stage={checkStage}
           duration={duration}
-          label={checkStage === 'success' ? 'Welcome! Getting your coffee ready...' : checkStage === 'failure' ? 'Unable to verify your number.' : checkingMessage}
-          message={checkStage === 'checking' ? checkingMessage : checkStage === 'success' ? brewingMessage : undefined}
+          label={checkStage === 'failure' ? 'Unable to verify your number.' : brewingMessage}
+          message={checkStage === 'checking' || checkStage === 'success' ? brewingMessage : undefined}
         />
       )}
       {coverStage !== 'hidden' && (

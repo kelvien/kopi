@@ -47,11 +47,12 @@ test('loads the current coffee bean at runtime instead of baking it into the HTM
 
 test('exports a gated order queue headed by the greeting', () => {
   const orders = readFileSync(new URL('orders/index.html', output), 'utf8');
-  assert.match(orders, /Checking your access and loading orders/);
+  assert.doesNotMatch(orders, /Checking your access|Refresh order queue|Active orders, oldest first/);
   assert.match(orders, /<h1 class="greeting__text">Brewing patience…<\/h1>/);
   assert.doesNotMatch(orders, /Galatians/);
-  // The queue starts fully covered, so nothing shows before the customer's order is confirmed.
+  // The coffee animation is the only loading indicator on arrival.
   assert.match(orders, /class="phone-check-overlay"[^>]*data-stage="full"/);
+  assert.match(orders, /Something is brewing/);
 });
 
 test('prerenders greetings as readable heading text', () => {
