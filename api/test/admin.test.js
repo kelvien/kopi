@@ -27,7 +27,8 @@ function memoryRepository() {
     async updateStatus(orderId, status, updatedAt, from) {
       const existing = documents.get(orderId);
       if (!existing) return undefined;
-      if (from === undefined ? existing.status === 'cancelled' : existing.status !== from) {
+      if ((from === undefined ? existing.status === 'cancelled' : existing.status !== from)
+        || existing.isCompleted === true) {
         throw Object.assign(new Error('Precondition failed.'), { code: 412 });
       }
       Object.assign(existing, { status, updatedAt });

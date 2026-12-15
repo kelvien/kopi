@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { availableLevels, beanChoices } from '../app/bean-options.js';
+import { isBeanColor } from '../api/src/bean-colors.js';
+import { availableLevels, beanAtScrollPosition, beanCardColor, beanChoices, withRandomBeanColors } from '../app/bean-options.js';
 
 const beans = {
   caffeinated: [{ id: 'peru', name: 'Peru' }, { id: 'kenya', name: 'Kenya' }],
@@ -12,6 +13,32 @@ const beans = {
     { caffeinatedBeanId: 'kenya', decafBeanId: 'mexico' },
   ],
 };
+
+test('scrolling selects the nearest visible bean or saved half-caff pair', () => {
+  const singles = beanChoices(beans, 2, {}).options;
+  assert.deepEqual(beanAtScrollPosition(singles, 49, 100), { index: 0, beanIds: { caffeinated: 'peru' } });
+  assert.deepEqual(beanAtScrollPosition(singles, 50, 100), { index: 1, beanIds: { caffeinated: 'kenya' } });
+  assert.deepEqual(beanAtScrollPosition(singles, 500, 100), { index: 1, beanIds: { caffeinated: 'kenya' } });
+
+  const blends = beanChoices(beans, 1, {}).options;
+  assert.deepEqual(beanAtScrollPosition(blends, 200, 100), {
+    index: 2, beanIds: { caffeinated: 'kenya', decaf: 'swiss' },
+  });
+});
+
+test('card colors honor saved preferences and stay stable across picker changes', () => {
+  const menu = withRandomBeanColors({
+    ...beans,
+    decaf: [{ ...beans.decaf[0], color: 'sage' }, beans.decaf[1]],
+  });
+  const fullCaff = beanChoices(menu, 2, { caffeinated: 'kenya' }).selected;
+  const color = beanCardColor(fullCaff.parts);
+  assert.ok(isBeanColor(color));
+  const noPreference = beanChoices(menu, 1, { caffeinated: 'kenya', decaf: 'mexico' }).selected;
+  const savedPreference = beanChoices(menu, 1, { caffeinated: 'kenya', decaf: 'swiss' }).selected;
+  assert.equal(beanCardColor(noPreference.parts), color);
+  assert.equal(beanCardColor(savedPreference.parts), 'sage');
+});
 
 test('offers saved half-caff pairs and submits both IDs for the selected pair', () => {
   const { options, selected } = beanChoices(beans, 1, { caffeinated: 'kenya', decaf: 'mexico' });

@@ -156,6 +156,18 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   50% { opacity: 0.55; }
 }
 
+.phone-check-overlay__dots {
+  display: inline-block;
+  font-family: monospace;
+  font-size: .6em;
+  animation: brewing-dots 1.2s steps(3, jump-none) infinite;
+}
+
+@keyframes brewing-dots {
+  from { clip-path: inset(0 66.6667% 0 0); }
+  to { clip-path: inset(0); }
+}
+
 @keyframes phone-check-wave {
   to {
     transform: translateX(-25%);
@@ -169,7 +181,8 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   }
 
   .phone-check-overlay__fill svg,
-  .phone-check-overlay__message {
+  .phone-check-overlay__message,
+  .phone-check-overlay__dots {
     animation: none;
   }
 }
@@ -183,6 +196,35 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 .app-shell__main {
   flex: 1;
   min-height: auto;
+}
+
+.order-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.order-page > :is(.app-shell, .entry-page) {
+  flex: 1;
+  min-height: 0;
+}
+
+.order-wordmark {
+  align-self: flex-start;
+  margin-block-start: var(--mantine-spacing-md);
+  margin-inline-start: var(--mantine-spacing-md);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: light-dark(#38553a, #afc7a7);
+  font: 800 1.13rem/1 Georgia, serif;
+  letter-spacing: .12em;
+}
+
+:root[data-mantine-color-scheme="dark"] .order-wordmark img {
+  padding: 3px;
+  border-radius: 8px;
+  background: #fff;
 }
 
 /* Sticky rather than fixed so mobile toolbar resizing can't leave space below it. */
@@ -220,41 +262,154 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   font-weight: 500;
 }
 
-.bean-origin {
-  color: var(--mantine-color-dark-4);
-  line-height: 1.5;
-}
-
-.bean-origin a {
-  color: var(--mantine-color-dark-7);
-}
-
 .bean-card {
+  --bean-paper: #fff6e8;
+  --bean-tint: #efd8bc;
+  --bean-ink: #5c3726;
+  --bean-line: #b98e6e;
   display: flex;
   flex-direction: column;
-  padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
-  transition: border-color 150ms ease, background-color 150ms ease;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--bean-line);
+  border-radius: var(--mantine-radius-md);
+  color: var(--bean-ink);
+  background: var(--bean-paper);
+  text-align: start;
+}
+
+[data-palette="lavender"] {
+  --bean-paper: #f9f4ff;
+  --bean-tint: #e7dcf2;
+  --bean-ink: #4f3a67;
+  --bean-line: #a795bc;
+}
+
+[data-palette="butter"] {
+  --bean-paper: #fcf7e8;
+  --bean-tint: #efdfac;
+  --bean-ink: #5d4925;
+  --bean-line: #b9a470;
+}
+
+[data-palette="rose"] {
+  --bean-paper: #fff3f2;
+  --bean-tint: #f3d8dd;
+  --bean-ink: #723d4c;
+  --bean-line: #c4949e;
+}
+
+[data-palette="peach"] {
+  --bean-paper: #fff5e6;
+  --bean-tint: #f3dbb6;
+  --bean-ink: #703e26;
+  --bean-line: #bd926b;
+}
+
+[data-palette="sage"] {
+  --bean-paper: #f2f7ec;
+  --bean-tint: #dce9d1;
+  --bean-ink: #3a5538;
+  --bean-line: #97ab88;
+}
+
+[data-palette="sky"] {
+  --bean-paper: #edf6fd;
+  --bean-tint: #cfe4f5;
+  --bean-ink: #304e67;
+  --bean-line: #8eafc8;
+}
+
+[data-palette="mint"] {
+  --bean-paper: #edf8f4;
+  --bean-tint: #ccebe0;
+  --bean-ink: #2d554c;
+  --bean-line: #8db6a8;
+}
+
+[data-palette="lilac"] {
+  --bean-paper: #f9f0f7;
+  --bean-tint: #eed8e9;
+  --bean-ink: #603e59;
+  --bean-line: #b695af;
+}
+
+[data-palette="oat"] {
+  --bean-paper: #f7f4eb;
+  --bean-tint: #e8e1cd;
+  --bean-ink: #554a36;
+  --bean-line: #b7a88a;
+}
+
+[data-palette="clay"] {
+  --bean-paper: #faf0eb;
+  --bean-tint: #efd6ca;
+  --bean-ink: #643e32;
+  --bean-line: #bf998a;
+}
+
+[data-palette="slate"] {
+  --bean-paper: #f3f5f8;
+  --bean-tint: #dce2eb;
+  --bean-ink: #414b5c;
+  --bean-line: #9ca8ba;
 }
 
 .bean-card[data-checked] {
-  border-color: #795332;
-  background-color: #f5e8dc;
+  border-color: var(--bean-ink);
+  box-shadow: inset 0 0 0 1px var(--bean-ink);
 }
 
 .bean-card:disabled {
-  cursor: not-allowed;
   opacity: 0.6;
 }
 
+.bean-card__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
 .bean-card__name {
+  min-width: 0;
+  color: #2d261e;
+  font: 700 clamp(1.2rem, 5vw, 1.7rem)/1.1 Georgia, serif;
   overflow-wrap: anywhere;
 }
 
-.bean-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+.bean-card__footer {
+  display: grid;
+  align-items: end;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.bean-card__footer[data-stamped] {
+  grid-template-columns: minmax(0, 1fr) min(45%, 8rem);
+}
+
+.bean-color-swatch {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--bean-line, #b98e6e);
+  border-radius: 50%;
+  background: var(--bean-tint, #efd8bc);
+}
+
+.bean-card__stamp {
+  grid-column: 2;
+  padding: 5px;
+  border: 2px solid currentColor;
+  border-radius: 7px;
+  outline: 1px dashed currentColor;
+  outline-offset: -5px;
+  font: 700 .76rem/1.15 ui-monospace, monospace;
+  text-align: center;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  transform: rotate(-5deg);
 }
 
 .bean-subtext {
@@ -264,47 +419,47 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 }
 
 .bean-subtext__item {
-  padding: 0 8px;
-  border: 1px solid #e6d3c1;
+  padding: 1px 7px;
+  border: 1px solid var(--bean-line);
   border-radius: 999px;
-  background-color: #fff;
-  color: #6b4a2d;
-  line-height: 1.6;
+  background: var(--bean-tint);
+  font-size: .74rem;
+  font-weight: 650;
   overflow-wrap: anywhere;
 }
 
-/* The negative margin offsets the padding that keeps focus rings from being clipped. */
-.bean-scroller {
-  container-type: inline-size;
-  margin: -4px -4px 0;
-}
-
-.bean-scroller__viewport {
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: 4px;
-}
-
 .bean-cards {
+  --bean-gap: var(--mantine-spacing-xs);
+  --bean-peek: 32px;
+  position: relative;
   display: flex;
-  gap: var(--mantine-spacing-xs);
+  gap: var(--bean-gap);
+  margin: -4px -4px 0;
   padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 4px;
+  scroll-behavior: smooth;
 }
 
-/* Cards are a little narrower than half the row so the next bean peeks in. */
+.bean-cards[data-disabled] {
+  overflow-x: hidden;
+}
+
 .bean-cards > .bean-card {
-  flex: 0 0 42cqw;
+  flex: 0 0 calc(100% - var(--bean-peek));
   scroll-snap-align: start;
 }
 
-@container (max-width: 30em) {
-  .bean-cards > .bean-card {
-    flex-basis: 78cqw;
-  }
+.bean-cards > .bean-card:last-child {
+  scroll-snap-align: end;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bean-card {
-    transition: none;
+  .bean-cards {
+    scroll-behavior: auto;
   }
 }
 

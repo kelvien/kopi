@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { Alert, Button, Container, Stack } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { checkPhone, fetchActiveOrders } from './api-client';
@@ -57,7 +58,11 @@ export default function OrderPage() {
   }, [leave, attempt]);
 
   return (
-    <>
+    <div className="order-page">
+      <div className="order-wordmark">
+        <Image src="/favicon.png" alt="" width={40} height={40} loading="eager" unoptimized />
+        <span>KOPI</span>
+      </div>
       <DevPhoneReset isAdmin={customer?.isAdmin} />
       {customer ? <OrderApp phone={customer.phone} passcode={customer.passcode} name={customer.name} /> : (
         <main className="entry-page">
@@ -79,6 +84,6 @@ export default function OrderPage() {
           message={overlayStage === 'full' ? brewingMessage : null}
         />
       )}
-    </>
+    </div>
   );
 }

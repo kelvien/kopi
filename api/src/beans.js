@@ -1,4 +1,5 @@
 import { originalGrinder } from './grinders.js';
+import { isBeanColor } from './bean-colors.js';
 
 export const currentBeanId = 'current-beans';
 export const beanType = 'bean';
@@ -72,6 +73,12 @@ export function publicBean(document) {
 
 export const maxSubtextItems = 6;
 export const maxSubtextLength = 30;
+export const maxBeanCountryLength = 60;
+
+export function beanCountry(document) {
+  const country = typeof document?.country === 'string' ? document.country.trim().replace(/\s+/g, ' ') : '';
+  return country && country.length <= maxBeanCountryLength ? country : null;
+}
 
 // Short labels shown under a bean, such as "Medium roast" or "Nutty", trimmed and without case-insensitive repeats.
 export function beanSubtext(document) {
@@ -166,7 +173,12 @@ export async function getCurrentBeans(repository) {
     jsonBody: {
       beans: Object.fromEntries(beanCaffeineTypes.map((type) => [type, availableBeans[type].flatMap((bean) => {
         const details = publicBean(bean);
-        return details ? [{ id: bean.id, ...details, subtext: beanSubtext(bean) }] : [];
+        const country = beanCountry(bean);
+        return details ? [{
+          id: bean.id, ...details, subtext: beanSubtext(bean),
+          ...(country && { country }),
+          ...(isBeanColor(bean.color) && { color: bean.color }),
+        }] : [];
       })])),
       blends: availableBeans.caffeinated.flatMap((caffeinated) => availableBeans.decaf.flatMap((decaf) => (
         savedBlendPairs.has(JSON.stringify([caffeinated.id, decaf.id]))
