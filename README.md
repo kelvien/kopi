@@ -155,17 +155,13 @@ or order statuses do not require rebuilding the site.
 
 ## App icon
 
-The squirrel-and-cup artwork in `public/kopi.png` (1254×1254, white background)
-is the source for every icon. The favicon, order-page wordmark icon, and
-general-purpose install icons (`kopi-192.png`, `kopi-512.png`) have transparent
-backgrounds. In dark mode the tab uses `favicon-dark.png`, and the wordmark
-icon gets a rounded white background. The iPhone Home Screen icon
-(`kopi-180.png`) keeps its white background because iOS masks the icon itself.
-Chrome on
-Android builds the app's launch splash screen from the manifest icon on the
-manifest's white `background_color`. `kopi-maskable-512.png` keeps the artwork
-inside the central 80% so launchers can crop it to a circle or rounded square
-without cutting anything off. The notification icon is `kopi-192.png`.
+The squirrel-in-a-cup mark in `public/kopi.png` is used for the favicon,
+order-page wordmark, and install icons. The default favicon and general-purpose
+install icons have transparent backgrounds. In dark mode the tab uses
+`favicon-dark.png` with a rounded white background, and the order-page
+wordmark icon gets the same treatment. The iPhone Home Screen icon
+(`kopi-180.png`) and Android maskable icon (`kopi-maskable-512.png`) use opaque
+white backgrounds for launcher masking. The notification icon is `kopi-192.png`.
 
 ## Creamer flavors
 
@@ -384,8 +380,9 @@ enter the opening and closing times, and click **Save hours**. Hours use Eastern
 Time (`America/New_York`) and follow daylight saving time. A closing time earlier
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
-When closed, the order page hides the form and shows the next opening in Eastern
-Time if scheduled hours are active. If the master switch is off, it just says,
+When closed, the order page hides the form, shows the Kopi squirrel napping
+at the beach, and displays the next opening in Eastern Time if scheduled hours
+are active. If the master switch is off, it says,
 "Closed for now. Back brewing soon." The API rejects new orders but allows retries
 of already-saved orders.
 
