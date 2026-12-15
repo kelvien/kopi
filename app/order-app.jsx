@@ -85,6 +85,9 @@ function BeachMug() {
   return (
     <svg width="300" viewBox="0 0 190 112" style={{ maxWidth: '100%', height: 'auto' }} aria-hidden="true" focusable="false">
       <circle cx="143" cy="35" r="13" fill="#eedab5" />
+      <path d="M100 68l22-26 12 13 18-24 30 37Z" fill="#c9d6cf" />
+      <path d="M8 68l20-20 14 11 16-15 22 24Z" fill="#d7e0d9" />
+      <path d="M152 31l-6 8 3-2 3 2 3-2 3.5 2Z" fill="#f4f1ea" />
       <g fill="none" stroke="#7b9a91" strokeWidth="1.5" strokeLinecap="round">
         <path className="beach-mug__wave" d="M127 63q6-3 12 0t12 0 12 0m-25 8q5-2 10 0t10 0" />
         <path className="beach-mug__wave beach-mug__wave--offset" d="M18 68q6-3 12 0t12 0" />
@@ -113,7 +116,10 @@ function BeachMug() {
         <ellipse cx="88" cy="61" rx="1.7" ry="1.2" fill="#5b2915" />
       </g>
       <path d="M98 65q3-4 7-2 2 3-4 5" fill="#d58647" stroke="#5b2915" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M77 39h5l-5 5h5m5-13h6l-6 6h6" fill="none" stroke="#98735a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <g fill="none" stroke="#98735a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path className="beach-mug__z" d="M77 39h5l-5 5h5" />
+        <path className="beach-mug__z beach-mug__z--late" d="M87 31h6l-6 6h6" />
+      </g>
     </svg>
   );
 }
