@@ -303,24 +303,21 @@ last matching Good size. Confirm before saving; adjustment buttons don't save
 automatically. Named (non-numeric) settings can still be typed manually.
 On grinders where lower numbers mean finer, go lower to slow a fast,
 underextracted shot, or go higher to speed up a slow, overextracted shot.
-At **Ready**, the grind used enters history even when the shot-quality slider
-is untouched. On **Ready** and **Picked up** orders, use **Edit grind**
-to correct the grind size and grinder profile without changing the
-shot rating or recorded time. If you move an order back to **Preparing** and
-change the grind size, the old rating is cleared and the new shot enters
-history when marked **Ready** again.
-**Ready** also has an optional 11-point shot-quality slider: **-5** is much too
-fast, **0** is a **Good shot**, and **+5** is much too slow. Each point away
-from the center recommends that many grind steps finer or coarser. The slider
-starts unrated; moving it to the center records a Good shot. An optional shot
-time in seconds can also be recorded. Grind history uses prior results to
+At **Ready**, the grind used enters history. The 11-point shot-quality slider
+starts at **0** (**Good shot**) and saves that rating even if you leave it
+untouched. **-5** is much too fast, **+5** is much too slow, and each point away
+from the center recommends that many grind steps finer or coarser. Use
+**Clear rating** to leave the shot unrated. An optional shot time in seconds
+can also be recorded. Grind history uses prior results to
 translate the physical direction (finer or coarser) into a numeric grind
 setting when it has enough information about how that grinder is numbered;
 otherwise it recommends physical steps without guessing a number.
-In **Past orders → Edit shot details**, admins can correct the grind size and
-profile and add or edit the shot rating in one place on a **Completed** order
-with a recorded grind. Saving updates grind history without reopening the order
-or changing its shot time or the grinder's initial size.
+Use **Edit shot details** on **Ready**, **Picked up**, or **Completed** orders
+with a recorded grind to correct the grind size, grinder profile, or shot rating.
+Saving updates grind history without changing the order's status, shot time, or
+the grinder's initial size. If you move an order back to **Preparing** and
+change the grind size, the old rating is cleared and the new shot enters
+history when marked **Ready** again.
 **Grind history** is read-only. It shows the 10 latest recorded grind sizes,
 results, and dates for that grinder and bean or exact blend, including in
 **Past orders**. Cancelled orders have no edit action for grind details.
@@ -386,21 +383,21 @@ changes made elsewhere. Customer receipt notes appear read-only under
 
 ### Coffee photos
 
-Choosing **Ready (optional photo)** on an order opens **Snap the coffee**
+Choosing **Ready (optional photo)** on an order opens **Mark coffee ready**
 before the status changes. **Take photo** opens the camera on a phone (or a
 file picker on a computer); **Upload photo** opens a picker for an existing image
 without requesting the camera. Choose
-**Save photo & mark ready**, or **Mark ready without photo** to skip the photo.
+**Mark ready with photo**, or **Mark ready** to skip the photo.
 The browser converts photos (including iPhone HEIC) to JPEG at up to 1600 pixels.
-On the order card, click **View photo** to open the full-size photo in a new tab.
-**Retake photo** or **Upload photo** replaces the order's photo.
+On the order card, click **View photo** to see the picture in a dialog without
+leaving Manage. On **Past orders**, use **Retake photo** or **Upload replacement**
+in that dialog, then click **Save photo**.
 For a picked-up order with a saved photo, **Ready (keep photo)** moves it back
 to Ready directly without opening the photo dialog or uploading a photo.
-When the photo dialog is open with an existing photo, **Keep photo & mark ready**
+When the photo dialog is open with an existing photo, **Mark ready with photo**
 also leaves the saved photo untouched.
-On the **Past orders** tab, **Add photo** (or **Replace photo**) opens the same
-photo choices with a **Save photo** action. This adds or replaces the photo
-without changing the order's status or sending a status notification.
+For a past order without a photo, **Add photo** opens the same dialog.
+Adding or replacing a photo does not change the order's status or send a status notification.
 
 Photos are stored as `{photoId}.jpg` in the `coffee-photos` Blob container in
 the Functions storage account (Azurite locally). Unlike orders, they never

@@ -6,7 +6,7 @@ import {
   Alert, Badge, Button, Card, Container, Group, Modal, Select, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
-  apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders, photoUrl,
+  apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders,
   updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus, updateAdminShotDetails, uploadAdminOrderPhoto,
 } from '../api-client';
 import CancelOrderDialog from '../cancel-order-dialog';
@@ -559,21 +559,7 @@ export default function AdminApp() {
                             </Text>
                           </Stack>
                         </Group>
-                        {order.photoId && (
-                          <Button
-                            component="a"
-                            href={photoUrl(order.photoId)}
-                            target="_blank"
-                            rel="noreferrer"
-                            size="xs"
-                            variant="light"
-                            color={coffeeBrown}
-                            style={{ alignSelf: 'flex-start' }}
-                          >
-                            View photo
-                          </Button>
-                        )}
-                        {tab === 'past' && (
+                        {(order.photoId || tab === 'past') && (
                           <Button
                             size="xs"
                             variant="light"
@@ -582,7 +568,7 @@ export default function AdminApp() {
                             style={{ alignSelf: 'flex-start' }}
                             onClick={() => setPhotoAction({ id: order.id, ready: false })}
                           >
-                            {order.photoId ? 'Replace photo' : 'Add photo'}
+                            {order.photoId ? 'View photo' : 'Add photo'}
                           </Button>
                         )}
                         {order.caffeine === 1 && order.beans.length > 0 && (
@@ -692,7 +678,7 @@ export default function AdminApp() {
       <ReadyPhotoDialog
         order={photoOrder}
         onClose={() => setPhotoAction(null)}
-        onUpload={uploadPhoto}
+        onUpload={photoAction?.ready || tab === 'past' ? uploadPhoto : undefined}
         onReady={photoAction?.ready ? markPhotoOrderReady : undefined}
         grindSize={photoGrindSize}
         saveError={error}
