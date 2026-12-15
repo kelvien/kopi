@@ -356,6 +356,63 @@ test('editing a completed shot rating preserves the shot and completion details 
   assert.deepEqual(recent, [order.shotFeedback]);
 });
 
+test('picked-up orders allow shot rating edits before receipt completion', async () => {
+  const { orders } = memoryRepositories();
+  const id = '00000000-0000-4000-8000-000000000001';
+  const at = '2020-01-01T10:02:00.000Z';
+  const order = {
+    id,
+    caffeine: 0,
+    status: 'picked-up',
+    isCompleted: false,
+    beans: { decaf: { id: 'swiss', name: 'Decaf', grindSize: 13 } },
+    createdAt: at,
+    statusHistory: [{ status: 'ready', at }],
+    grindRecord: { key: JSON.stringify([0, 'swiss']), grindSize: 13, result: 'too-fast', at },
+  };
+  await orders.create(order);
+
+  const { jsonBody: { orders: [listed] } } = await listOrders(orders);
+  assert.equal(listed.canEditShotRating, true);
+  assert.equal(listed.recordedGrindSize, 13);
+
+  const edited = await setOrderShotDetails(id, { shotScore: 0 }, orders);
+  assert.equal(edited.status, 200);
+  assert.equal(edited.jsonBody.order.isCompleted, false);
+  assert.deepEqual(edited.jsonBody.order.shotFeedback, {
+    grindSize: 13, result: 'good', shotScore: 0, shotSeconds: null, at,
+  });
+  assert.equal((await orders.read(id)).status, 'picked-up');
+});
+
+test('Ready orders allow shot rating edits without changing their status', async () => {
+  const { orders } = memoryRepositories();
+  const id = '00000000-0000-4000-8000-000000000001';
+  const at = '2020-01-01T10:02:00.000Z';
+  await orders.create({
+    id,
+    caffeine: 0,
+    status: 'ready',
+    isCompleted: false,
+    beans: { decaf: { id: 'swiss', name: 'Decaf', grindSize: 13 } },
+    createdAt: at,
+    statusHistory: [{ status: 'ready', at }],
+    grindRecord: { key: JSON.stringify([0, 'swiss']), grindSize: 13, result: 'too-fast', at },
+  });
+
+  const { jsonBody: { orders: [listed] } } = await listOrders(orders);
+  assert.equal(listed.canEditShotRating, true);
+  assert.equal(listed.recordedGrindSize, 13);
+
+  const edited = await setOrderShotDetails(id, { shotScore: 0 }, orders);
+  assert.equal(edited.status, 200);
+  assert.equal(edited.jsonBody.order.status, 'ready');
+  assert.deepEqual(edited.jsonBody.order.shotFeedback, {
+    grindSize: 13, result: 'good', shotScore: 0, shotSeconds: null, at,
+  });
+  assert.equal((await orders.read(id)).status, 'ready');
+});
+
 test('completed shot details require a recorded grind, and a concurrent edit wins', async () => {
   const { orders } = memoryRepositories();
   const id = '00000000-0000-4000-8000-000000000001';

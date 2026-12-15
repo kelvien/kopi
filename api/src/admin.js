@@ -149,7 +149,7 @@ function snapshotInitialGrind(order) {
 
 export function adminOrder(order) {
   const grindRecord = order.grindRecord ?? order.grindTrial;
-  const canEditShotRating = order.isCompleted === true && isRecordedShot(grindRecord);
+  const canEditShotRating = ['ready', 'picked-up'].includes(order.status) && isRecordedShot(grindRecord);
   return {
     id: order.id,
     number: order.number ?? null,
@@ -352,8 +352,8 @@ export async function setOrderShotDetails(id, body, repository, menu) {
   if (shotScore !== undefined && !validShotScore(shotScore)) return invalidShotScore;
   const existing = await repository.read(id.toLowerCase());
   if (!existing) return orderNotFound;
-  if (existing.isCompleted !== true) {
-    return { status: 409, jsonBody: { error: 'Only completed orders can have their shot details edited here.' } };
+  if (!['ready', 'picked-up'].includes(existing.status)) {
+    return { status: 409, jsonBody: { error: 'Shot details can only be edited on Ready or picked-up orders.' } };
   }
   const record = existing.grindRecord ?? existing.grindTrial;
   if (!isRecordedShot(record)) {
