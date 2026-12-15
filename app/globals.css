@@ -567,6 +567,22 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   .beach-mug__wave--offset {
     animation-delay: -1s;
   }
+
+  .beach-mug__tail {
+    transform-box: view-box;
+    transform-origin: 100px 62px;
+    animation: beach-tail-wag 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes beach-tail-wag {
+  from {
+    transform: rotate(-6deg);
+  }
+
+  to {
+    transform: rotate(6deg);
+  }
 }
 
 @keyframes beach-wave {
