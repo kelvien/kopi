@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, Group, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import {
-  apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, fetchShopStatus, submitOrder,
+  apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, submitOrder,
 } from './api-client';
 import { availableLevels, beanChoices, beansOfType, withRandomBeanColors } from './bean-options';
 import BeanPicker from './bean-picker';
@@ -19,8 +19,8 @@ const shopClosedMessage = 'Closed for now. Back brewing soon.';
 const messageHoldMs = 400;
 
 const coffeeOptions = [
-  { value: 'latte', label: 'Latte', composition: '1 cup of milk + espresso' },
-  { value: 'cortado', label: 'Cortado', composition: 'Half a cup of milk + espresso' },
+  { value: 'latte', label: 'Latte', composition: '1 cup of milk + double-shot espresso' },
+  { value: 'cortado', label: 'Cortado', composition: 'Half a cup of milk + double-shot espresso' },
 ];
 
 const caffeineOptions = [
@@ -113,7 +113,7 @@ function BeachMug() {
 }
 
 // passcode is the admin promo code from the phone cookie, or null.
-export default function OrderApp({ phone, passcode, name }) {
+export default function OrderApp({ phone, passcode, name, shop, refreshingShop, refreshShopStatus }) {
   const router = useRouter();
   const [coffee, setCoffee] = useState('latte');
   const [caffeine, setCaffeine] = useState(2);
@@ -128,9 +128,7 @@ export default function OrderApp({ phone, passcode, name }) {
   const [beans, setBeans] = useState(null);
   const [beanSelection, setBeanSelection] = useState({ caffeinated: '', decaf: '' });
   const [orderError, setOrderError] = useState('');
-  const [shopStatus, setShopStatus] = useState(null);
-  const shopOpen = shopStatus?.open;
-  const [shopStatusError, setShopStatusError] = useState('');
+  const shopOpen = shop?.status?.open;
   // The customer's own active order or uncompleted pickup receipt blocks another order.
   const [activeOrder, setActiveOrder] = useState(null);
   const pendingRequest = useRef(null);
@@ -161,32 +159,12 @@ export default function OrderApp({ phone, passcode, name }) {
     }
   }, []);
 
-  const loadShopStatus = useCallback(async (signal) => {
-    setShopStatusError('');
-    try {
-      const status = await fetchShopStatus(signal);
-      if (!signal?.aborted) setShopStatus(status);
-    } catch (error) {
-      if (!signal?.aborted) {
-        setShopStatus(null);
-        setShopStatusError(error.message);
-      }
-    }
-  }, []);
-
   useEffect(() => {
     if (!apiConfigured) return;
     const controller = new AbortController();
     loadFlavors(controller.signal);
     return () => controller.abort();
   }, [loadFlavors]);
-
-  useEffect(() => {
-    if (!apiConfigured) return;
-    const controller = new AbortController();
-    loadShopStatus(controller.signal);
-    return () => controller.abort();
-  }, [loadShopStatus]);
 
   const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, passcode, signal).then(({ customerOrder }) => {
     if (!signal?.aborted) setActiveOrder(customerOrder);
@@ -246,7 +224,7 @@ export default function OrderApp({ phone, passcode, name }) {
       setOrderError(rejected ? error.message : `${error.message} If the result is uncertain, retry without changing the order to avoid duplicates.`);
       if (error.status === 409) {
         checkActiveOrder();
-        loadShopStatus();
+        refreshShopStatus();
       }
       setOrderStage('idle');
       submitting.current = false;
@@ -264,6 +242,8 @@ export default function OrderApp({ phone, passcode, name }) {
     </header>
   );
 
+  if (apiConfigured && !shop) return null;
+
   if (shopOpen !== true) {
     return (
       <AppShell className="app-shell" padding="md">
@@ -273,22 +253,20 @@ export default function OrderApp({ phone, passcode, name }) {
               {heading}
               {!apiConfigured ? (
                 <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>
-              ) : shopStatusError ? (
+              ) : 'error' in shop ? (
                 <Alert color="red" role="alert">
                   <Stack gap="xs" align="flex-start">
-                    Could not check whether the shop is open: {shopStatusError}
-                    <Button size="xs" variant="light" color={coffeeBrown} onClick={() => loadShopStatus()}>
+                    Could not check whether the shop is open: {shop.error}
+                    <Button size="xs" variant="light" color={coffeeBrown} loading={refreshingShop} onClick={refreshShopStatus}>
                       Retry shop status
                     </Button>
                   </Stack>
                 </Alert>
-              ) : shopOpen === false ? (
+              ) : (
                 <Stack gap="sm">
-                  <Alert color="yellow" role="status"><strong>{shopStatus.message ?? shopClosedMessage}</strong></Alert>
+                  <Alert color="yellow" role="status"><strong>{shop.status.message ?? shopClosedMessage}</strong></Alert>
                   <Group justify="center"><BeachMug /></Group>
                 </Stack>
-              ) : (
-                <Text size="sm" c="dimmed" role="status">Checking whether the shop is open...</Text>
               )}
             </Stack>
           </Container>

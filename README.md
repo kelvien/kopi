@@ -11,13 +11,12 @@ customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
 redirect to `/`.
 While the API checks the number, a full-screen latte wave with a waving white
-foam layer directly on the coffee fills halfway with "Checking if you are on
-the coffee club...", held for at least an extra second so it can be read.
-The message rides up with the coffee instead of appearing after it.
-It drains on failure or rises to about 80% with "Something is brewing" before
-opening the order page on success. The brewing message repeats one to three
-dots, or shows three steady dots with reduced motion. The foam overlaps the
-coffee without a seam.
+foam layer directly on the coffee fills halfway with "Something is brewing",
+held for at least an extra second so it can be read. The message rides up with
+the coffee. On failure the wave drains and the form shows the error; on success
+it rises to about 80% before opening the order page. The brewing message repeats
+one to three dots, or shows three steady dots with reduced motion. The foam
+overlaps the coffee without a seam.
 Full-screen fill and drain movements
 share a 1-second duration across phone checks, order submission, and page transitions.
 Reduced-motion preferences skip the animated movement.
@@ -120,9 +119,10 @@ characters replaced by `*` (`Alex` becomes `Al**`); longer names show only
 their last three characters (`Christoph` becomes `******oph`). The bold sans-serif
 greeting reads "Brewing patience…" for active orders. On receipts it reads
 "Your patience is strong. Your coffee will be, too." The page opens fully
-covered by the coffee overlay ("Something is brewing") and only drains once
-the customer's order is confirmed; any redirect away refills it first, so the
-list never flashes on screen. The list loads once when the page opens
+covered by the coffee overlay ("Something is brewing") while it checks access
+and loads the queue. The overlay then drains to show the queue, receipt, or
+an error. Any redirect away keeps or refills the cover so the list never
+flashes on screen. The list loads once when the page opens
 and updates only when the **Refresh order queue** button at the top is tapped. Each load
 checks the caller's phone against the allow-list. Only customers with an order
 in progress or an uncompleted picked-up order can open the page; anyone else,
