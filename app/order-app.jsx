@@ -95,19 +95,23 @@ function BeachMug() {
         <path d="M37 53q8-14 23-11 15 2 20 18-8-6-15-2-6-5-14-2-7-4-14-3Z" fill="#e1e9dd" />
         <path d="M51 56q3-9 9-14 5 7 5 16" fill="none" />
       </g>
-      <g stroke="#627568" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M114 63h6a8 8 0 0 1 0 16h-9" fill="none" />
-        <path d="M77 58h39l-3 21c-1 7-7 11-16 11s-15-4-16-11Z" fill="#faf6eb" />
-        <ellipse cx="96.5" cy="58" rx="19.5" ry="6" fill="#c6a889" />
+      <g stroke="#5b2915" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M116 69c13-6 15 11-4 14" fill="none" />
+        <path d="M73 63h46c-2 22-9 29-23 29S75 85 73 63Z" fill="#fbeacb" />
+        <ellipse cx="96" cy="63" rx="23" ry="7" fill="#fbeacb" />
       </g>
-      <path d="M86 46c-5-5 4-8 0-14m11 15c-7-7 6-12 0-20m10 19c-4-4 5-8 1-13" fill="none" stroke="#71877a" strokeWidth="1.5" strokeLinecap="round" />
-      <g transform="rotate(-5 97 71)" fill="#3e554c">
-        <path d="M93 70q4-3 8 0" fill="none" stroke="#3e554c" strokeWidth="1.5" />
-        <rect x="82" y="65" width="13" height="10" rx="4" />
-        <rect x="99" y="65" width="13" height="10" rx="4" />
-        <path d="m85 70 3-2m14 2 3-2" fill="none" stroke="#c3d0c4" strokeWidth="1.25" strokeLinecap="round" />
+      <path d="M96 60c12-6 6-15 10-25 4-11 20-12 25-2 6 11-8 20-14 12 1 10-4 16-12 19Z" fill="#5b2915" />
+      <path d="M106 58c7-8 1-15 7-22 4-5 12-4 14 2 1 4-2 6-5 5 1-3-3-5-5-2-3 4 0 12-11 17Z" fill="#d58647" />
+      <path d="M90 62c-1-8 5-14 12-13 8 1 12 8 11 15-6 2-17 2-23-2Z" fill="#bc6b37" stroke="#5b2915" strokeWidth="2" />
+      <g transform="rotate(-14 88 58)">
+        <path d="M76 53c-3-10 4-14 9-5m6 0c4-8 11-6 9 5" fill="#d58647" stroke="#5b2915" strokeWidth="2" strokeLinejoin="round" />
+        <ellipse cx="88" cy="58" rx="15" ry="10" fill="#5b2915" />
+        <path d="M75 59c3-6 9-7 13-2 4-5 10-4 13 2 0 9-26 10-26 0Z" fill="#fff1d2" />
+        <path d="M79 58q2 3 5 1m8 0q3 2 5-1" fill="none" stroke="#5b2915" strokeWidth="1.5" strokeLinecap="round" />
+        <ellipse cx="88" cy="61" rx="1.7" ry="1.2" fill="#5b2915" />
       </g>
-      <path d="M93 79q5 5 10-1" fill="none" stroke="#627568" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M98 65q3-4 7-2 2 3-4 5" fill="#d58647" stroke="#5b2915" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M77 39h5l-5 5h5m5-13h6l-6 6h6" fill="none" stroke="#98735a" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
