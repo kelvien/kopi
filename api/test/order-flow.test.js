@@ -143,7 +143,7 @@ test('switching grinders restores profile-specific defaults and shots without re
   assert.equal((await orders.read(old)).grindTrial.grindSize, 14);
 });
 
-test('completed orders can return to Ready or be cancelled without reviving a second active order', async () => {
+test('completed orders cannot be cancelled or moved back to an earlier status', async () => {
   const { orders, menu } = memoryRepositories();
   const id = '00000000-0000-4000-8000-000000000001';
   const nextId = '00000000-0000-4000-8000-000000000002';
@@ -152,42 +152,28 @@ test('completed orders can return to Ready or be cancelled without reviving a se
     { requestId, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null },
     orders, find, undefined, undefined, menu,
   );
-  const restore = { status: 'ready', from: 'picked-up', fromCompleted: true };
-  const change = (body) => updateOrderStatus(id, body, orders, undefined, menu);
+  const change = (body) => updateOrderStatus(id, body, orders);
 
   assert.equal((await place(id)).status, 201);
   assert.equal((await change({ status: 'picked-up' })).status, 200);
   assert.equal((await completeOrder(id, orders)).status, 200);
-  assert.equal((await change({ status: 'ready', from: 'picked-up' })).status, 409);
+  const snapshot = structuredClone(await orders.read(id));
 
-  const [restored, next] = await Promise.all([change(restore), place(nextId)]);
-  assert.ok(
-    (restored.status === 200 && next.status === 409) || (restored.status === 409 && next.status === 201),
-    `Unexpected correction and reorder statuses: ${restored.status}, ${next.status}`,
-  );
-  if (next.status === 201) {
-    assert.equal((await orders.read(id)).isCompleted, true);
-    await updateOrderStatus(nextId, { status: 'cancelled' }, orders);
-    assert.equal((await change(restore)).status, 200);
-  } else {
-    assert.equal(restored.status, 200);
+  for (const body of [
+    { status: 'cancelled' },
+    { status: 'cancelled', from: 'picked-up' },
+    { status: 'cancelled', from: 'picked-up', fromCompleted: true },
+    { status: 'ready', from: 'picked-up' },
+    { status: 'ready', from: 'picked-up', fromCompleted: true },
+    { status: 'picked-up', from: 'picked-up', fromCompleted: true },
+    { status: 'ready' },
+  ]) {
+    const response = await change(body);
+    assert.equal(response.status, 409);
+    assert.match(response.jsonBody.error, /Completed orders cannot be changed or cancelled/);
   }
-  assert.equal((await orders.read(id)).status, 'ready');
-  assert.equal((await orders.read(id)).isCompleted, false);
-  assert.equal((await change({ status: 'picked-up', from: 'ready' })).status, 200);
-  assert.equal((await completeOrder(id, orders)).status, 200);
-  const undone = await change({ ...restore, status: 'picked-up' });
-  assert.equal(undone.jsonBody.order.status, 'picked-up');
-  assert.equal(undone.jsonBody.order.isCompleted, false);
-  assert.equal((await orders.read(id)).statusHistory.at(-1).status, 'completion-undone');
-  assert.equal((await completeOrder(id, orders)).status, 200);
-  assert.equal((await place('00000000-0000-4000-8000-000000000003')).status, 201);
-  assert.equal((await change(restore)).status, 409);
-  const cancelled = await change({ ...restore, status: 'cancelled' });
-  assert.equal(cancelled.status, 200);
-  assert.equal(cancelled.jsonBody.order.status, 'cancelled');
-  assert.equal(cancelled.jsonBody.order.isCompleted, false);
-  assert.deepEqual((await orders.read(id)).statusHistory.slice(-2).map(({ status }) => status), ['completed', 'cancelled']);
+  assert.deepEqual(await orders.read(id), snapshot);
+  assert.equal((await place(nextId)).status, 201);
 });
 
 test('recent grind results merge current and legacy records and are limited to the latest ten', async () => {

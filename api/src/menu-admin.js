@@ -1,11 +1,12 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
 import { orderCounterId } from './orders.js';
 import { creamerType, publicCreamer } from './creamers.js';
+import { isBeanColor } from './bean-colors.js';
 import { readShopSettings, shopStatusId } from './shop.js';
 import { originalGrinder, readGrinders, resolveGrinder, unknownGrinder } from './grinders.js';
 import {
-  beanCaffeine, beanCaffeineTypes, beanInitialGrindSize, beanSubtext, beanType, blendId, blendInitialGrindSize,
-  blendType, currentBeanId, currentBeanIds, legacyGrindKeys, maxSubtextLength, maxSubtextItems,
+  beanCaffeine, beanCaffeineTypes, beanCountry, beanInitialGrindSize, beanSubtext, beanType, blendId, blendInitialGrindSize,
+  blendType, currentBeanId, currentBeanIds, legacyGrindKeys, maxBeanCountryLength, maxSubtextLength, maxSubtextItems,
 } from './beans.js';
 
 
@@ -26,6 +27,8 @@ function adminBean(document, grinderId) {
     id: document.id,
     name: document.name ?? '',
     url: document.url ?? null,
+    country: beanCountry(document),
+    color: isBeanColor(document.color) ? document.color : null,
     subtext: beanSubtext(document),
     // null until an admin chooses the type; until then the bean counts as caffeinated.
     caffeine: beanCaffeineTypes.includes(document.caffeine) ? document.caffeine : null,
@@ -67,6 +70,14 @@ export function validateBean(body) {
   if (!beanCaffeineTypes.includes(body.caffeine)) return { error: 'Choose whether the bean is caffeinated or decaf.' };
   const { value: initialGrindSize, error } = parseInitialGrindSize(body);
   if (error) return { error };
+  const country = beanCountry(body);
+  if (body.country != null && (typeof body.country !== 'string' || (!country && body.country.trim()))) {
+    return { error: `Country of origin must be text of at most ${maxBeanCountryLength} characters.` };
+  }
+  const color = body.color === '' ? null : body.color;
+  if (color != null && !isBeanColor(color)) {
+    return { error: 'Choose a soft card color or leave it unset for a random color.' };
+  }
   // Omitted subtext keeps the saved items; null or [] clears them.
   let subtext;
   if (body.subtext !== undefined) {
@@ -77,7 +88,12 @@ export function validateBean(body) {
     }
     subtext = beanSubtext({ subtext: items });
   }
-  return { bean: { name, url, caffeine: body.caffeine, initialGrindSize, ...(subtext && { subtext }) } };
+  return { bean: {
+    name, url, caffeine: body.caffeine, initialGrindSize,
+    ...(body.country !== undefined && { country }),
+    ...(color !== undefined && { color }),
+    ...(subtext && { subtext }),
+  } };
 }
 
 // Grind sizes are optional numbers or short text; numeric text is saved as a number.

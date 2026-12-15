@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findCustomer } from '../src/allowed-phones.js';
-import { loadOrderBeans } from '../src/beans.js';
+import { getCurrentBeans, loadOrderBeans } from '../src/beans.js';
 import {
   addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
   setBeanGrindSize,
@@ -42,6 +42,41 @@ test('saves bean subtext, keeps it when omitted, and rejects long lists or items
     assert.equal((await updateBean('kenya', { name: 'Kenya', caffeine: 'caffeinated', subtext }, menu)).status, 400);
   }
   assert.deepEqual((await menu.read('kenya')).subtext, []);
+});
+
+test('publishes the optional country for a current bean without changing order snapshots', async () => {
+  const menu = menuRepository();
+  const draft = { name: 'House Espresso', caffeine: 'caffeinated' };
+  const { jsonBody: { bean } } = await createBean({ ...draft, country: '  Costa   Rica  ' }, menu);
+  await setCurrentBean({ beanId: bean.id, caffeine: draft.caffeine }, menu);
+  const publicBean = async () => (await getCurrentBeans(menu)).jsonBody.beans.caffeinated[0];
+
+  assert.equal(bean.country, 'Costa Rica');
+  assert.equal((await publicBean()).country, 'Costa Rica');
+  assert.equal((await loadOrderBeans(menu, 2)).beans.caffeinated.country, undefined);
+  assert.equal((await updateBean(bean.id, draft, menu)).jsonBody.bean.country, 'Costa Rica');
+  for (const country of [123, 'x'.repeat(61)]) {
+    assert.equal((await updateBean(bean.id, { ...draft, country }, menu)).status, 400);
+  }
+  assert.equal((await updateBean(bean.id, { ...draft, country: '' }, menu)).jsonBody.bean.country, null);
+  assert.equal(Object.hasOwn(await publicBean(), 'country'), false);
+});
+
+test('saves and publishes only soft bean colors and allows returning to a random color', async () => {
+  const menu = menuRepository();
+  const draft = { name: 'House Espresso', caffeine: 'caffeinated' };
+  const { jsonBody: { bean } } = await createBean({ ...draft, color: 'lavender' }, menu);
+  await setCurrentBean({ beanId: bean.id, caffeine: draft.caffeine }, menu);
+  const current = async () => (await getCurrentBeans(menu)).jsonBody.beans.caffeinated[0];
+
+  assert.equal(bean.color, 'lavender');
+  assert.equal((await current()).color, 'lavender');
+  assert.equal((await loadOrderBeans(menu, 2)).beans.caffeinated.color, undefined);
+  assert.equal((await updateBean(bean.id, draft, menu)).jsonBody.bean.color, 'lavender');
+  assert.equal((await updateBean(bean.id, { ...draft, color: '#ff0000' }, menu)).status, 400);
+  assert.equal((await current()).color, 'lavender');
+  assert.equal((await updateBean(bean.id, { ...draft, color: '' }, menu)).jsonBody.bean.color, null);
+  assert.equal(Object.hasOwn(await current(), 'color'), false);
 });
 
 test('updates the initial bean grind for future orders without setting their actual grind', async () => {

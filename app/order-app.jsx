@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Alert, AppShell, Button, Checkbox, Container, Group, NativeSelect, Radio, ScrollArea, SegmentedControl, SimpleGrid, Slider, Stack, Text } from '@mantine/core';
+import { Alert, AppShell, Button, Checkbox, Container, Group, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import {
   apiConfigured, fetchActiveOrders, fetchAvailableCreamers, fetchCurrentBeans, fetchShopStatus, submitOrder,
 } from './api-client';
-import { availableLevels, beanChoices, beansOfType } from './bean-options';
+import { availableLevels, beanChoices, beansOfType, withRandomBeanColors } from './bean-options';
+import BeanPicker from './bean-picker';
 import { creamerLabel, selectedCreamerId } from './creamer-options';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
@@ -28,107 +29,6 @@ const caffeineOptions = [
   { label: '100%', valueText: '100% caffeine', emoji: '🤪' },
 ];
 const caffeineMarks = caffeineOptions.map((_, value) => ({ value }));
-function BeanName({ bean }) {
-  return bean.url ? <a href={bean.url} target="_blank" rel="noreferrer">{bean.name}</a> : bean.name;
-}
-
-function subtextOf(bean) {
-  return Array.isArray(bean?.subtext) ? bean.subtext.filter((item) => typeof item === 'string' && item) : [];
-}
-
-// A bean on one line, such as "Peru (Medium roast, Nutty)".
-function BeanLine({ bean }) {
-  const subtext = subtextOf(bean);
-  return (
-    <>
-      <BeanName bean={bean} />
-      {subtext.length > 0 && <Text span inherit c="dimmed"> ({subtext.join(', ')})</Text>}
-    </>
-  );
-}
-
-function BeanCard({ option, checked, disabled, onSelect }) {
-  const subtext = option.parts.length === 1 ? subtextOf(option.parts[0]) : [];
-  return (
-    <Radio.Card
-      className="bean-card"
-      radius="md"
-      name="coffee-beans"
-      value={option.id}
-      checked={checked}
-      disabled={disabled}
-      onClick={onSelect}
-      aria-label={[option.name, ...subtext].join(', ')}
-    >
-      <Group wrap="nowrap" gap="sm" align="flex-start">
-        <Radio.Indicator color={coffeeBrown} mt={1} />
-        <span className="bean-card__body">
-          <Text component="span" className="bean-card__name order-label">{option.name}</Text>
-          {subtext.length > 0 && (
-            <span className="bean-subtext">
-              {subtext.map((item) => <span key={item} className="bean-subtext__item order-label">{item}</span>)}
-            </span>
-          )}
-        </span>
-      </Group>
-    </Radio.Card>
-  );
-}
-
-function BeanPicker({ options, selected, heading, disabled, onSelect }) {
-  if (!selected) return null;
-  const [bean, decaf] = selected.parts;
-  if (options.length === 1) {
-    return (
-      <Text className="bean-origin order-label">
-        <Text span inherit c="var(--mantine-color-text)">{heading}:</Text>{' '}
-        {decaf ? <><BeanName bean={bean} /> + <BeanName bean={decaf} /></> : <BeanLine bean={bean} />}
-      </Text>
-    );
-  }
-
-  const cards = options.map((option) => (
-    <BeanCard
-      key={option.id}
-      option={option}
-      checked={option.id === selected.id}
-      disabled={disabled}
-      onSelect={() => onSelect(option.beanIds)}
-    />
-  ));
-  const linkedBeans = selected.parts.filter((part) => part.url);
-  return (
-    <Stack gap="xs">
-      <Text className="order-label">{heading}</Text>
-      {options.length > 2 ? (
-        <ScrollArea
-          type="auto"
-          scrollbars="x"
-          offsetScrollbars="x"
-          scrollbarSize={6}
-          scrollFade="x"
-          className="bean-scroller"
-          classNames={{ viewport: 'bean-scroller__viewport' }}
-        >
-          <div role="radiogroup" aria-label={heading} className="bean-cards">{cards}</div>
-        </ScrollArea>
-      ) : (
-        <SimpleGrid role="radiogroup" aria-label={heading} cols={{ base: 1, xs: 2 }} spacing="xs">{cards}</SimpleGrid>
-      )}
-      {decaf ? linkedBeans.length > 0 && (
-        <Text className="order-label">
-          Learn more: {linkedBeans.map((part, index) => (
-            <span key={index}>{index > 0 && ' + '}<BeanName bean={part} /></span>
-          ))}
-        </Text>
-      ) : bean.url && (
-        <Text className="order-label">
-          <a href={bean.url} target="_blank" rel="noreferrer">Learn more about your coffee beans</a>
-        </Text>
-      )}
-    </Stack>
-  );
-}
 
 const creamerAmounts = [
   { value: 25, emoji: '🍯🤏' },
@@ -305,7 +205,7 @@ export default function OrderApp({ phone, passcode, name }) {
     const controller = new AbortController();
     // The bean line stays hidden, and every level stays open, if beans can't be loaded.
     fetchCurrentBeans(controller.signal).then((current) => {
-      setBeans(current);
+      setBeans(withRandomBeanColors(current));
       setBeanSelection((selected) => Object.fromEntries(['caffeinated', 'decaf'].map((type) => {
         const options = beansOfType(current, type);
         const id = options.some((bean) => bean.id === selected[type]) ? selected[type] : options[0]?.id ?? '';
@@ -368,7 +268,7 @@ export default function OrderApp({ phone, passcode, name }) {
     return (
       <AppShell className="app-shell" padding="md">
         <AppShell.Main className="app-shell__main">
-          <Container size="xs" py="xl">
+          <Container size="xs" pb="xl">
             <Stack gap="lg">
               {heading}
               {!apiConfigured ? (
@@ -400,7 +300,7 @@ export default function OrderApp({ phone, passcode, name }) {
   return (
     <AppShell className="app-shell" padding="md">
       <AppShell.Main className="app-shell__main">
-        <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" py="xl">
+        <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" pb="xl">
           <Stack gap="lg">
             {heading}
             {activeOrder && (
@@ -493,6 +393,7 @@ export default function OrderApp({ phone, passcode, name }) {
               </div>
             </Stack>
             <BeanPicker
+              key={caffeine}
               options={beanOptions}
               selected={selectedBean}
               heading={caffeine === 1 ? 'Blended coffee beans' : 'Coffee beans'}

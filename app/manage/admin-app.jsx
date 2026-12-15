@@ -16,50 +16,16 @@ import ShotRatingInput from './shot-rating-input';
 import { shotResultLabels, shotScoreLabel } from './grind-size';
 import GrindHistory, { useGrindHistory } from './grind-history';
 import GrindSizeInput from './grind-size-input';
+import { actionsFor, coffeeBrown, statuses } from './order-actions';
 import DevPhoneReset from '../dev-phone-reset';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import { describeCreamer } from '../orders/describe-order';
 
-const coffeeBrown = '#795332';
-const statuses = [
-  { value: 'received', label: 'Received', color: 'gray' },
-  { value: 'preparing', label: 'Preparing', color: 'orange' },
-  { value: 'ready', label: 'Ready', color: 'green' },
-  { value: 'picked-up', label: 'Picked up', color: 'blue' },
-  { value: 'cancelled', label: 'Cancelled', color: 'red' },
-];
-const flow = ['received', 'preparing', 'ready', 'picked-up'];
 const maxNoteLength = 500;
 const orderTabs = {
   current: { label: 'Current order', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
   past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders in the last 30 days.', newestFirst: true },
 };
-const actionLabelOf = (value) => value === 'ready'
-  ? 'Ready (optional photo)'
-  : statuses.find((option) => option.value === value)?.label ?? value;
-
-// Buttons for moving an order one step back or forward, or cancelling it.
-function actionsFor(order) {
-  const { status } = order;
-  if (status === 'cancelled') return [{ status: 'received', label: 'Reopen', variant: 'default' }];
-  const index = flow.indexOf(status);
-  const actions = [];
-  if (status === 'picked-up' && order.isCompleted) {
-    actions.push({ status: 'picked-up', label: 'Undo completion', variant: 'default' });
-  }
-  if (index > 0) {
-    const previous = flow[index - 1];
-    const keepPhoto = previous === 'ready' && !!order.photoId;
-    actions.push({
-      status: previous, label: `← ${keepPhoto ? 'Ready (keep photo)' : actionLabelOf(previous)}`, variant: 'default', keepPhoto,
-    });
-  }
-  if (index >= 0 && index < flow.length - 1) {
-    actions.push({ status: flow[index + 1], label: `${actionLabelOf(flow[index + 1])} →`, variant: 'filled', color: coffeeBrown });
-  }
-  actions.push({ status: 'cancelled', label: 'Cancel', variant: 'light', color: 'red' });
-  return actions;
-}
 
 const coffees = { latte: 'Latte', cortado: 'Cortado' };
 const caffeineLevels = ['Decaf', '50% caffeine', '100% caffeine'];
@@ -397,18 +363,18 @@ export default function AdminApp() {
     return () => controller.abort();
   }, [admin, load]);
 
-  async function changeStatus(id, status, previous = orders?.find((order) => order.id === id)) {
-    return saveOrder(id, () => updateAdminOrderStatus(admin, id, status, previous?.status, { fromCompleted: previous?.isCompleted }));
+  async function changeStatus(id, status, from = orders?.find((order) => order.id === id)?.status) {
+    return saveOrder(id, () => updateAdminOrderStatus(admin, id, status, from));
   }
 
   async function confirmPreparingGrind(grindSize, grinderId) {
     if (!preparingOrder) return false;
-    const { id, caffeine } = preparingOrder;
+    const { id, caffeine, status } = preparingOrder;
     const updateGrind = caffeine === 1
       ? () => updateAdminHalfCaffGrind(admin, id, grindSize, grinderId)
       : () => updateAdminOrderGrind(admin, id, grindSize, grinderId);
     if (!await saveOrder(id, updateGrind)) return false;
-    const started = await changeStatus(id, 'preparing', preparingOrder);
+    const started = await changeStatus(id, 'preparing', status);
     if (started) setPreparingOrderId(null);
     return started;
   }
@@ -429,7 +395,7 @@ export default function AdminApp() {
   function confirmCancellation() {
     if (!orderToCancel) return;
     setOrderToCancel(null);
-    changeStatus(orderToCancel.id, 'cancelled', orderToCancel);
+    changeStatus(orderToCancel.id, 'cancelled', orderToCancel.status);
   }
 
   // Errors are shown in the photo dialog; returns false if admin access was removed.
@@ -456,7 +422,6 @@ export default function AdminApp() {
       shotSeconds,
       preparedGrindSize: photoGrindSize ?? undefined,
       preparedGrinderId: photoGrindSize != null ? photoOrder.grinder?.id : undefined,
-      fromCompleted: photoOrder.isCompleted,
     }));
     if (markedReady) setPhotoAction(null);
     return markedReady;
@@ -526,6 +491,8 @@ export default function AdminApp() {
                 {visibleOrders.map((order) => {
                   const status = statuses.find((option) => option.value === order.status);
                   const canEditShot = order.recordedGrindSize != null;
+                  const actions = actionsFor(order);
+                  const canComplete = order.status === 'picked-up' && order.isCompleted === false;
                   return (
                     <Card key={order.id} withBorder padding="md">
                       <Stack gap="sm">
@@ -622,42 +589,44 @@ export default function AdminApp() {
                             <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{order.customerNote}</Text>
                           </Stack>
                         )}
-                        <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
-                          {actionsFor(order).map((action) => (
-                            <Button
-                              key={action.status}
-                              size="xs"
-                              variant={action.variant}
-                              color={action.color}
-                              disabled={saving[order.id]}
-                              onClick={() => {
-                                if (action.status === 'cancelled') setOrderToCancel(order);
-                                else if (action.status === 'preparing' && order.status === 'received'
-                                  && (order.caffeine === 1 ? order.beans.length > 0 : orderBean(order))) {
-                                  setError('');
-                                  setPreparingOrderId(order.id);
-                                }
-                                else if (action.status === 'ready' && !action.keepPhoto) {
-                                  setError('');
-                                  setPhotoAction({ id: order.id, ready: true });
-                                }
-                                else changeStatus(order.id, action.status);
-                              }}
-                            >
-                              {action.label}
-                            </Button>
-                          ))}
-                          {order.status === 'picked-up' && order.isCompleted === false && (
-                            <Button
-                              size="xs"
-                              color={coffeeBrown}
-                              disabled={saving[order.id]}
-                              onClick={() => saveOrder(order.id, () => completeAdminOrder(admin, order.id))}
-                            >
-                              Complete order
-                            </Button>
-                          )}
-                        </Group>
+                        {(actions.length > 0 || canComplete) && (
+                          <Group gap="xs" aria-label={`Change status for ${order.name}'s order`} role="group">
+                            {actions.map((action) => (
+                              <Button
+                                key={action.status}
+                                size="xs"
+                                variant={action.variant}
+                                color={action.color}
+                                disabled={saving[order.id]}
+                                onClick={() => {
+                                  if (action.status === 'cancelled') setOrderToCancel(order);
+                                  else if (action.status === 'preparing' && order.status === 'received'
+                                    && (order.caffeine === 1 ? order.beans.length > 0 : orderBean(order))) {
+                                    setError('');
+                                    setPreparingOrderId(order.id);
+                                  }
+                                  else if (action.status === 'ready' && !action.keepPhoto) {
+                                    setError('');
+                                    setPhotoAction({ id: order.id, ready: true });
+                                  }
+                                  else changeStatus(order.id, action.status);
+                                }}
+                              >
+                                {action.label}
+                              </Button>
+                            ))}
+                            {canComplete && (
+                              <Button
+                                size="xs"
+                                color={coffeeBrown}
+                                disabled={saving[order.id]}
+                                onClick={() => saveOrder(order.id, () => completeAdminOrder(admin, order.id))}
+                              >
+                                Complete order
+                              </Button>
+                            )}
+                          </Group>
+                        )}
                       </Stack>
                     </Card>
                   );

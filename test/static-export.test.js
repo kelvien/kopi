@@ -24,6 +24,7 @@ test('exports the phone entry page at /start/ and the gated order page at /', ()
   assert.doesNotMatch(html, /\bid="order-form"/);
   assert.doesNotMatch(html, /Public order queue|Recent orders/);
   const order = readFileSync(new URL('index.html', output), 'utf8');
+  assert.match(order, /<div class="order-wordmark"><img\b(?=[^>]*\balt="")(?=[^>]*\bsrc="\/favicon\.png")[^>]*><span>KOPI<\/span><\/div>/);
   assert.match(order, /Checking phone number/);
   assert.doesNotMatch(order, /name="name"|name="phone"/);
   assert.doesNotMatch(order, /Clear phone cookie/);
@@ -75,6 +76,11 @@ test('exports the same slower coffee transition on every covered page', () => {
   }
 });
 
+test('prerenders the brewing dots without adding them to the announced message', () => {
+  const order = readFileSync(new URL('index.html', output), 'utf8');
+  assert.match(order, /Something is brewing<span class="phone-check-overlay__dots" aria-hidden="true">\.\.\.<\/span>/);
+});
+
 test('exports a non-indexed admin page that checks the saved phone for admin access', () => {
   const admin = readFileSync(new URL('manage/index.html', output), 'utf8');
   assert.match(admin, /<meta name="robots" content="noindex, nofollow"/);
@@ -86,9 +92,11 @@ test('exports a non-indexed admin page that checks the saved phone for admin acc
 test('exports referenced scripts, styles, and favicon', () => {
   const favicon = html.match(/<link\b[^>]*\brel="icon"[^>]*\bhref="([^"]+)"/)?.[1];
   assert.ok(favicon?.startsWith('/'), 'Missing favicon link');
+  const darkFavicon = html.match(/<link\b(?=[^>]*\brel="icon")(?=[^>]*\bmedia="\(prefers-color-scheme: dark\)")(?=[^>]*\bhref="([^"]+)")[^>]*>/)?.[1];
+  assert.equal(darkFavicon, '/favicon-dark.png');
   const assets = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
     .map(([, path]) => path)
-    .filter((path) => path.startsWith('/_next/') || path === favicon);
+    .filter((path) => path.startsWith('/_next/') || path === favicon || path === darkFavicon);
   assert.ok(assets.some((path) => path.endsWith('.js')));
   assert.ok(assets.some((path) => path.endsWith('.css')));
   assert.ok(assets.includes(favicon));

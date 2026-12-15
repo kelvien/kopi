@@ -114,7 +114,12 @@ export default function CoffeeOverlay({ stage, duration, label, message }) {
           <path className="phone-check-overlay__coffee" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V24H0Z" />
           <path className="phone-check-overlay__foam" d="M0 4q7.5-3 15 0t15 0t15 0t15 0t15 0t15 0t15 0t15 0V11q-7.5 2-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0t-15 0Z" />
         </svg>
-        {message && <p className="phone-check-overlay__message">{message}</p>}
+        {message && (
+          <p className="phone-check-overlay__message">
+            {message}
+            {message === brewingMessage && <span className="phone-check-overlay__dots" aria-hidden="true">...</span>}
+          </p>
+        )}
       </div>
       {!message && <VisuallyHidden>{label}</VisuallyHidden>}
     </div>

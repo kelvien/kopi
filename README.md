@@ -15,7 +15,9 @@ foam layer directly on the coffee fills halfway with "Checking if you are on
 the coffee club...", held for at least an extra second so it can be read.
 The message rides up with the coffee instead of appearing after it.
 It drains on failure or rises to about 80% with "Something is brewing" before
-opening the order page on success. The foam overlaps the coffee without a seam.
+opening the order page on success. The brewing message repeats one to three
+dots, or shows three steady dots with reduced motion. The foam overlaps the
+coffee without a seam.
 Full-screen fill and drain movements
 share a 1-second duration across phone checks, order submission, and page transitions.
 Reduced-motion preferences skip the animated movement.
@@ -39,7 +41,8 @@ Clearing browser cookies signs the visitor out. The number is rechecked when
 opening the order page and when placing an order. The customer's name comes
 from the allow-list, not from the order form.
 
-A time-based greeting appears in bold sans-serif at the top: "Good Morning",
+The order page shows the Kopi icon beside **KOPI** in the upper-left corner. A time-based greeting
+appears in bold sans-serif at the top: "Good Morning",
 "Good Afternoon", or "Good Evening", depending on the local time when the page
 opens. If the visitor has a nonempty name, the greeting includes it, for example
 "Good Morning, Alex 👋". The time-based greeting also ends with 👋 when there
@@ -58,12 +61,15 @@ to the label changes with the selection. Levels need today's beans: decaf needs
 at least one current decaf bean, 100% at least one current caffeinated bean, and
 50% both. The selected level's beans appear under **Coffee beans** (decaf or
 100%) or **Blended coffee beans** (50%), left-aligned. At 50%, each option
-pairs one current caffeinated bean with one current decaf bean and shows just
-their names. Decaf and 100% options also show bean subtext, such as Medium
-roast or Nutty. A single option appears inline and links to the beans when
-available. When there are multiple options, tap a card to select it; links for
-the selected beans appear below when available. With more than two options,
-the cards sit in a single row that scrolls left and right.
+pairs one current caffeinated bean with one current decaf bean. Decaf and
+100% options also show bean subtext, such as Medium roast or Nutty.
+Each card shows a bottom-right passport stamp only when an origin is set.
+Cards use the configured soft color or a random soft color that stays the
+same while browsing. For blends, the caffeinated bean's configured color
+takes precedence over the decaf bean's. Swipe or use the arrows to browse; the card in
+view is selected automatically. On the last card, the previous card peeks in
+from the left. Tapping a card also selects it. Links for the selected beans
+appear below when available.
 Levels without their beans are
 crossed out and can't be chosen, and the API rejects them too. With no current
 beans at all, every level stays available.
@@ -150,9 +156,12 @@ or order statuses do not require rebuilding the site.
 ## App icon
 
 The squirrel-and-cup artwork in `public/kopi.png` (1254×1254, white background)
-is the source for every icon. The favicon (`favicon.png`, 256×256), the iPhone
-Home Screen icon (`kopi-180.png`), and the Android and desktop install icons
-(`kopi-192.png`, `kopi-512.png`) are cropped and resized from it. Chrome on
+is the source for every icon. The favicon, order-page wordmark icon, and
+general-purpose install icons (`kopi-192.png`, `kopi-512.png`) have transparent
+backgrounds. In dark mode the tab uses `favicon-dark.png`, and the wordmark
+icon gets a rounded white background. The iPhone Home Screen icon
+(`kopi-180.png`) keeps its white background because iOS masks the icon itself.
+Chrome on
 Android builds the app's launch splash screen from the manifest icon on the
 manifest's white `background_color`. `kopi-maskable-512.png` keeps the artwork
 inside the central 80% so launchers can crop it to a circle or rounded square
@@ -201,7 +210,7 @@ choose a pair from all current caffeinated and decaf combinations. Subtext
 (roast level, taste, and so on) appears only on single-bean drinks.
 
 The easiest way to manage beans is the **Menu** tab on the
-[admin page](#admin-page): add a bean, choose its type, edit its name, link,
+[admin page](#admin-page): add a bean, choose its type, edit its name, country, card color, link,
 subtext, and grind sizes, and use **Add to menu** to put it on the menu for its type
 (caffeinated or decaf), or **Take off menu** to remove it. The admin page
 creates each bean's `id` from its name. You can also add one item per bean in
@@ -214,6 +223,8 @@ choice:
   "type": "bean",
   "caffeine": "caffeinated",
   "name": "Mt. Comfort Coffee Organic Peru Medium Roast",
+  "country": "Peru",
+  "color": "sage",
   "url": "https://mtcomfortcoffee.com/products/peru-medium-roast-2-5-lb",
   "subtext": ["Medium roast", "Nutty", "Chocolatey"],
   "initialGrindSize": 12
@@ -383,11 +394,10 @@ tab closes the customer's receipt and allows them to order again, just like
 **See you latte** on the receipt. The order keeps its `picked-up` status,
 gains a **Completed** badge, and records the completion time with `by: "admin"`
 in `statusHistory`. Orders completed by the customer show the same badge.
-The completion button disappears for either kind of completion. Admins can
-still **Undo completion** to reopen the picked-up receipt, move the order back
-to **Ready**, or cancel it. These actions clear the completion badge without
-deleting the original history entry. Reopening is blocked if the customer
-already has another order in progress. Both order
+The completion button disappears for either kind of completion. Once completed,
+the order is final: the previous-step and **Cancel** buttons are removed, and
+the API rejects status changes and cancellations. Shots, notes, and photos can
+still be edited. Both order
 lists load when you open Manage. Use **Refresh** to check for new orders or
 changes made elsewhere. Customer receipt notes appear read-only under
 **Customer note**, separate from the editable admin-only note.
@@ -403,7 +413,7 @@ The browser converts photos (including iPhone HEIC) to JPEG at up to 1600 pixels
 On the order card, click **View photo** to see the picture in a dialog without
 leaving Manage. On **Past orders**, use **Retake photo** or **Upload replacement**
 in that dialog, then click **Save photo**.
-For a picked-up order with a saved photo, **Ready (keep photo)** moves it back
+For an uncompleted picked-up order with a saved photo, **Ready (keep photo)** moves it back
 to Ready directly without opening the photo dialog or uploading a photo.
 When the photo dialog is open with an existing photo, **Mark ready with photo**
 also leaves the saved photo untouched.
@@ -944,10 +954,8 @@ the `shop` field in `GET /api/manage/menu` contain `open`, `schedule`, and
 `PATCH /api/manage/orders/{id}` with `{ "status": "ready", "from": "preparing" }`
 updates one. `from` is optional; the change returns 409 if the order no longer
 has that status, and without `from` a cancelled order can't be changed
-(reopen it with `"from": "cancelled"`).
-Include `"fromCompleted": true` and `from` to change a completed order.
-The same status update clears `isCompleted` and returns 409 if the order
-no longer matches or reactivating it would conflict with another order.
+(reopen it with `"from": "cancelled"`). Completed orders (`isCompleted: true`)
+cannot change status or be cancelled and return 409.
 Moving from Preparing to Ready can include `shotScore` (an integer from -5 to 5)
 or the legacy `shotResult` (`good`, `too-fast`, or `too-slow`), plus the order's
 `preparedGrindSize` and `preparedGrinderId`.
@@ -996,6 +1004,11 @@ The starting sizes shown belong to `activeGrinderId`; `currentBeanIds` contains
 arrays of bean IDs for `caffeinated` and `decaf`.
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
 its `name`, `url`, `caffeine` (`caffeinated` or `decaf`, required),
+`country` (optional text of up to 60 characters; omit it to keep the saved
+country, or send `null` to clear it),
+`color` (optional: `sand`, `lavender`, `butter`, `rose`, `peach`, `sage`,
+`sky`, `mint`, `lilac`, `oat`, `clay`, or `slate`;
+omit it to keep the saved color, or send `null` to use a random soft color),
 `subtext` (optional list of up to 6 short labels such as roast level or taste,
 each at most 30 characters; omit it to keep the saved subtext, or send `[]` to clear them), and
 `initialGrindSize`. `PUT /api/manage/beans/{id}/grind` updates a bean's
@@ -1046,7 +1059,7 @@ not-yet-completed order and return 409 if it has changed.
 `GET /api/beans` returns
 `{ "beans": { "caffeinated": [{ "id": "...", "name": "...", "url": "https://...", "subtext": ["Medium roast", "Nutty"] }], "decaf": [] } }`,
 with `url` set to `null` when absent or not `https://`, `subtext` set to
-`[]` when the bean has none, and an empty array when
+`[]` when the bean has none, `country` and `color` included only when set, and an empty array when
 the type has no valid current beans. Responses are never cached, because
 the current beans decide which caffeine levels can be ordered. Admins change the beans through the admin endpoints above.
 

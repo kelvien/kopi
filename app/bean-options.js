@@ -1,6 +1,13 @@
+import { beanColors, isBeanColor } from '../api/src/bean-colors.js';
+
 export function beansOfType(beans, type) {
   const entries = beans?.[type];
   return Array.isArray(entries) ? entries : entries ? [entries] : [];
+}
+
+export function beanAtScrollPosition(options, scrollLeft, stride) {
+  const index = Math.max(0, Math.min(Math.round(scrollLeft / stride), options.length - 1));
+  return { index, beanIds: options[index].beanIds };
 }
 
 export function beanChoices(beans, caffeine, selection) {
@@ -43,4 +50,20 @@ export function availableLevels(beans) {
     && (level !== 1 || (hasCaffeinated && hasDecaf && hasSavedBlend))
     && (level !== 2 || hasCaffeinated)
   ));
+}
+export function beanCardColor(parts) {
+  return parts.find(({ color }) => isBeanColor(color))?.color ?? parts[0].randomColor;
+}
+
+export function withRandomBeanColors(beans) {
+  return {
+    ...beans,
+    ...Object.fromEntries(['caffeinated', 'decaf'].map((type) => [
+      type,
+      beansOfType(beans, type).map((bean) => ({
+        ...bean,
+        randomColor: beanColors[Math.floor(Math.random() * beanColors.length)].value,
+      })),
+    ])),
+  };
 }

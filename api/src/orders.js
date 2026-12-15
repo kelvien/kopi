@@ -289,18 +289,17 @@ async function releaseLock(locks, lock) {
 // the lock document is atomic, so concurrent orders with different request IDs can't both get the slot.
 // Returns { lock } when this request now holds it, { shared: true } when it already belongs to the same
 // request (a concurrent retry), or { busy: true } while another order holds it.
-async function claimOrderSlot(phone, orderId, locks, orders, now, reactivating = false) {
+async function claimOrderSlot(phone, orderId, locks, orders, now) {
   const id = orderLockId(phone);
   for (let attempt = 0; attempt < 10; attempt += 1) {
-    const claim = { id, orderId, at: now.toISOString(), ...(reactivating && { reactivating: true }) };
+    const claim = { id, orderId, at: now.toISOString() };
     const existing = await locks.read(id);
     try {
       if (!existing) {
         await locks.create(claim);
         return { lock: await locks.read(id) };
       }
-      if (existing.reactivating && now - Date.parse(existing.at) <= orderLockStaleMs) return { busy: true };
-      if (existing.orderId === orderId && !reactivating) return { shared: true };
+      if (existing.orderId === orderId) return { shared: true };
       const holder = await orders.read(existing.orderId);
       const holderActive = holder && (
         activeStatuses.includes(holder.status)
@@ -316,18 +315,6 @@ async function claimOrderSlot(phone, orderId, locks, orders, now, reactivating =
     }
   }
   return { busy: true };
-}
-
-export async function reactivateOrder(order, orders, locks, now, update) {
-  const phone = order.customer.phone;
-  const slot = await claimOrderSlot(phone, order.id, locks, orders, now, true);
-  if (slot.busy) return null;
-  try {
-    if (await orders.hasActiveOrder(phone)) return null;
-    return await update();
-  } finally {
-    await releaseLock(locks, slot.lock);
-  }
 }
 
 // loadBeans(caffeine) returns { beans, halfCaffBlend? } for that level, or null when today's beans don't cover it.

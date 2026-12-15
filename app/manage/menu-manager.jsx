@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, SegmentedControl, Select, Stack, Switch, TagsInput, Text, TextInput, Title } from '@mantine/core';
+import { beanColors } from '../../api/src/bean-colors.js';
 import {
   addAdminPhone,
   createAdminBean,
@@ -21,7 +22,7 @@ import {
 
 const coffeeBrown = '#795332';
 const openingDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const emptyBean = { name: '', url: '', caffeine: '', initialGrindSize: '', subtext: [] };
+const emptyBean = { name: '', url: '', country: '', color: '', caffeine: '', initialGrindSize: '', subtext: [] };
 const subtextSuggestions = [
   'Light roast', 'Medium roast', 'Dark roast',
   'Nutty', 'Chocolatey', 'Caramel', 'Fruity', 'Berry', 'Citrus', 'Floral', 'Honey', 'Earthy', 'Spicy', 'Smoky',
@@ -71,6 +72,19 @@ function BeanForm({ initial, submitLabel, onSubmit, onCancel }) {
     <form onSubmit={submit}>
       <Stack gap="xs">
         <TextInput label="Name" required maxLength={120} {...field('name')} />
+        <TextInput label="Country of origin (optional)" description="Leave blank to hide the passport stamp." maxLength={60} {...field('country')} />
+        <Select
+          label="Card color (optional)"
+          placeholder="Random soft color"
+          data={beanColors}
+          value={draft.color || null}
+          onChange={(color) => setDraft((current) => ({ ...current, color: color ?? '' }))}
+          clearable
+          clearButtonProps={{ 'aria-label': 'Use a random soft color' }}
+          renderOption={({ option }) => (
+            <Group gap="xs"><span className="bean-color-swatch" data-palette={option.value} aria-hidden="true" />{option.label}</Group>
+          )}
+        />
         <TextInput label="Link (https://, optional)" type="url" {...field('url')} />
         <Stack gap={4}>
           <Text size="sm" fw={500}>Type</Text>
