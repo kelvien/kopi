@@ -41,7 +41,7 @@ export default function CancelOrder({ phone, passcode, order, onDone }) {
 
   return (
     <>
-      <Button type="button" fullWidth variant="subtle" color="red" onClick={open}>Cancel my order</Button>
+      <Button type="button" size="xs" variant="subtle" color="red" onClick={open}>Cancel my order</Button>
       <CancelOrderDialog
         opened={opened}
         title="Cancel your order?"

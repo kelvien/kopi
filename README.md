@@ -112,11 +112,9 @@ request's retry and freed after two minutes if the order was never saved.
 
 While the shop is open, `/orders/` shows a table of all active orders from all customers, oldest first
 (FIFO), excluding cancelled and picked-up orders. Each row shows the order
-number, the customer's name, drink, caffeine level, creamer and sweetness
-(if any), and current status. The customer's own name is shown in full and their order is
-highlighted. Other names of up to four characters have their last two
-characters replaced by `*` (`Alex` becomes `Al**`); longer names show only
-their last three characters (`Christoph` becomes `******oph`). The bold sans-serif
+number, drink, caffeine level, creamer and sweetness (if any), and current
+status. The customer's own row is highlighted and marked **(you)** next to the
+order number. The bold sans-serif
 greeting reads "Brewing patience…" for active orders while open. While closed,
 the animated squirrel replaces the table, and customers can still see their own
 order status, refresh it, or cancel their order. On receipts the greeting reads
@@ -138,7 +136,7 @@ and editable customer note. The phone-check endpoint still returns the
 configured name for an approved number.
 Orders start as `received`; admins change the status on the admin page.
 While their order is received, preparing, or ready, customers can cancel it
-with **Cancel my order** in the bottom bar on `/orders/` (see
+with **Cancel my order** next to their drink description on `/orders/` (see
 [Order cancellation](#order-cancellation)).
 Stored orders, including contact details, expire 30 days after they were last
 changed.
@@ -540,7 +538,7 @@ work locally too.
 ## Order cancellation
 
 While their order is received, preparing, or ready, the customer sees
-**Cancel my order** in the bottom bar on `/orders/` and confirms in a dialog.
+**Cancel my order** next to their drink description on `/orders/` and confirms in a dialog.
 Like the queue, it uses the phone number saved in the browser's cookie: the
 API rechecks the allow-list and cancels only that phone's in-progress order
 with the order number shown on the page (never the private order ID). The write

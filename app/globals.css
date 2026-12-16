@@ -1,12 +1,8 @@
 html {
-  --order-footer-height: calc(5rem + var(--order-footer-extra-height, 0px));
+  --order-footer-height: 5rem;
   --page-action-size: calc(2.75rem * var(--mantine-scale, 1));
   --page-actions-inset: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
   scroll-padding-bottom: calc(var(--order-footer-height) + var(--page-actions-inset));
-}
-
-html:has(.order-footer--with-cancel) {
-  --order-footer-extra-height: calc(2.25rem * var(--mantine-scale, 1) + var(--mantine-spacing-xs));
 }
 
 html:has(.page-actions) {

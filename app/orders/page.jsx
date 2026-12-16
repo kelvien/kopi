@@ -39,8 +39,9 @@ export default function OrdersPage() {
   const ready = access !== null && (Boolean(queueError)
     || (orders !== null && (customerOrder?.status === 'picked-up' || shop !== null)));
   const pickedUp = ready && customerOrder?.status === 'picked-up';
+  const shopOpen = shop?.status?.open === true;
   const shopClosed = !pickedUp && shop?.status?.open === false;
-  const cancellableOrder = ready && !pickedUp ? orders?.find((order) => order.mine) : null;
+  const ownQueueOrder = orders?.find((order) => order.mine);
 
   useEffect(() => {
     const stored = getStoredCustomer();
@@ -131,6 +132,16 @@ export default function OrdersPage() {
     }
   }
 
+  const cancelButton = ownQueueOrder && (
+    <CancelOrder
+      key={`${ownQueueOrder.number}-${ownQueueOrder.createdAt}`}
+      phone={phone}
+      passcode={passcode}
+      order={ownQueueOrder}
+      onDone={onCancelDone}
+    />
+  );
+
   return (
     <main className="app-shell">
       {ready && <DevPhoneReset isAdmin={isAdmin} />}
@@ -174,19 +185,26 @@ export default function OrdersPage() {
                     {!shop.status.message && customerOrder.status !== 'received' && 'Check again soon.'}
                   </Alert>
                   <Group justify="center"><BeachMug /></Group>
+                </Stack>
+              )}
+              {!shopOpen && customerOrder && (
+                <Stack gap="xs">
                   <Group justify="space-between">
                     <Text>Your order {customerOrder.number}</Text>
                     <Badge color={statusColors[customerOrder.status]} variant="light">{statusLabels[customerOrder.status]}</Badge>
                   </Group>
+                  <Group gap="xs">
+                    <Text size="sm">{describeOrder(customerOrder)}</Text>
+                    {cancelButton}
+                  </Group>
                 </Stack>
               )}
-              {shop?.status?.open === true && (
-                <Table.ScrollContainer minWidth={480}>
+              {shopOpen && (
+                <Table.ScrollContainer minWidth={360}>
                   <Table className="orders-table" striped highlightOnHover verticalSpacing="sm" aria-label="Active orders, oldest first">
                     <Table.Thead>
                       <Table.Tr>
                         <Table.Th scope="col">Order #</Table.Th>
-                        <Table.Th scope="col">Name</Table.Th>
                         <Table.Th scope="col">Order</Table.Th>
                         <Table.Th scope="col">Status</Table.Th>
                       </Table.Tr>
@@ -194,9 +212,17 @@ export default function OrdersPage() {
                     <Table.Tbody>
                       {orders.map((order, index) => (
                         <Table.Tr key={`${order.createdAt}-${index}`} data-mine={order.mine || undefined}>
-                          <Table.Td className="orders-table__number">{order.number ?? '—'}</Table.Td>
-                          <Table.Td>{order.name}{order.mine && <Text span size="sm" c="dimmed"> (you)</Text>}</Table.Td>
-                          <Table.Td>{describeOrder(order)}</Table.Td>
+                          <Table.Td className="orders-table__number">
+                            {order.number ?? '—'}{order.mine && <Text span size="sm" c="dimmed"> (you)</Text>}
+                          </Table.Td>
+                          <Table.Td>
+                            {order === ownQueueOrder ? (
+                              <Group gap="xs">
+                                <span>{describeOrder(order)}</span>
+                                {cancelButton}
+                              </Group>
+                            ) : describeOrder(order)}
+                          </Table.Td>
                           <Table.Td className="orders-table__status">
                             <Badge color={statusColors[order.status]} variant="light">{statusLabels[order.status]}</Badge>
                           </Table.Td>
@@ -212,7 +238,7 @@ export default function OrdersPage() {
         </Stack>
       </Container>
       {ready && (
-        <footer className={`order-footer${cancellableOrder ? ' order-footer--with-cancel' : ''}`}>
+        <footer className="order-footer">
           <Container size="xs">
             {pickedUp ? (
               <Button
@@ -227,28 +253,17 @@ export default function OrdersPage() {
                 See you latte
               </Button>
             ) : (
-              <Stack gap="xs">
-                <Button
-                  type="button"
-                  fullWidth
-                  variant="light"
-                  color={coffeeBrown}
-                  loading={loading}
-                  disabled={!phone}
-                  onClick={() => setAttempt((value) => value + 1)}
-                >
-                  {shopClosed ? 'Refresh order status' : 'Refresh order queue'}
-                </Button>
-                {cancellableOrder && (
-                  <CancelOrder
-                    key={`${cancellableOrder.number}-${cancellableOrder.createdAt}`}
-                    phone={phone}
-                    passcode={passcode}
-                    order={cancellableOrder}
-                    onDone={onCancelDone}
-                  />
-                )}
-              </Stack>
+              <Button
+                type="button"
+                fullWidth
+                variant="light"
+                color={coffeeBrown}
+                loading={loading}
+                disabled={!phone}
+                onClick={() => setAttempt((value) => value + 1)}
+              >
+                {shopClosed ? 'Refresh order status' : 'Refresh order queue'}
+              </Button>
             )}
           </Container>
         </footer>
