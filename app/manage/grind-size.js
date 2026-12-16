@@ -26,6 +26,40 @@ export function shotScoreLabel(score) {
   return score === 0 ? label : `${label} (${Math.abs(score)}/5)`;
 }
 
+export function grindRecommendation(records, lastGood) {
+  const scored = suggestFromScore(records, lastGood);
+  const suggestion = suggestGrindAdjustment(records);
+  const rated = suggestFromResults(records, lastGood);
+  const useTimed = Boolean(suggestion.steps && !(rated.latest?.at > suggestion.latest.at));
+  let direction = null;
+  if (scored.latest && scored.reason !== 'good') direction = scored.score < 0 ? 'finer' : 'coarser';
+  else if (!scored.latest && useTimed) direction = suggestion.steps * suggestion.secondsPerStep > 0 ? 'finer' : 'coarser';
+  else if (!scored.latest && rated.latest?.result === 'too-fast') direction = 'finer';
+  else if (!scored.latest && rated.latest?.result === 'too-slow') direction = 'coarser';
+  return { scored, suggestion, rated, useTimed, direction };
+}
+
+export function finerGrindStep({ recent, lastGood }) {
+  const scored = suggestFromScore(recent, lastGood);
+  if (scored.sizeSteps) return Math.sign(scored.sizeSteps) * (scored.score < 0 ? 1 : -1);
+
+  const timed = suggestGrindAdjustment(recent);
+  const rated = suggestFromResults(recent, lastGood);
+  if (timed.steps && !(rated.latest?.at > timed.latest.at)) return Math.sign(timed.secondsPerStep);
+  if (rated.reason === 'good') {
+    const previous = recent.find((shot) => shot.result in oppositeResult
+      && numericSize(shot.grindSize) !== null && numericSize(shot.grindSize) !== rated.latest.size);
+    if (!previous) return null;
+    const towardGood = Math.sign(rated.latest.size - numericSize(previous.grindSize));
+    return previous.result === 'too-fast' ? towardGood : -towardGood;
+  }
+  if (rated.other) {
+    const towardOther = Math.sign(rated.other.size - rated.latest.size);
+    return rated.latest.result === 'too-fast' ? towardOther : -towardOther;
+  }
+  return null;
+}
+
 export function suggestFromScore(records, lastGood) {
   const shots = [...(records ?? []), ...(lastGood ? [lastGood] : [])];
   const latestIndex = shots.findIndex((record) => Number.isInteger(record.shotScore) && record.shotScore >= -5 && record.shotScore <= 5);
