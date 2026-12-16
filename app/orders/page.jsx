@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Alert, Badge, Button, Container, Divider, Group, Stack, Table, Text } from '@mantine/core';
+import { Alert, Badge, Button, Container, Divider, Group, Stack, Table, Text, VisuallyHidden } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { checkPhone, completeCustomerOrder, fetchActiveOrders, fetchShopStatus } from '../api-client';
 import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from '../coffee-overlay';
@@ -14,6 +14,7 @@ import { describeOrder } from './describe-order';
 import OrderReceipt from './order-receipt';
 
 const coffeeBrown = '#795332';
+const notificationsEnabledLabel = 'No need to go nuts refreshing. We will keep you posted.';
 const statusLabels = { received: 'Received', preparing: 'Preparing', ready: 'Ready' };
 const statusColors = { received: 'gray', preparing: 'orange', ready: 'green' };
 
@@ -46,7 +47,10 @@ export default function OrdersPage() {
     phone, passcode, customerOrder: ready ? customerOrder : null,
   });
   const enablingNotifications = notifyState === 'enabling';
+  const notificationsEnabled = notifyState === 'enabled';
   const showNotify = ['supported', 'enabling', 'enabled', 'denied'].includes(notifyState);
+  const notifyLabel = notificationsEnabled ? notificationsEnabledLabel
+    : enablingNotifications ? 'Turning on notifications…' : 'Notify me on order updates';
 
   useEffect(() => {
     const stored = getStoredCustomer();
@@ -277,10 +281,16 @@ export default function OrdersPage() {
                       disabled={notifyState !== 'supported'}
                       loading={enablingNotifications}
                       aria-busy={enablingNotifications}
+                      h="auto"
+                      mih="var(--button-height)"
+                      px="xs"
+                      py={4}
+                      styles={{ label: { whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.25 } }}
                       onClick={notifyMe}
                     >
-                      {enablingNotifications ? 'Turning on notifications…' : 'Notify me on order updates'}
+                      {notifyLabel}
                     </Button>
+                    <VisuallyHidden role="status">{notificationsEnabled ? notificationsEnabledLabel : ''}</VisuallyHidden>
                     <Divider label="or" />
                   </>
                 )}
