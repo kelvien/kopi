@@ -94,26 +94,27 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
     <Modal opened onClose={saving ? () => {} : onClose} title="Preparing" centered>
       <form onSubmit={submit}>
         <Stack gap="sm">
-          <Text size="sm">Choose the grind size for {order.number ?? 'this order'}. This only changes the order.</Text>
-          {history?.initialGrindSize != null && (
-            <Text size="sm" c="dimmed">Initial grind size: {history.initialGrindSize}</Text>
+          {history && (
+            <>
+              <Text size="sm">Grinder profile: <strong>{history.grinder.name}</strong></Text>
+              <GrindSizeInput
+                label="Grind size to use"
+                description={startingGrind == null ? 'No starting size is set. Enter the grind size you plan to use.' : undefined}
+                required
+                value={grindSize}
+                latestGoodSize={history.lastGood?.grindSize}
+                disabled={saving}
+                onChange={setDraft}
+              />
+            </>
           )}
-          <GrindSizeInput
-            label="Grind size"
-            description="If lower numbers mean finer on your grinder: go lower to slow a fast, underextracted shot; go higher to speed up a slow, overextracted shot."
-            required
-            value={grindSize}
-            latestGoodSize={history?.lastGood?.grindSize}
-            disabled={saving || !history}
-            onChange={setDraft}
-            autoFocus
-          />
-          <GrindHistory {...grindHistory} />
           {error && <Alert color="red" role="alert">{error}</Alert>}
           <Group justify="flex-end">
             <Button variant="subtle" color="gray" disabled={saving} onClick={onClose}>Cancel</Button>
-            <Button type="submit" color={coffeeBrown} loading={saving} disabled={!canSubmit}>Save &amp; start preparing</Button>
+            <Button type="submit" color={coffeeBrown} loading={saving} disabled={!canSubmit}>Start preparing</Button>
           </Group>
+          <Title order={3} size="sm">Grind history</Title>
+          <GrindHistory {...grindHistory} showProfile={false} />
         </Stack>
       </form>
     </Modal>

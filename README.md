@@ -312,12 +312,14 @@ blend. Existing untagged shots and starting settings belong to **Original
 grinder**. Switching back restores that profile's settings and history; work
 already in **Preparing** keeps its recorded grinder.
 
-**Preparing** opens grind history for orders with saved beans. An order's
+**Preparing** shows the grinder profile and grind size to use for orders with
+saved beans, with grind history below. An order's
 saved grind is prefilled only if it matches the profile being used. Otherwise,
 the latest matching **Good shot** is prefilled, falling back to that profile's
 initial setting. The editable size has **-2**, **-1**, **+1**, and **+2**
 buttons that adjust its current value. **Use latest Good size** restores the
-last matching Good size. Confirm before saving; adjustment buttons don't save
+last matching Good size. **Start preparing** saves the size and moves the order
+to Preparing; adjustment buttons don't save
 automatically. Named (non-numeric) settings can still be typed manually.
 On grinders where lower numbers mean finer, go lower to slow a fast,
 underextracted shot, or go higher to speed up a slow, overextracted shot.

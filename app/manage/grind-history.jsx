@@ -143,14 +143,14 @@ function AdjustmentNotes({ suggestion, rated }) {
   );
 }
 
-export default function GrindHistory({ history, error }) {
+export default function GrindHistory({ history, error, showProfile = true }) {
   if (error) return <Alert color="red" role="alert">Could not load grind history: {error}</Alert>;
   if (!history) return <Text size="sm" c="dimmed" role="status">Loading grind history...</Text>;
   const { recent: records, lastGood } = history;
 
   return (
     <Stack gap="xs">
-      <Text size="sm" c="dimmed">Grinder profile: {history.grinder.name}</Text>
+      {showProfile && <Text size="sm" c="dimmed">Grinder profile: {history.grinder.name}</Text>}
       <AdjustmentGuide records={records} lastGood={lastGood} />
       {!lastGood && records.length > 0 && (
         <Text size="sm" c="dimmed">
