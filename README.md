@@ -464,7 +464,7 @@ the first time, or if no admin remains.
 
 ## Order notifications
 
-Admins can select **Notify me about new orders** on the **Current order** tab of `/manage/`
+Admins can select **Notify me about new orders** on the **Barista** tab of `/manage/`
 in each browser they want to alert. Tapping an alert opens Manage. Alerts stay
 on after sign-out, so use **Turn off new order alerts** before leaving a shared
 device. This does not disable customer updates. `POST /api/manage/push-subscription`

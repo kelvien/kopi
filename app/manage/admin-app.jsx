@@ -530,7 +530,7 @@ export default function AdminApp() {
             </Tabs.List>
           </Tabs>
         )}
-        {admin && tab === 'current' && <NewOrderAlerts admin={admin} onUnauthorized={leaveAdmin} />}
+        {admin && tab === 'barista' && <NewOrderAlerts admin={admin} onUnauthorized={leaveAdmin} />}
         {admin && !orderTab ? (
           <MenuManager key={tab} section={tab} admin={admin} onUnauthorized={leaveAdmin} />
         ) : !admin ? (
