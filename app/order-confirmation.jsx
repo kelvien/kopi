@@ -54,7 +54,7 @@ export function useOrderNotifications({ phone, passcode, customerOrder }) {
 }
 
 const notificationMessages = {
-  enabled: 'We’ll notify you when your coffee is being prepared and when it’s ready.',
+  enabled: 'No need to go nuts refreshing. We will keep you posted.',
   denied: 'Notifications blocked. Allow them in your browser settings to be notified.',
   'ios-home-screen': 'To be notified on iPhone, tap Share, then Add to Home Screen, and open Kopi from its icon.',
   'ios-update': 'To be notified on iPhone, update to iOS 16.4 or later.',

@@ -480,8 +480,8 @@ including on later visits or in another browser such as the iPhone Home Screen a
 save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like
 cancelling does. The button stays visible and disabled while notifications are
 turning on, after they're enabled, or when permission is denied.
-The page then shows **We'll notify you when your coffee is being prepared and when it's
-ready.** (or **Notifications blocked** if permission is denied). The browser
+The page then shows **No need to go nuts refreshing. We will keep you posted.**
+(or **Notifications blocked** if permission is denied). The browser
 asks for permission, and the order saves a web push subscription. The browser
 remembers which phone number turned notifications on (in `localStorage`), and
 only that customer's later orders from the same browser reuse the subscription
