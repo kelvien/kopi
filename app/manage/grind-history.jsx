@@ -60,8 +60,7 @@ export function AdjustmentGuide({ records, lastGood }) {
     return (
       <Alert color="blue" title={`Suggested adjustment: ${adjustment}`}>
         <Text size="sm">
-          Rated {shotScoreLabel(scored.score)} at grind {scored.latest.grindSize}. The grinder’s numeric direction
-          isn’t established yet; the suggestion is physical steps, not a target grind number.
+          Rated {shotScoreLabel(scored.score)} at grind {scored.latest.grindSize}. Count steps on the dial; no target number yet.
         </Text>
       </Alert>
     );
