@@ -316,8 +316,10 @@ already in **Preparing** keeps its recorded grinder.
 saved beans, with grind history below. An order's
 saved grind is prefilled only if it matches the profile being used. Otherwise,
 the latest matching **Good shot** is prefilled, falling back to that profile's
-initial setting. The editable size has **-2**, **-1**, **+1**, and **+2**
-buttons that adjust its current value. **Use latest Good size** restores the
+initial setting. **Finer (slower)** and **Coarser (faster)** each have buttons
+for one or two steps. The signs follow the grinder's shot history. If the
+direction is unknown, the dialog assumes lower numbers are finer and prompts
+you to check the dial. **Use latest Good size** restores the
 last matching Good size. **Start preparing** saves the size and moves the order
 to Preparing; adjustment buttons don't save
 automatically. Named (non-numeric) settings can still be typed manually.

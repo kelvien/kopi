@@ -13,7 +13,7 @@ import CancelOrderDialog from '../cancel-order-dialog';
 import MenuManager from './menu-manager';
 import ReadyPhotoDialog from './ready-photo';
 import ShotRatingInput from './shot-rating-input';
-import { shotResultLabels, shotScoreLabel } from './grind-size';
+import { finerGrindStep, shotResultLabels, shotScoreLabel } from './grind-size';
 import GrindHistory, { useGrindHistory } from './grind-history';
 import GrindSizeInput from './grind-size-input';
 import { actionsFor, coffeeBrown, statuses } from './order-actions';
@@ -99,16 +99,8 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
               <Text size="sm">Grinder profile: <strong>{history.grinder.name}</strong></Text>
               <GrindSizeInput
                 label="Grind size to use"
-                description={
-                  <>
-                    <span aria-hidden="true" style={{ display: 'block', borderTop: '1px solid currentColor' }} />
-                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
-                      <span>Finer (slower)</span>
-                      <span>Coarser (faster)</span>
-                    </span>
-                    {startingGrind == null && 'No starting size is set. Enter the size you plan to use.'}
-                  </>
-                }
+                finerStep={finerGrindStep(history)}
+                description={startingGrind == null ? 'No starting size is set. Enter the size you plan to use.' : undefined}
                 required
                 value={grindSize}
                 latestGoodSize={history.lastGood?.grindSize}
