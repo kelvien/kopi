@@ -53,13 +53,13 @@ test('only scheduled closures advertise the actual next opening in shop time', a
   await updateShopSettings({ schedule: weekdayHours }, menu);
   const statusAt = async (iso) => (await getShopStatus(menu, new Date(iso))).jsonBody;
   assert.deepEqual(await statusAt('2026-07-06T12:15:00Z'), {
-    open: false, message: 'Closed for now. Back brewing today at 9:00 AM Eastern Time.',
+    open: false, message: 'Check again today at 9:00 AM Eastern Time.',
   });
   assert.deepEqual(await statusAt('2026-07-06T21:00:00Z'), {
-    open: false, message: 'Closed for now. Back brewing tomorrow at 9:00 AM Eastern Time.',
+    open: false, message: 'Check again tomorrow at 9:00 AM Eastern Time.',
   });
   assert.deepEqual(await statusAt('2026-07-10T21:00:00Z'), {
-    open: false, message: 'Closed for now. Back brewing on Monday at 9:00 AM Eastern Time.',
+    open: false, message: 'Check again on Monday at 9:00 AM Eastern Time.',
   });
   await updateShopSettings({ open: false }, menu);
   assert.deepEqual(await statusAt('2026-07-10T21:00:00Z'), { open: false });
@@ -73,10 +73,10 @@ test('reopening notice skips nonexistent times and checks repeated hours', async
   await updateShopSettings({ schedule: sunday }, menu);
   const statusAt = async (iso) => (await getShopStatus(menu, new Date(iso))).jsonBody;
   assert.equal((await statusAt('2026-03-08T06:59:00Z')).message,
-    'Closed for now. Back brewing today at 3:00 AM Eastern Time.');
+    'Check again today at 3:00 AM Eastern Time.');
   await updateShopSettings({ schedule: { ...sunday, opensAt: '01:30', closesAt: '01:45' } }, menu);
   assert.equal((await statusAt('2026-11-01T05:50:00Z')).message,
-    'Closed for now. Back brewing today at 1:30 AM Eastern Time.');
+    'Check again today at 1:30 AM Eastern Time.');
 });
 
 test('overnight hours belong to the opening day, including across the end of the week', async () => {

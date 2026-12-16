@@ -1,5 +1,6 @@
 export const shopStatusId = 'shop-status';
 export const shopClosedMessage = 'Closed for now. Back brewing soon.';
+const checkAgainSoon = 'Check again soon.';
 export const shopTimeZone = 'America/New_York';
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -55,11 +56,11 @@ function reopeningMessage(now, today, schedule) {
     if (alreadyOpen || opensThisHour) {
       const wait = alreadyOpen ? 0 : Number(schedule.opensAt.slice(3)) - localMinute;
       const when = dayOffset === 0 ? 'today' : dayOffset === 1 ? 'tomorrow' : `on ${weekdays[local.day]}`;
-      return `Closed for now. Back brewing ${when} at ${reopeningClock.format((minute + wait) * minuteMs)} Eastern Time.`;
+      return `Check again ${when} at ${reopeningClock.format((minute + wait) * minuteMs)} Eastern Time.`;
     }
     minute += 60 - localMinute;
   }
-  return shopClosedMessage;
+  return checkAgainSoon;
 }
 
 export async function isShopOpen(repository, now = new Date()) {

@@ -14,7 +14,7 @@ import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, r
 import { rememberOrder } from './order-confirmation';
 
 const coffeeBrown = '#795332';
-const shopClosedMessage = 'Closed for now. Back brewing soon.';
+const shopClosedMessage = 'Check again soon.';
 // Extra time the half-full wave stays up so the brewing message can be read.
 const messageHoldMs = 400;
 
@@ -257,12 +257,17 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
   if (apiConfigured && !shop) return null;
 
   if (shopOpen !== true) {
+    const shopClosed = apiConfigured && !('error' in shop);
     return (
       <AppShell className="app-shell" padding="md">
         <AppShell.Main className="app-shell__main">
           <Container size="xs" pb="xl">
             <Stack gap="lg">
-              {heading}
+              {shopClosed ? (
+                <header className="greeting">
+                  <h1 className="greeting__text">Gone nuts. Back soon 🐿️</h1>
+                </header>
+              ) : heading}
               {!apiConfigured ? (
                 <Alert color="yellow">Ordering is not configured. Set NEXT_PUBLIC_API_BASE_URL when building the site.</Alert>
               ) : 'error' in shop ? (
