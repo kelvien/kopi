@@ -117,7 +117,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
               value={shotScore}
               setValue={setShotScore}
               disabled={busy}
-              title={`Shot quality for grind ${grindSize}${order?.grinder ? ` on ${order.grinder.name}` : ''} (optional)`}
+              title={`Shot quality for grind ${grindSize}${order?.grinder ? ` on ${order.grinder.name}` : ''}`}
               clearable
             />
             <NumberInput
@@ -172,7 +172,7 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
           {!viewing && (
             <Button color={coffeeBrown} loading={busy} disabled={!onReady && !photo} onClick={save}>
               {onReady
-                ? shown ? 'Mark ready with photo' : 'Mark ready'
+                ? shown ? 'Mark ready with photo' : 'Mark ready without a photo'
                 : 'Save photo'}
             </Button>
           )}

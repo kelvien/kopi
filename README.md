@@ -407,7 +407,7 @@ Choosing **Ready (optional photo)** on an order opens **Mark coffee ready**
 before the status changes. **Take photo** opens the camera on a phone (or a
 file picker on a computer); **Upload photo** opens a picker for an existing image
 without requesting the camera. Choose
-**Mark ready with photo**, or **Mark ready** to skip the photo.
+**Mark ready with photo**, or **Mark ready without a photo** to skip the photo.
 The browser converts photos (including iPhone HEIC) to JPEG at up to 1600 pixels.
 On the order card, click **View photo** to see the picture in a dialog without
 leaving Manage. On **Past orders**, use **Retake photo** or **Upload replacement**

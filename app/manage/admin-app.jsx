@@ -91,7 +91,7 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
   }
 
   return (
-    <Modal opened onClose={saving ? () => {} : onClose} title="Record the grind size" centered>
+    <Modal opened onClose={saving ? () => {} : onClose} title="Preparing" centered>
       <form onSubmit={submit}>
         <Stack gap="sm">
           <Text size="sm">Choose the grind size for {order.number ?? 'this order'}. This only changes the order.</Text>
