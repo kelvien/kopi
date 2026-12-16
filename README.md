@@ -687,7 +687,7 @@ If you change the development port, update local CORS.
 In `npm run dev`, use the cookie icon in the top-right corner of the order
 page to clear the saved number and return to the phone number entry screen.
 The emulator seed includes admin `+12345678900` and non-admin Developer
-`+12345679801`. To open `/manage/`, enter the admin number on `/start/` with
+`+12345678901`. To open `/manage/`, enter the admin number on `/start/` with
 the promo code `12345678` from the example `api/local.settings.json`; enter the
 Developer number to order. The local passcode is for development only; deployed
 admin passcodes come from the `ADMIN_PASSCODES` repository secret.
