@@ -391,10 +391,10 @@ During a scheduled closure, **Place order** becomes a two-line button:
 The next opening in Eastern Time appears above the button and customers can
 order for later. Turning off **Shop open** shows only **SHOP'S CLOSED** on the
 disabled checkout button, regardless of the schedule. The `/orders/` page still
-shows **Shop's closed.** and **Your order will not be prepared until the shop
-opens.**, with the next opening for scheduled closures and the squirrel
-napping on the beach. The squirrel wags its tail and floats Zs in both places
-unless reduced motion is requested.
+shows **Shop's closed.** with a single sentence saying the order won't be
+prepared until the shop opens, including the next opening for scheduled
+closures. The squirrel naps on the beach above the queue and wags its tail
+and floats Zs in both places unless reduced motion is requested.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like

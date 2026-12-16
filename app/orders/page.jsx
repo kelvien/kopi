@@ -166,10 +166,8 @@ export default function OrdersPage() {
             <Stack gap="sm">
               <Group justify="center"><BeachMug /></Group>
               <Alert color="yellow" title="Shop's closed." role="status">
-                <Stack gap={4}>
-                  <span>Your order will not be prepared until the shop opens.</span>
-                  {shop.status.message && <span>{shop.status.message}</span>}
-                </Stack>
+                Your order will not be prepared until the shop opens
+                {shop.status.reopeningTime ? ` at ${shop.status.reopeningTime}.` : '.'}
               </Alert>
             </Stack>
           )}
