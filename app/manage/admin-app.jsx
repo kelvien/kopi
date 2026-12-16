@@ -284,12 +284,13 @@ function OrderNote({ order, saving, onSave }) {
 }
 
 function NewOrderAlerts({ admin, onUnauthorized }) {
-  const [state, setState] = useState('checking');
+  const [state, setState] = useState(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const update = useCallback(async (action, signal) => {
     setError('');
-    setState('checking');
+    setLoading(true);
     try {
       const enabled = await adminOrderNotifications(admin, action);
       if (!signal?.aborted) setState(enabled ? 'enabled' : 'disabled');
@@ -298,6 +299,8 @@ function NewOrderAlerts({ admin, onUnauthorized }) {
       if (err.status === 401) return onUnauthorized();
       setError(err.message || 'Could not update notifications.');
       setState('retry');
+    } finally {
+      if (!signal?.aborted) setLoading(false);
     }
   }, [admin, onUnauthorized]);
 
@@ -312,15 +315,22 @@ function NewOrderAlerts({ admin, onUnauthorized }) {
     return () => controller.abort();
   }, [update]);
 
-  if (state === 'unsupported' || state === 'checking') return null;
+  if (state === 'unsupported' || (!state && !loading)) return null;
   if (state === 'denied') return <Text size="sm">Allow notifications in your browser settings for new order alerts.</Text>;
   if (state === 'ios-home-screen') return <Text size="sm">For new order alerts, add Kopi to the Home Screen and open it from its icon.</Text>;
   if (state === 'ios-update') return <Text size="sm">Update to iOS 16.4 or later for new order alerts.</Text>;
   const enabled = state === 'enabled';
+  const retry = state === 'retry';
   return (
     <Group gap="xs">
-      <Button variant="light" color={coffeeBrown} onClick={() => update(error ? 'status' : enabled ? 'disable' : 'enable')}>
-        {error ? 'Retry notification check' : enabled ? 'Turn off new order alerts' : 'Notify me about new orders'}
+      <Button
+        variant="light"
+        color={coffeeBrown}
+        loading={loading}
+        aria-busy={loading}
+        onClick={() => update(retry ? 'status' : enabled ? 'disable' : 'enable')}
+      >
+        {!state ? 'Checking notification status' : retry ? 'Retry notification check' : enabled ? 'Turn off new order alerts' : 'Notify me about new orders'}
       </Button>
       {error && <Text role="alert" size="sm" c="red">{error}</Text>}
     </Group>
