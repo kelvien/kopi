@@ -150,6 +150,22 @@ export async function setHalfCaffBlend(body, repository) {
   return { status: 200, jsonBody: { blend: adminBlend(blend, grinder.id) } };
 }
 
+export async function removeHalfCaffBlend(caffeinatedBeanId, decafBeanId, repository) {
+  if (typeof caffeinatedBeanId !== 'string' || typeof decafBeanId !== 'string') {
+    return { status: 400, jsonBody: { error: 'Choose a caffeinated and a decaf bean.' } };
+  }
+  const id = blendId(caffeinatedBeanId, decafBeanId);
+  const existing = await repository.read(id);
+  if (existing?.type !== blendType) return { status: 404, jsonBody: { error: 'Half-caff blend not found.' } };
+  try {
+    await repository.delete(id, existing._etag);
+  } catch (deleteError) {
+    if (deleteError.code === 404 || deleteError.code === 412) return conflict;
+    throw deleteError;
+  }
+  return { status: 200, jsonBody: { caffeinatedBeanId, decafBeanId } };
+}
+
 export async function getMenu(repository) {
   const [beans, blends, pointer, phones, flavors, grinders, shop] = await Promise.all([
     repository.listBeans(),

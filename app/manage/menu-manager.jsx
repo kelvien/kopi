@@ -9,6 +9,7 @@ import {
   createAdminCreamer,
   createAdminGrinder,
   fetchAdminMenu,
+  removeAdminHalfCaffBlend,
   removeAdminPhone,
   selectAdminGrinder,
   setAdminCurrentBean,
@@ -163,7 +164,7 @@ function FlavorForm({ initial, submitLabel, onSubmit, onCancel }) {
 }
 
 // One caffeinated + decaf pair and the grind size for mixing them.
-function BlendRow({ caffeinated, decaf, initialGrindSize, current, onSave }) {
+function BlendRow({ caffeinated, decaf, initialGrindSize, current, onSave, onRemove, removing }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -203,13 +204,18 @@ function BlendRow({ caffeinated, decaf, initialGrindSize, current, onSave }) {
             </Group>
           </form>
         ) : (
-          <Button
-            size="xs"
-            variant="default"
-            onClick={() => { setText(initialGrindSize == null ? '' : String(initialGrindSize)); setEditing(true); }}
-          >
-            {initialGrindSize == null ? 'Set grind' : 'Edit'}
-          </Button>
+          <Group gap="xs" wrap="nowrap">
+            <Button
+              size="xs"
+              variant="default"
+              onClick={() => { setText(initialGrindSize == null ? '' : String(initialGrindSize)); setEditing(true); }}
+            >
+              {initialGrindSize == null ? 'Set grind' : 'Edit'}
+            </Button>
+            <Button size="xs" variant="light" color="red" loading={removing} disabled={removing} onClick={onRemove}>
+              Remove
+            </Button>
+          </Group>
         )}
       </Group>
     </Card>
@@ -493,6 +499,21 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
   });
 
   const nameOf = (id) => menu?.beans.find((bean) => bean.id === id)?.name ?? id;
+  const removeBlend = async (blend) => {
+    const { caffeinatedBeanId, decafBeanId } = blend;
+    const pair = `${nameOf(caffeinatedBeanId)} + ${nameOf(decafBeanId)}`;
+    if (!window.confirm(`Remove the ${pair} blend? Its saved initial grind settings for all grinders will be deleted.`)) return;
+    const key = `${caffeinatedBeanId}:${decafBeanId}`;
+    setRemoving(key);
+    await run(async () => {
+      await removeAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId);
+      setMenu((current) => ({
+        ...current,
+        blends: current.blends.filter((item) => item.caffeinatedBeanId !== caffeinatedBeanId || item.decafBeanId !== decafBeanId),
+      }));
+    });
+    setRemoving(null);
+  };
 
   if (!menu) return error ? <Alert color="red" role="alert">{error}</Alert> : <Loader color={coffeeBrown} />;
 
@@ -675,6 +696,8 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                     current={isCurrent(blend)}
                     initialGrindSize={blend.initialGrindSize}
                     onSave={(size) => saveBlend(blend.caffeinatedBeanId, blend.decafBeanId, size)}
+                    onRemove={() => removeBlend(blend)}
+                    removing={removing === `${blend.caffeinatedBeanId}:${blend.decafBeanId}`}
                   />
                 ))}
                 <Card withBorder padding="md">
