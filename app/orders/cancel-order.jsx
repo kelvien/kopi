@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Group } from '@mantine/core';
+import { Button } from '@mantine/core';
 import { cancelOrder } from '../api-client';
 import CancelOrderDialog from '../cancel-order-dialog';
 
@@ -41,9 +41,21 @@ export default function CancelOrder({ phone, passcode, order, onDone }) {
 
   return (
     <>
-      <Group justify="flex-end">
-        <Button variant="subtle" color="red" onClick={open}>Cancel my order</Button>
-      </Group>
+      <Button
+        type="button"
+        size="xs"
+        variant="subtle"
+        color="red"
+        h="auto"
+        mih="var(--button-height)"
+        maw="100%"
+        px="xs"
+        py={4}
+        styles={{ label: { whiteSpace: 'normal', textAlign: 'center' } }}
+        onClick={open}
+      >
+        Cancel my order
+      </Button>
       <CancelOrderDialog
         opened={opened}
         title="Cancel your order?"

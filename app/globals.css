@@ -1,12 +1,22 @@
 html {
-  --order-footer-height: 5rem;
+  --order-footer-height: calc(5rem + var(--order-footer-extra-height, 0px));
+  --order-footer-offset: var(--checkout-footer-height, calc(var(--order-footer-height) + env(safe-area-inset-bottom, 0px)));
   --page-action-size: calc(2.75rem * var(--mantine-scale, 1));
   --page-actions-inset: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
-  scroll-padding-bottom: calc(var(--order-footer-height) + var(--page-actions-inset));
+  scroll-padding-bottom: calc(var(--order-footer-offset) + var(--mantine-spacing-sm));
+}
+
+html:has(.order-footer--with-notify) {
+  /* The extra button, divider label, and both gaps. */
+  --order-footer-extra-height: calc(3.5rem * var(--mantine-scale, 1) + 2 * var(--mantine-spacing-xs));
+}
+
+html:has(.order-footer--closed-checkout) {
+  --order-footer-extra-height: 1.5rem;
 }
 
 html:has(.page-actions) {
-  scroll-padding-bottom: calc(var(--order-footer-height) + var(--page-action-size) + var(--page-actions-inset));
+  scroll-padding-bottom: calc(var(--order-footer-offset) + var(--page-action-size) + var(--mantine-spacing-sm));
 }
 
 .entry-page {
@@ -24,19 +34,23 @@ html:has(.page-actions) {
   align-self: flex-start;
 }
 
+.orders-table {
+  width: 100%;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+.orders-table th:first-child {
+  width: 24%;
+}
+
+.orders-table th:last-child {
+  width: 30%;
+}
+
 .orders-table__number {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  white-space: nowrap;
-}
-
-.orders-table th,
-.orders-table__status {
-  white-space: nowrap;
-}
-
-.orders-table__status > * {
-  min-width: max-content;
 }
 
 .orders-table [data-mine] {
@@ -63,7 +77,7 @@ html:has(.page-actions) {
 }
 
 body:has(.order-footer) .page-actions {
-  bottom: calc(var(--order-footer-height) + var(--page-actions-inset));
+  bottom: calc(var(--order-footer-offset) + var(--mantine-spacing-sm));
 }
 
 body:has(.page-actions) :is(.app-shell__main, .manage-page) {
@@ -260,6 +274,24 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 :is(#order-form, .order-footer) .order-label {
   font-size: var(--mantine-font-size-sm);
   font-weight: 500;
+}
+
+.closed-order-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  line-height: 1.2;
+}
+
+.closed-order-label > span {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.closed-order-label > strong {
+  font-size: var(--mantine-font-size-md);
 }
 
 .bean-card {
@@ -568,22 +600,22 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
     animation-delay: -1s;
   }
 
-  .beach-mug__tail {
-    transform-box: view-box;
-    transform-origin: 100px 62px;
-    animation: beach-tail-wag 1.6s ease-in-out infinite alternate;
+  .sleeping-squirrel__tail {
+    transform-box: fill-box;
+    transform-origin: 10% 95%;
+    animation: squirrel-tail-wag 1.6s ease-in-out infinite alternate;
   }
 
-  .beach-mug__z {
-    animation: beach-z-float 3s ease-in-out infinite;
+  .sleeping-squirrel__z {
+    animation: squirrel-z-float 3s ease-in-out infinite;
   }
 
-  .beach-mug__z--late {
+  .sleeping-squirrel__z--late {
     animation-delay: -1.5s;
   }
 }
 
-@keyframes beach-z-float {
+@keyframes squirrel-z-float {
   0% {
     opacity: 0;
     transform: translate(0, 4px);
@@ -600,7 +632,7 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   }
 }
 
-@keyframes beach-tail-wag {
+@keyframes squirrel-tail-wag {
   from {
     transform: rotate(-6deg);
   }

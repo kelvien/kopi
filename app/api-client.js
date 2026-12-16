@@ -83,8 +83,10 @@ export async function fetchAvailableCreamers(signal) {
   return (await request('/flavors', { signal })).flavors;
 }
 
-export function fetchShopStatus(signal) {
-  return request('/shop-status', { signal });
+export async function fetchShopStatus(signal) {
+  const status = await request('/shop-status', { signal });
+  if (typeof status?.open !== 'boolean') throw new Error('Invalid shop status response.');
+  return status;
 }
 
 export async function createAdminCreamer(admin, flavor) {

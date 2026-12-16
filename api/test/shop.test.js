@@ -54,12 +54,15 @@ test('only scheduled closures advertise the actual next opening in shop time', a
   const statusAt = async (iso) => (await getShopStatus(menu, new Date(iso))).jsonBody;
   assert.deepEqual(await statusAt('2026-07-06T12:15:00Z'), {
     open: false, message: 'Check again today at 9:00 AM Eastern Time.',
+    reopeningTime: '9:00 AM Eastern Time today',
   });
   assert.deepEqual(await statusAt('2026-07-06T21:00:00Z'), {
     open: false, message: 'Check again tomorrow at 9:00 AM Eastern Time.',
+    reopeningTime: '9:00 AM Eastern Time tomorrow',
   });
   assert.deepEqual(await statusAt('2026-07-10T21:00:00Z'), {
     open: false, message: 'Check again on Monday at 9:00 AM Eastern Time.',
+    reopeningTime: '9:00 AM Eastern Time on Monday',
   });
   await updateShopSettings({ open: false }, menu);
   assert.deepEqual(await statusAt('2026-07-10T21:00:00Z'), { open: false });
@@ -72,11 +75,15 @@ test('reopening notice skips nonexistent times and checks repeated hours', async
   const sunday = { enabled: true, days: [0], opensAt: '02:30', closesAt: '04:00' };
   await updateShopSettings({ schedule: sunday }, menu);
   const statusAt = async (iso) => (await getShopStatus(menu, new Date(iso))).jsonBody;
-  assert.equal((await statusAt('2026-03-08T06:59:00Z')).message,
-    'Check again today at 3:00 AM Eastern Time.');
+  assert.deepEqual(await statusAt('2026-03-08T06:59:00Z'), {
+    open: false, message: 'Check again today at 3:00 AM Eastern Time.',
+    reopeningTime: '3:00 AM Eastern Time today',
+  });
   await updateShopSettings({ schedule: { ...sunday, opensAt: '01:30', closesAt: '01:45' } }, menu);
-  assert.equal((await statusAt('2026-11-01T05:50:00Z')).message,
-    'Check again today at 1:30 AM Eastern Time.');
+  assert.deepEqual(await statusAt('2026-11-01T05:50:00Z'), {
+    open: false, message: 'Check again today at 1:30 AM Eastern Time.',
+    reopeningTime: '1:30 AM Eastern Time today',
+  });
 });
 
 test('overnight hours belong to the opening day, including across the end of the week', async () => {
@@ -108,22 +115,55 @@ test('closing time during order submission releases the slot', async (t) => {
   assert.equal(await orders.read(request.requestId), undefined);
 });
 
-test('closed shop rejects new orders without taking a slot but still accepts a retry of an existing order', async () => {
+test('a manually closed shop rejects new orders but allows retries of saved orders', async () => {
   const { menu, orders } = memoryRepositories();
   const place = (body = request) => createOrder(body, orders, findCustomer, undefined, undefined, menu);
 
   assert.equal((await place()).status, 201);
-  assert.equal((await updateShopSettings({ open: false }, menu)).status, 200);
+  assert.equal((await updateShopSettings({ open: false, schedule: weekdayHours }, menu)).status, 200);
   assert.equal((await place()).status, 200);
 
   const otherPhone = '+12025550124';
-  const closed = await place({
+  const otherOrder = {
     ...request, requestId: '11234567-89ab-4cde-8f01-23456789abcd', phone: otherPhone,
-  });
-  assert.equal(closed.status, 409);
-  assert.equal(closed.jsonBody.error, shopClosedMessage);
-  assert.equal(await orders.read('11234567-89ab-4cde-8f01-23456789abcd'), undefined);
-  assert.equal(await menu.read(`active-order:${otherPhone}`), undefined);
+  };
+  for (const acceptClosedShop of [undefined, false, true]) {
+    const closed = await place({ ...otherOrder, acceptClosedShop });
+    assert.equal(closed.status, 409);
+    assert.equal(closed.jsonBody.error, shopClosedMessage);
+    assert.equal(await orders.read(otherOrder.requestId), undefined);
+    assert.equal(await menu.read(`active-order:${otherPhone}`), undefined);
+  }
+  assert.equal((await place({ ...otherOrder, acceptClosedShop: 'true' })).status, 400);
+});
+
+test('outside scheduled hours orders require acknowledgement and still use the customer lock', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-05T22:00:00Z') });
+  const { menu, orders } = memoryRepositories();
+  await updateShopSettings({ schedule: weekdayHours }, menu);
+  assert.equal((await getShopStatus(menu)).jsonBody.open, false);
+  const place = (body) => createOrder(body, orders, findCustomer, undefined, undefined, menu);
+  assert.deepEqual(await place(request), { status: 409, jsonBody: { error: shopClosedMessage } });
+  assert.equal((await place({ ...request, acceptClosedShop: true })).status, 201);
+  assert.equal((await orders.read(request.requestId)).status, 'received');
+  assert.equal((await place(request)).status, 200);
+  const duplicate = await place({ ...request, requestId: '21234567-89ab-4cde-8f01-23456789abcd', acceptClosedShop: true });
+  assert.equal(duplicate.status, 409);
+  assert.match(duplicate.jsonBody.error, /already have an order in progress/);
+});
+
+test('manually closing during an acknowledged order rejects it and releases the slot', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-05T22:00:00Z') });
+  const { menu, orders } = memoryRepositories();
+  await updateShopSettings({ schedule: weekdayHours }, menu);
+  const loadBeans = async () => {
+    await updateShopSettings({ open: false }, menu);
+    return { beans: {} };
+  };
+  const result = await createOrder({ ...request, acceptClosedShop: true }, orders, findCustomer, loadBeans, undefined, menu);
+  assert.deepEqual(result, { status: 409, jsonBody: { error: shopClosedMessage } });
+  assert.equal(await menu.read(`active-order:${samplePhone}`), undefined);
+  assert.equal(await orders.read(request.requestId), undefined);
 });
 
 test('shop availability reports conditional-write conflicts and propagates storage failures', async () => {

@@ -110,20 +110,21 @@ passes to a new order once its receipt is completed or the order is cancelled, i
 right away when an order is rejected, and if a save fails, is kept for that
 request's retry and freed after two minutes if the order was never saved.
 
-`/orders/` shows a table of all active orders from all customers, oldest first
+Whether the shop is open or closed, `/orders/` shows a table of all active orders from all customers, oldest first
 (FIFO), excluding cancelled and picked-up orders. Each row shows the order
-number, the customer's name, drink, caffeine level, creamer and sweetness
-(if any), and current status. The customer's own name is shown in full and their order is
-highlighted. Other names of up to four characters have their last two
-characters replaced by `*` (`Alex` becomes `Al**`); longer names show only
-their last three characters (`Christoph` becomes `******oph`). The bold sans-serif
-greeting reads "Brewing patience…" for active orders. On receipts it reads
+number, drink, caffeine level, creamer and sweetness (if any), and current
+status. All columns fit the available width on small screens by wrapping their
+contents. The customer's own row is highlighted and marked **(you)** next to
+the order number. The bold sans-serif
+greeting reads "Brewing patience…" for active orders. While closed, the
+animated sleeping squirrel and a closure notice appear above the same table.
+On receipts the greeting reads
 "Your patience is strong. Your coffee will be, too." The page opens fully
 covered by the coffee overlay ("Something is brewing") while it checks access
 and loads the queue. The overlay then drains to show the queue, receipt, or
 an error. Any redirect away keeps or refills the cover so the list never
 flashes on screen. The list loads once when the page opens
-and updates only when the **Refresh order queue** button at the top is tapped. Each load
+and updates only when **Refresh order queue** in the bottom bar is tapped. Each load
 checks the caller's phone against the allow-list. Only customers with an order
 in progress or an uncompleted picked-up order can open the page; anyone else,
 including a customer whose order was cancelled, is sent to the order form at
@@ -135,7 +136,7 @@ and editable customer note. The phone-check endpoint still returns the
 configured name for an approved number.
 Orders start as `received`; admins change the status on the admin page.
 While their order is received, preparing, or ready, customers can cancel it
-with **Cancel my order** below the queue on `/orders/` (see
+with **Cancel my order** next to their drink description on `/orders/` (see
 [Order cancellation](#order-cancellation)).
 Stored orders, including contact details, expire 30 days after they were last
 changed.
@@ -379,19 +380,21 @@ tab adds or removes allowed phone numbers and edits customer names. New or
 edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
-In **Manage → Barista**, turn off **Taking orders** to close immediately without
+In **Manage → Barista**, turn off **Shop open** to close immediately without
 changing the schedule. Turn on **Use scheduled hours**, select the opening days,
 enter the opening and closing times, and click **Save hours**. Hours use Eastern
 Time (`America/New_York`) and follow daylight saving time. A closing time earlier
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
-When closed, the order page hides the form, replaces the greeting with
-"Gone nuts. Back soon 🐿️", shows the Kopi squirrel napping
-at the beach in front of mountains (its tail gently wags and its Zs float up unless reduced motion is requested), and shows the next opening in Eastern Time if scheduled hours
-are active, for example "Check again tomorrow at 9:00 AM Eastern Time." If the
-master switch is off, it says "Check again soon." The API rejects new orders with
-"Closed for now. Back brewing soon." but allows retries
-of already-saved orders.
+During a scheduled closure, **Place order** becomes a two-line button:
+**SHOP'S CLOSED.** above **Order anyway**, with a sleeping squirrel icon.
+The next opening in Eastern Time appears above the button and customers can
+order for later. Turning off **Shop open** shows only **SHOP'S CLOSED** on the
+disabled checkout button, regardless of the schedule. The `/orders/` page still
+shows **Shop's closed.** with a single sentence saying the order won't be
+prepared until the shop opens, including the next opening for scheduled
+closures. The squirrel naps on the beach above the queue and wags its tail
+and floats Zs in both places unless reduced motion is requested.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
@@ -464,7 +467,7 @@ the first time, or if no admin remains.
 
 ## Order notifications
 
-Admins can select **Notify me about new orders** on the **Current order** tab of `/manage/`
+Admins can select **Notify me about new orders** on the **Barista** tab of `/manage/`
 in each browser they want to alert. Tapping an alert opens Manage. Alerts stay
 on after sign-out, so use **Turn off new order alerts** before leaving a shared
 device. This does not disable customer updates. `POST /api/manage/push-subscription`
@@ -472,15 +475,16 @@ requires admin access and stores browser subscriptions in the menu container.
 Only newly created orders trigger alerts, not retries. The API checks admin
 membership before delivery and removes expired or revoked subscriptions.
 
-After ordering, the top of `/orders/` shows **Your order K-001 is received.**,
-a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button.
+After ordering, the top of `/orders/` shows **Your order K-001 is received.**
+When notifications are available, the bottom bar shows **Notify me on order updates**,
+then **or**, then **Refresh order queue**.
 The notification button is available while the customer's order is received or being prepared,
 including on later visits or in another browser such as the iPhone Home Screen app. All browsers
 save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like
-cancelling does. Once tapped, the button is disabled and
-reads **Turning on notifications…**, then **We'll notify you when your coffee is being prepared and when it's
-ready.** (or
-**Notifications blocked** if permission is denied). The browser
+cancelling does. The button stays visible and disabled while notifications are
+turning on, after they're enabled, or when permission is denied.
+Once enabled, the disabled button reads **No need to go nuts refreshing. We will keep you posted.**
+If permission is denied, the page shows **Notifications blocked**. The browser
 asks for permission, and the order saves a web push subscription. The browser
 remembers which phone number turned notifications on (in `localStorage`), and
 only that customer's later orders from the same browser reuse the subscription
@@ -539,7 +543,7 @@ work locally too.
 ## Order cancellation
 
 While their order is received, preparing, or ready, the customer sees
-**Cancel my order** below the queue on `/orders/` and confirms in a dialog.
+**Cancel my order** next to their drink description on `/orders/` and confirms in a dialog.
 Like the queue, it uses the phone number saved in the browser's cookie: the
 API rechecks the allow-list and cancels only that phone's in-progress order
 with the order number shown on the page (never the private order ID). The write
@@ -687,7 +691,7 @@ If you change the development port, update local CORS.
 In `npm run dev`, use the cookie icon in the top-right corner of the order
 page to clear the saved number and return to the phone number entry screen.
 The emulator seed includes admin `+12345678900` and non-admin Developer
-`+12345679801`. To open `/manage/`, enter the admin number on `/start/` with
+`+12345678901`. To open `/manage/`, enter the admin number on `/start/` with
 the promo code `12345678` from the example `api/local.settings.json`; enter the
 Developer number to order. The local passcode is for development only; deployed
 admin passcodes come from the `ADMIN_PASSCODES` repository secret.
@@ -928,9 +932,11 @@ there; without one they get the same 403 as numbers not on the allow-list.
 Other numbers ignore it.
 
 `GET /api/shop-status` returns the effective `open` and, when closed by the
-schedule, a `message` with the next opening time.
-The setting defaults to open when it has not been saved. New orders submitted
-while closed return 409.
+schedule, a `message` plus a formatted `reopeningTime` when the next opening is
+known. The setting defaults to open when it has not been saved. New orders
+outside scheduled hours require `acceptClosedShop: true`; a manual closure
+returns 409 even with that acknowledgement.
+Retries of already-saved orders still return the original order.
 
 `POST /api/check-phone` accepts `{ "phone": "+12345678900", "passcode": "..." }`
 (`passcode` optional) and returns `{ "allowed": true, "isAdmin": false }` for an

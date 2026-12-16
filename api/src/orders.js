@@ -1,6 +1,6 @@
 import { normalizePhone } from './allowed-phones.js';
 import { isCreamerId, publicOrderCreamer } from './creamers.js';
-import { isShopOpen, shopClosedMessage, shopTimeZone } from './shop.js';
+import { canPlaceOrder, shopClosedMessage, shopTimeZone } from './shop.js';
 
 const coffees = new Set(['latte', 'cortado']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -47,6 +47,9 @@ export function validateOrder(body) {
   }
   if (!coffees.has(body.coffee) || ![0, 1, 2].includes(body.caffeine)) {
     return { error: 'Choose a valid coffee and caffeine level.' };
+  }
+  if (body.acceptClosedShop !== undefined && typeof body.acceptClosedShop !== 'boolean') {
+    return { error: 'Closed-shop acknowledgement must be true or false.' };
   }
   let beanIds;
   if (body.beanIds !== undefined) {
@@ -341,7 +344,8 @@ export async function createOrder(
   // A retry after a lost response returns the stored order instead of tripping the in-progress check.
   const previous = await repository.read(value.id);
   if (previous) return retryResponse(previous, { ...value, customer });
-  if (!(await isShopOpen(locks))) return shopClosed;
+  const acceptsClosure = body.acceptClosedShop === true;
+  if (!(await canPlaceOrder(locks, acceptsClosure))) return shopClosed;
   const slot = await claimOrderSlot(value.phone, value.id, locks, repository, now);
   if (slot.busy) return inProgress;
   const giveUp = async () => { if (slot.lock) await releaseLock(locks, slot.lock); };
@@ -354,11 +358,11 @@ export async function createOrder(
   }
   let selection;
   let creamer;
-  let shopOpen;
+  let acceptingOrders;
   try {
     selection = await loadBeans(value.caffeine, value.beanIds);
     creamer = value.creamer ? await loadCreamer(value.creamer.flavor) : null;
-    shopOpen = await isShopOpen(locks);
+    acceptingOrders = await canPlaceOrder(locks, acceptsClosure);
   } catch (loadError) {
     await giveUp();
     throw loadError;
@@ -371,7 +375,7 @@ export async function createOrder(
     await giveUp();
     return { status: 400, jsonBody: { error: 'That creamer flavor is no longer available. Refresh and choose an available flavor.' } };
   }
-  if (!shopOpen) {
+  if (!acceptingOrders) {
     await giveUp();
     return shopClosed;
   }

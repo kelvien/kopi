@@ -64,7 +64,6 @@ export default function OrderPage() {
     const controller = new AbortController();
     const { signal } = controller;
     fetchShopStatus(signal).then((status) => {
-      if (typeof status?.open !== 'boolean') throw new Error('Invalid shop status response.');
       if (!signal.aborted) setShop({ status, attempt: shopAttempt });
     }).catch((err) => {
       if (!signal.aborted) setShop({ error: err.message, attempt: shopAttempt });

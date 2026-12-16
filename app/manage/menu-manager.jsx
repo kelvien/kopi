@@ -304,8 +304,8 @@ function ShopHours({ shop, busy, onSave }) {
     <Card withBorder padding="md">
       <Stack gap="sm">
         <Switch
-          label="Taking orders"
-          description="Turn off to close immediately, even during scheduled hours."
+          label="Shop open"
+          description="Turn off to close immediately. Customers can still choose to order for later."
           checked={shop.open}
           disabled={busy}
           onChange={(event) => onSave({ open: event.currentTarget.checked })}
@@ -314,7 +314,7 @@ function ShopHours({ shop, busy, onSave }) {
           <Stack gap="sm">
             <Switch
               label="Use scheduled hours"
-              description="When off, the shop is always open while Taking orders is on."
+              description="When off, the shop is always open while Shop open is on."
               checked={schedule.enabled}
               disabled={busy}
               onChange={(event) => edit({ enabled: event.currentTarget.checked })}
