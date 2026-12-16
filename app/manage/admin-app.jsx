@@ -20,6 +20,7 @@ import { actionsFor, coffeeBrown, statuses } from './order-actions';
 import DevPhoneReset from '../dev-phone-reset';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import { describeCreamer } from '../orders/describe-order';
+import { adminOrderNotifications, orderNotificationSupport } from '../order-notifications';
 
 const maxNoteLength = 500;
 const orderTabs = {
@@ -277,6 +278,50 @@ function OrderNote({ order, saving, onSave }) {
   );
 }
 
+function NewOrderAlerts({ admin, onUnauthorized }) {
+  const [state, setState] = useState('checking');
+  const [error, setError] = useState('');
+
+  const update = useCallback(async (action, signal) => {
+    setError('');
+    setState('checking');
+    try {
+      const enabled = await adminOrderNotifications(admin, action);
+      if (!signal?.aborted) setState(enabled ? 'enabled' : 'disabled');
+    } catch (err) {
+      if (signal?.aborted) return;
+      if (err.status === 401) return onUnauthorized();
+      setError(err.message || 'Could not update notifications.');
+      setState('retry');
+    }
+  }, [admin, onUnauthorized]);
+
+  useEffect(() => {
+    const support = orderNotificationSupport();
+    if (support !== 'supported') {
+      setState(support);
+      return;
+    }
+    const controller = new AbortController();
+    update('status', controller.signal);
+    return () => controller.abort();
+  }, [update]);
+
+  if (state === 'unsupported' || state === 'checking') return null;
+  if (state === 'denied') return <Text size="sm">Allow notifications in your browser settings for new order alerts.</Text>;
+  if (state === 'ios-home-screen') return <Text size="sm">For new order alerts, add Kopi to the Home Screen and open it from its icon.</Text>;
+  if (state === 'ios-update') return <Text size="sm">Update to iOS 16.4 or later for new order alerts.</Text>;
+  const enabled = state === 'enabled';
+  return (
+    <Group gap="xs">
+      <Button variant="light" color={coffeeBrown} onClick={() => update(error ? 'status' : enabled ? 'disable' : 'enable')}>
+        {error ? 'Retry notification check' : enabled ? 'Turn off new order alerts' : 'Notify me about new orders'}
+      </Button>
+      {error && <Text role="alert" size="sm" c="red">{error}</Text>}
+    </Group>
+  );
+}
+
 export default function AdminApp() {
   const router = useRouter();
   // The visitor's saved { phone, passcode }, set once the API confirms it has admin access.
@@ -480,6 +525,7 @@ export default function AdminApp() {
             </Tabs.List>
           </Tabs>
         )}
+        {admin && tab === 'current' && <NewOrderAlerts admin={admin} onUnauthorized={leaveAdmin} />}
         {admin && !orderTab ? (
           <MenuManager key={tab} section={tab} admin={admin} onUnauthorized={leaveAdmin} />
         ) : !admin ? (

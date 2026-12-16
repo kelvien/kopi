@@ -1,4 +1,4 @@
-import { savePushSubscription } from './api-client';
+import { manageAdminPush, savePushSubscription } from './api-client';
 
 // Must match the API's WEB_PUSH_PUBLIC_KEY; without it, notifications aren't offered.
 const publicKey = process.env.NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY?.trim();
@@ -49,22 +49,25 @@ function sameKey(buffer, bytes) {
   return current.length === bytes.length && current.every((byte, index) => byte === bytes[index]);
 }
 
-// After a customer has turned notifications on in this browser, their later orders reuse that subscription
-// without asking again. Returns false when there's nothing to reuse (or it belongs to another customer),
-// so the button is shown instead.
-export async function resubscribeOrder({ phone, passcode, number }) {
-  if (orderNotificationSupport() !== 'supported' || Notification.permission !== 'granted') return false;
-  if (!phone || notificationOwner() !== phone) return false;
+async function existingSubscription() {
+  if (orderNotificationSupport() !== 'supported' || Notification.permission !== 'granted') return null;
   const registration = await navigator.serviceWorker.getRegistration('/');
   const subscription = await registration?.pushManager.getSubscription();
-  if (!subscription || !sameKey(subscription.options.applicationServerKey, base64UrlToBytes(publicKey))) return false;
+  if (!subscription || !sameKey(subscription.options.applicationServerKey, base64UrlToBytes(publicKey))) return null;
   // Picks up a newer sw.js without waiting for the next page load.
   registration.update().catch(() => {});
+  return subscription;
+}
+
+export async function resubscribeOrder({ phone, passcode, number }) {
+  if (!phone || notificationOwner() !== phone) return false;
+  const subscription = await existingSubscription();
+  if (!subscription) return false;
   await savePushSubscription(phone, passcode, number, subscription.toJSON());
   return true;
 }
 
-export async function enableOrderNotifications({ phone, passcode, number }) {
+async function requestSubscription() {
   // Ask first, while still handling the tap; Safari ignores permission requests made later.
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') {
@@ -80,7 +83,19 @@ export async function enableOrderNotifications({ phone, passcode, number }) {
     await subscription.unsubscribe();
     subscription = null;
   }
-  subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+  return subscription ?? registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+}
+
+export async function enableOrderNotifications({ phone, passcode, number }) {
+  const subscription = await requestSubscription();
   await savePushSubscription(phone, passcode, number, subscription.toJSON());
   setNotificationOwner(phone);
+}
+
+export async function adminOrderNotifications(admin, action) {
+  const subscription = action === 'enable' ? await requestSubscription() : await existingSubscription();
+  if (!subscription) return false;
+  // Disabling admin alerts must leave the browser's customer notifications intact.
+  const { enabled } = await manageAdminPush(admin, action, subscription.toJSON());
+  return enabled;
 }

@@ -459,6 +459,14 @@ the first time, or if no admin remains.
 
 ## Order notifications
 
+Admins can select **Notify me about new orders** on the **Current order** tab of `/manage/`
+in each browser they want to alert. Tapping an alert opens Manage. Alerts stay
+on after sign-out, so use **Turn off new order alerts** before leaving a shared
+device. This does not disable customer updates. `POST /api/manage/push-subscription`
+requires admin access and stores browser subscriptions in the menu container.
+Only newly created orders trigger alerts, not retries. The API checks admin
+membership before delivery and removes expired or revoked subscriptions.
+
 After ordering, the top of `/orders/` shows **Your order K-001 is received.**,
 a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button.
 The notification button is available while the customer's order is received or being prepared,
