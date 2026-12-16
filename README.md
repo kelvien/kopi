@@ -478,7 +478,8 @@ then **or**, then **Refresh order queue** (or **Refresh order status** while clo
 The notification button is available while the customer's order is received or being prepared,
 including on later visits or in another browser such as the iPhone Home Screen app. All browsers
 save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like
-cancelling does. While notifications are turning on, the button is disabled.
+cancelling does. The button stays visible and disabled while notifications are
+turning on, after they're enabled, or when permission is denied.
 The page then shows **We'll notify you when your coffee is being prepared and when it's
 ready.** (or **Notifications blocked** if permission is denied). The browser
 asks for permission, and the order saves a web push subscription. The browser

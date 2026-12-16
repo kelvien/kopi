@@ -46,7 +46,7 @@ export default function OrdersPage() {
     phone, passcode, customerOrder: ready ? customerOrder : null,
   });
   const enablingNotifications = notifyState === 'enabling';
-  const canNotify = notifyState === 'supported' || enablingNotifications;
+  const showNotify = ['supported', 'enabling', 'enabled', 'denied'].includes(notifyState);
 
   useEffect(() => {
     const stored = getStoredCustomer();
@@ -252,7 +252,7 @@ export default function OrdersPage() {
         </Stack>
       </Container>
       {ready && (
-        <footer className={`order-footer${canNotify ? ' order-footer--with-notify' : ''}`}>
+        <footer className={`order-footer${showNotify ? ' order-footer--with-notify' : ''}`}>
           <Container size="xs">
             {pickedUp ? (
               <Button
@@ -268,12 +268,13 @@ export default function OrdersPage() {
               </Button>
             ) : (
               <Stack gap="xs">
-                {canNotify && (
+                {showNotify && (
                   <>
                     <Button
                       type="button"
                       fullWidth
                       color={coffeeBrown}
+                      disabled={notifyState !== 'supported'}
                       loading={enablingNotifications}
                       aria-busy={enablingNotifications}
                       onClick={notifyMe}
