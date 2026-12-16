@@ -101,8 +101,12 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
                 label="Grind size to use"
                 description={
                   <>
-                    {startingGrind == null && <>No starting size is set. Enter the size you plan to use.<br /></>}
-                    Grind finer for a fast shot, coarser for a slow shot. If lower numbers are finer, use minus for finer and plus for coarser.
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span>Finer (slower)</span>
+                      <span aria-hidden="true" style={{ flex: 1, borderTop: '1px dashed currentColor' }} />
+                      <span>Coarser (faster)</span>
+                    </span>
+                    {startingGrind == null && 'No starting size is set. Enter the size you plan to use.'}
                   </>
                 }
                 required
