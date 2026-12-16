@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Alert, Badge, Button, Container, Stack, Table, Text } from '@mantine/core';
+import { Alert, Badge, Button, Container, Group, Stack, Table, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { checkPhone, completeCustomerOrder, fetchActiveOrders } from '../api-client';
+import { checkPhone, completeCustomerOrder, fetchActiveOrders, fetchShopStatus } from '../api-client';
 import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from '../coffee-overlay';
 import DevPhoneReset from '../dev-phone-reset';
 import OrderConfirmation from '../order-confirmation';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
+import BeachMug from './beach-mug';
 import CancelOrder from './cancel-order';
 import { describeOrder } from './describe-order';
 import OrderReceipt from './order-receipt';
@@ -21,6 +22,7 @@ export default function OrdersPage() {
   const [access, setAccess] = useState(null);
   const [orders, setOrders] = useState(null);
   const [customerOrder, setCustomerOrder] = useState(null);
+  const [shop, setShop] = useState(null);
   const [notice, setNotice] = useState('');
   const [queueError, setQueueError] = useState('');
   const [completionError, setCompletionError] = useState('');
@@ -33,9 +35,11 @@ export default function OrdersPage() {
   const { phone = null, passcode = null } = customer ?? {};
   const isAdmin = access?.isAdmin;
   const pageError = queueError || access?.error;
-  // Neither request can reveal the page while the other can still redirect.
-  const ready = access !== null && (orders !== null || Boolean(queueError));
+  // Wait for access and the queue to rule out redirects, then show the appropriate view.
+  const ready = access !== null && (Boolean(queueError)
+    || (orders !== null && (customerOrder?.status === 'picked-up' || shop !== null)));
   const pickedUp = ready && customerOrder?.status === 'picked-up';
+  const shopClosed = !pickedUp && shop?.status?.open === false;
 
   useEffect(() => {
     const stored = getStoredCustomer();
@@ -64,12 +68,12 @@ export default function OrdersPage() {
     if (ready) uncover();
   }, [ready, uncover]);
 
-  // Loads once on arrival and again only when the customer taps Refresh order queue.
+  // Refresh shop availability with the queue; a pickup receipt doesn't need it.
   useEffect(() => {
     if (!phone) return undefined;
     const controller = new AbortController();
     setLoading(true);
-    fetchActiveOrders(phone, passcode, controller.signal).then((current) => {
+    fetchActiveOrders(phone, passcode, controller.signal).then(async (current) => {
       if (controller.signal.aborted) return;
       if (!current.customerOrder) {
         leave('/');
@@ -79,6 +83,13 @@ export default function OrdersPage() {
       setCustomerOrder(current.customerOrder);
       setQueueError('');
       setCompletionError('');
+      if (current.customerOrder.status !== 'picked-up') {
+        await fetchShopStatus(controller.signal).then((status) => {
+          if (!controller.signal.aborted) setShop({ status });
+        }, (error) => {
+          if (!controller.signal.aborted) setShop({ error: error.message });
+        });
+      }
     }, (loadError) => {
       if (controller.signal.aborted) return;
       if (loadError.status === 400 || loadError.status === 403) {
@@ -117,7 +128,7 @@ export default function OrdersPage() {
             <h1 className="greeting__text">
               {pickedUp
                 ? 'Your patience is strong. Your coffee will be, too.'
-                : 'Brewing patience…'}
+                : ready && shopClosed ? 'Gone nuts. Back soon.' : 'Brewing patience…'}
             </h1>
           </header>
           {ready && !pickedUp && (
@@ -133,13 +144,13 @@ export default function OrdersPage() {
                   disabled={!phone}
                   onClick={() => setAttempt((value) => value + 1)}
                 >
-                  Refresh order queue
+                  {shopClosed ? 'Refresh order status' : 'Refresh order queue'}
                 </Button>
               )}
             />
           )}
           {ready && pageError && (
-            <Alert color="red" role="alert">{pageError} {queueError && orders && 'The list may be out of date.'}</Alert>
+            <Alert color="red" role="alert">{pageError} {queueError && orders && 'Your order status may be out of date.'}</Alert>
           )}
           {!ready || orders === null ? null : pickedUp ? (
             <OrderReceipt
@@ -151,30 +162,49 @@ export default function OrdersPage() {
             />
           ) : (
             <>
-              <Table.ScrollContainer minWidth={480}>
-                <Table className="orders-table" striped highlightOnHover verticalSpacing="sm" aria-label="Active orders, oldest first">
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th scope="col">Order #</Table.Th>
-                      <Table.Th scope="col">Name</Table.Th>
-                      <Table.Th scope="col">Order</Table.Th>
-                      <Table.Th scope="col">Status</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {orders.map((order, index) => (
-                      <Table.Tr key={`${order.createdAt}-${index}`} data-mine={order.mine || undefined}>
-                        <Table.Td className="orders-table__number">{order.number ?? '—'}</Table.Td>
-                        <Table.Td>{order.name}{order.mine && <Text span size="sm" c="dimmed"> (you)</Text>}</Table.Td>
-                        <Table.Td>{describeOrder(order)}</Table.Td>
-                        <Table.Td className="orders-table__status">
-                          <Badge color={statusColors[order.status]} variant="light">{statusLabels[order.status]}</Badge>
-                        </Table.Td>
+              {shop?.error && (
+                <Alert color="red" role="alert">Could not check whether the shop is open: {shop.error}</Alert>
+              )}
+              {shopClosed && (
+                <Stack gap="sm">
+                  <Alert color="yellow" title="The shop is closed" role="status">
+                    {customerOrder.status === 'received' && 'Your order may not be prepared until the shop reopens. '}
+                    {shop.status.message && <> {shop.status.message}</>}
+                    {!shop.status.message && customerOrder.status !== 'received' && 'Check again soon.'}
+                  </Alert>
+                  <Group justify="center"><BeachMug /></Group>
+                  <Group justify="space-between">
+                    <Text>Your order {customerOrder.number}</Text>
+                    <Badge color={statusColors[customerOrder.status]} variant="light">{statusLabels[customerOrder.status]}</Badge>
+                  </Group>
+                </Stack>
+              )}
+              {shop?.status?.open === true && (
+                <Table.ScrollContainer minWidth={480}>
+                  <Table className="orders-table" striped highlightOnHover verticalSpacing="sm" aria-label="Active orders, oldest first">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th scope="col">Order #</Table.Th>
+                        <Table.Th scope="col">Name</Table.Th>
+                        <Table.Th scope="col">Order</Table.Th>
+                        <Table.Th scope="col">Status</Table.Th>
                       </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              </Table.ScrollContainer>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {orders.map((order, index) => (
+                        <Table.Tr key={`${order.createdAt}-${index}`} data-mine={order.mine || undefined}>
+                          <Table.Td className="orders-table__number">{order.number ?? '—'}</Table.Td>
+                          <Table.Td>{order.name}{order.mine && <Text span size="sm" c="dimmed"> (you)</Text>}</Table.Td>
+                          <Table.Td>{describeOrder(order)}</Table.Td>
+                          <Table.Td className="orders-table__status">
+                            <Badge color={statusColors[order.status]} variant="light">{statusLabels[order.status]}</Badge>
+                          </Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
+              )}
               {notice && <Alert color="yellow" role="status">{notice}</Alert>}
               {orders.filter((order) => order.mine).slice(0, 1).map((order) => (
                 <CancelOrder

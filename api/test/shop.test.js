@@ -108,7 +108,7 @@ test('closing time during order submission releases the slot', async (t) => {
   assert.equal(await orders.read(request.requestId), undefined);
 });
 
-test('closed shop rejects new orders without taking a slot but still accepts a retry of an existing order', async () => {
+test('a manually closed shop requires explicit acknowledgement for new orders', async () => {
   const { menu, orders } = memoryRepositories();
   const place = (body = request) => createOrder(body, orders, findCustomer, undefined, undefined, menu);
 
@@ -117,13 +117,32 @@ test('closed shop rejects new orders without taking a slot but still accepts a r
   assert.equal((await place()).status, 200);
 
   const otherPhone = '+12025550124';
-  const closed = await place({
+  const otherOrder = {
     ...request, requestId: '11234567-89ab-4cde-8f01-23456789abcd', phone: otherPhone,
-  });
-  assert.equal(closed.status, 409);
-  assert.equal(closed.jsonBody.error, shopClosedMessage);
-  assert.equal(await orders.read('11234567-89ab-4cde-8f01-23456789abcd'), undefined);
-  assert.equal(await menu.read(`active-order:${otherPhone}`), undefined);
+  };
+  for (const acceptClosedShop of [undefined, false]) {
+    const closed = await place({ ...otherOrder, acceptClosedShop });
+    assert.equal(closed.status, 409);
+    assert.equal(closed.jsonBody.error, shopClosedMessage);
+    assert.equal(await orders.read(otherOrder.requestId), undefined);
+    assert.equal(await menu.read(`active-order:${otherPhone}`), undefined);
+  }
+  assert.equal((await place({ ...otherOrder, acceptClosedShop: 'true' })).status, 400);
+  assert.equal((await place({ ...otherOrder, acceptClosedShop: true })).status, 201);
+  assert.equal((await orders.read(otherOrder.requestId)).status, 'received');
+  assert.equal((await place(otherOrder)).status, 200);
+  const duplicate = await place({ ...otherOrder, requestId: '21234567-89ab-4cde-8f01-23456789abcd', acceptClosedShop: true });
+  assert.equal(duplicate.status, 409);
+  assert.match(duplicate.jsonBody.error, /already have an order in progress/);
+});
+
+test('an acknowledged order is accepted outside scheduled hours', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-01-05T22:00:00Z') });
+  const { menu, orders } = memoryRepositories();
+  await updateShopSettings({ schedule: weekdayHours }, menu);
+  assert.equal((await getShopStatus(menu)).jsonBody.open, false);
+  const result = await createOrder({ ...request, acceptClosedShop: true }, orders, findCustomer, undefined, undefined, menu);
+  assert.equal(result.status, 201);
 });
 
 test('shop availability reports conditional-write conflicts and propagates storage failures', async () => {

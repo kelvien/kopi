@@ -110,14 +110,16 @@ passes to a new order once its receipt is completed or the order is cancelled, i
 right away when an order is rejected, and if a save fails, is kept for that
 request's retry and freed after two minutes if the order was never saved.
 
-`/orders/` shows a table of all active orders from all customers, oldest first
+While the shop is open, `/orders/` shows a table of all active orders from all customers, oldest first
 (FIFO), excluding cancelled and picked-up orders. Each row shows the order
 number, the customer's name, drink, caffeine level, creamer and sweetness
 (if any), and current status. The customer's own name is shown in full and their order is
 highlighted. Other names of up to four characters have their last two
 characters replaced by `*` (`Alex` becomes `Al**`); longer names show only
 their last three characters (`Christoph` becomes `******oph`). The bold sans-serif
-greeting reads "Brewing patience…" for active orders. On receipts it reads
+greeting reads "Brewing patience…" for active orders while open. While closed,
+the animated squirrel replaces the table, and customers can still see their own
+order status, refresh it, or cancel their order. On receipts the greeting reads
 "Your patience is strong. Your coffee will be, too." The page opens fully
 covered by the coffee overlay ("Something is brewing") while it checks access
 and loads the queue. The overlay then drains to show the queue, receipt, or
@@ -374,19 +376,17 @@ tab adds or removes allowed phone numbers and edits customer names. New or
 edited names must contain 3 to 80 characters after trimming; existing shorter
 or blank names continue to work until edited. It is not linked from the order page and asks
 search engines not to index it.
-In **Manage → Barista**, turn off **Taking orders** to close immediately without
+In **Manage → Barista**, turn off **Shop open** to close immediately without
 changing the schedule. Turn on **Use scheduled hours**, select the opening days,
 enter the opening and closing times, and click **Save hours**. Hours use Eastern
 Time (`America/New_York`) and follow daylight saving time. A closing time earlier
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
-When closed, the order page hides the form, replaces the greeting with
-"Gone nuts. Back soon 🐿️", shows the Kopi squirrel napping
-at the beach in front of mountains (its tail gently wags and its Zs float up unless reduced motion is requested), and shows the next opening in Eastern Time if scheduled hours
-are active, for example "Check again tomorrow at 9:00 AM Eastern Time." If the
-master switch is off, it says "Check again soon." The API rejects new orders with
-"Closed for now. Back brewing soon." but allows retries
-of already-saved orders.
+When closed, the form stays available, warns that preparation may wait until
+reopening, and changes **Place order** to **Closed — order anyway**. Scheduled
+closures still show the next opening in Eastern Time. After ordering, `/orders/`
+shows the Kopi squirrel napping on the beach, with a wagging tail and floating
+Zs unless reduced motion is requested.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
@@ -917,7 +917,8 @@ Other numbers ignore it.
 `GET /api/shop-status` returns the effective `open` and, when closed by the
 schedule, a `message` with the next opening time.
 The setting defaults to open when it has not been saved. New orders submitted
-while closed return 409.
+while closed return 409 unless the request includes `acceptClosedShop: true`.
+Retries of already-saved orders still return the original order.
 
 `POST /api/check-phone` accepts `{ "phone": "+12345678900", "passcode": "..." }`
 (`passcode` optional) and returns `{ "allowed": true, "isAdmin": false }` for an

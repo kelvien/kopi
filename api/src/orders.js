@@ -48,6 +48,9 @@ export function validateOrder(body) {
   if (!coffees.has(body.coffee) || ![0, 1, 2].includes(body.caffeine)) {
     return { error: 'Choose a valid coffee and caffeine level.' };
   }
+  if (body.acceptClosedShop !== undefined && typeof body.acceptClosedShop !== 'boolean') {
+    return { error: 'Closed-shop acknowledgement must be true or false.' };
+  }
   let beanIds;
   if (body.beanIds !== undefined) {
     if (!body.beanIds || typeof body.beanIds !== 'object' || Array.isArray(body.beanIds)) {
@@ -341,7 +344,8 @@ export async function createOrder(
   // A retry after a lost response returns the stored order instead of tripping the in-progress check.
   const previous = await repository.read(value.id);
   if (previous) return retryResponse(previous, { ...value, customer });
-  if (!(await isShopOpen(locks))) return shopClosed;
+  const acceptsClosure = body.acceptClosedShop === true;
+  if (!acceptsClosure && !(await isShopOpen(locks))) return shopClosed;
   const slot = await claimOrderSlot(value.phone, value.id, locks, repository, now);
   if (slot.busy) return inProgress;
   const giveUp = async () => { if (slot.lock) await releaseLock(locks, slot.lock); };
@@ -358,7 +362,7 @@ export async function createOrder(
   try {
     selection = await loadBeans(value.caffeine, value.beanIds);
     creamer = value.creamer ? await loadCreamer(value.creamer.flavor) : null;
-    shopOpen = await isShopOpen(locks);
+    shopOpen = acceptsClosure || await isShopOpen(locks);
   } catch (loadError) {
     await giveUp();
     throw loadError;
