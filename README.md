@@ -472,14 +472,14 @@ Only newly created orders trigger alerts, not retries. The API checks admin
 membership before delivery and removes expired or revoked subscriptions.
 
 After ordering, the top of `/orders/` shows **Your order K-001 is received.**
-and a **Notify me on order updates** button.
+When notifications are available, the bottom bar shows **Notify me on order updates**,
+then **or**, then **Refresh order queue** (or **Refresh order status** while closed).
 The notification button is available while the customer's order is received or being prepared,
 including on later visits or in another browser such as the iPhone Home Screen app. All browsers
 save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like
-cancelling does. Once tapped, the button is disabled and
-reads **Turning on notifications…**, then **We'll notify you when your coffee is being prepared and when it's
-ready.** (or
-**Notifications blocked** if permission is denied). The browser
+cancelling does. While notifications are turning on, the button is disabled.
+The page then shows **We'll notify you when your coffee is being prepared and when it's
+ready.** (or **Notifications blocked** if permission is denied). The browser
 asks for permission, and the order saves a web push subscription. The browser
 remembers which phone number turned notifications on (in `localStorage`), and
 only that customer's later orders from the same browser reuse the subscription

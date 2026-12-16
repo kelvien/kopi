@@ -1,8 +1,13 @@
 html {
-  --order-footer-height: 5rem;
+  --order-footer-height: calc(5rem + var(--order-footer-extra-height, 0px));
   --page-action-size: calc(2.75rem * var(--mantine-scale, 1));
   --page-actions-inset: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
   scroll-padding-bottom: calc(var(--order-footer-height) + var(--page-actions-inset));
+}
+
+html:has(.order-footer--with-notify) {
+  /* The extra button, divider label, and both gaps. */
+  --order-footer-extra-height: calc(3.5rem * var(--mantine-scale, 1) + 2 * var(--mantine-spacing-xs));
 }
 
 html:has(.page-actions) {

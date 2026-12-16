@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Alert, Badge, Button, Container, Group, Stack, Table, Text } from '@mantine/core';
+import { Alert, Badge, Button, Container, Divider, Group, Stack, Table, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
 import { checkPhone, completeCustomerOrder, fetchActiveOrders, fetchShopStatus } from '../api-client';
 import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } from '../coffee-overlay';
 import DevPhoneReset from '../dev-phone-reset';
-import OrderConfirmation from '../order-confirmation';
+import OrderConfirmation, { useOrderNotifications } from '../order-confirmation';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import BeachMug from './beach-mug';
 import CancelOrder from './cancel-order';
@@ -42,6 +42,11 @@ export default function OrdersPage() {
   const shopOpen = shop?.status?.open === true;
   const shopClosed = !pickedUp && shop?.status?.open === false;
   const ownQueueOrder = orders?.find((order) => order.mine);
+  const { notifyState, notifyError, notifyMe } = useOrderNotifications({
+    phone, passcode, customerOrder: ready ? customerOrder : null,
+  });
+  const enablingNotifications = notifyState === 'enabling';
+  const canNotify = notifyState === 'supported' || enablingNotifications;
 
   useEffect(() => {
     const stored = getStoredCustomer();
@@ -157,8 +162,8 @@ export default function OrdersPage() {
           {ready && !pickedUp && (
             <OrderConfirmation
               phone={phone}
-              passcode={passcode}
-              customerOrder={customerOrder}
+              notifyState={notifyState}
+              notifyError={notifyError}
             />
           )}
           {ready && pageError && (
@@ -238,7 +243,7 @@ export default function OrdersPage() {
         </Stack>
       </Container>
       {ready && (
-        <footer className="order-footer">
+        <footer className={`order-footer${canNotify ? ' order-footer--with-notify' : ''}`}>
           <Container size="xs">
             {pickedUp ? (
               <Button
@@ -253,17 +258,34 @@ export default function OrdersPage() {
                 See you latte
               </Button>
             ) : (
-              <Button
-                type="button"
-                fullWidth
-                variant="light"
-                color={coffeeBrown}
-                loading={loading}
-                disabled={!phone}
-                onClick={() => setAttempt((value) => value + 1)}
-              >
-                {shopClosed ? 'Refresh order status' : 'Refresh order queue'}
-              </Button>
+              <Stack gap="xs">
+                {canNotify && (
+                  <>
+                    <Button
+                      type="button"
+                      fullWidth
+                      color={coffeeBrown}
+                      loading={enablingNotifications}
+                      aria-busy={enablingNotifications}
+                      onClick={notifyMe}
+                    >
+                      {enablingNotifications ? 'Turning on notifications…' : 'Notify me on order updates'}
+                    </Button>
+                    <Divider label="or" />
+                  </>
+                )}
+                <Button
+                  type="button"
+                  fullWidth
+                  variant="light"
+                  color={coffeeBrown}
+                  loading={loading}
+                  disabled={!phone}
+                  onClick={() => setAttempt((value) => value + 1)}
+                >
+                  {shopClosed ? 'Refresh order status' : 'Refresh order queue'}
+                </Button>
+              </Stack>
             )}
           </Container>
         </footer>
