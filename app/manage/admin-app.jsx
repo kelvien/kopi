@@ -101,9 +101,9 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
                 label="Grind size to use"
                 description={
                   <>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span aria-hidden="true" style={{ display: 'block', borderTop: '1px solid currentColor' }} />
+                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
                       <span>Finer (slower)</span>
-                      <span aria-hidden="true" style={{ flex: 1, borderTop: '1px dashed currentColor' }} />
                       <span>Coarser (faster)</span>
                     </span>
                     {startingGrind == null && 'No starting size is set. Enter the size you plan to use.'}
