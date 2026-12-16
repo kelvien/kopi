@@ -13,7 +13,10 @@ export default function GrindSizeInput({ label = 'Grind size', description, valu
       <Button
         key={step}
         type="button"
-        size={guided ? 'sm' : 'compact-sm'}
+        size="sm"
+        w="2.75rem"
+        px={0}
+        style={{ flexShrink: 0 }}
         variant="light"
         color={coffeeBrown}
         disabled={disabled || next === null}
