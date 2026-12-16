@@ -99,7 +99,12 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
               <Text size="sm">Grinder profile: <strong>{history.grinder.name}</strong></Text>
               <GrindSizeInput
                 label="Grind size to use"
-                description={startingGrind == null ? 'No starting size is set. Enter the grind size you plan to use.' : undefined}
+                description={
+                  <>
+                    {startingGrind == null && <>No starting size is set. Enter the size you plan to use.<br /></>}
+                    Grind finer for a fast shot, coarser for a slow shot. If lower numbers are finer, use minus for finer and plus for coarser.
+                  </>
+                }
                 required
                 value={grindSize}
                 latestGoodSize={history.lastGood?.grindSize}
