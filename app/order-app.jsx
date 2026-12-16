@@ -265,7 +265,7 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
             <Stack gap="lg">
               {shopClosed ? (
                 <header className="greeting">
-                  <h1 className="greeting__text">Gone nuts. Back soon 🐿️</h1>
+                  <h1 className="greeting__text">Gone nuts. Back soon.</h1>
                 </header>
               ) : heading}
               {!apiConfigured ? (
