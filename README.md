@@ -386,9 +386,10 @@ enter the opening and closing times, and click **Save hours**. Hours use Eastern
 Time (`America/New_York`) and follow daylight saving time. A closing time earlier
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
-When closed, the form stays available and changes **Place order** to
-**Closed — order anyway** with a sleeping squirrel icon. After ordering,
-`/orders/` shows **Shop's closed.** and **Your order will not be prepared until the shop opens.**
+When closed, the form stays available and replaces **Place order** with a
+two-line button: **SHOP CLOSED** above **Order for later**, with a sleeping
+squirrel icon. After ordering, `/orders/` shows **Shop's closed.** and
+**Your order will not be prepared until the shop opens.**
 Scheduled closures also show the next opening in Eastern Time. Above the queue,
 the Kopi squirrel naps on the beach, with a wagging tail and floating Zs unless reduced motion is requested.
 

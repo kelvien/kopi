@@ -10,6 +10,10 @@ html:has(.order-footer--with-notify) {
   --order-footer-extra-height: calc(3.5rem * var(--mantine-scale, 1) + 2 * var(--mantine-spacing-xs));
 }
 
+html:has(.order-footer--closed-checkout) {
+  --order-footer-extra-height: 1.5rem;
+}
+
 html:has(.page-actions) {
   scroll-padding-bottom: calc(var(--order-footer-height) + var(--page-action-size) + var(--page-actions-inset));
 }
@@ -269,6 +273,24 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
 :is(#order-form, .order-footer) .order-label {
   font-size: var(--mantine-font-size-sm);
   font-weight: 500;
+}
+
+.closed-order-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  line-height: 1.2;
+}
+
+.closed-order-label > span {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.closed-order-label > strong {
+  font-size: var(--mantine-font-size-md);
 }
 
 .bean-card {

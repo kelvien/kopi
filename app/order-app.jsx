@@ -108,7 +108,8 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
   const selectedFlavor = selectedCreamerId(flavors, creamerFlavor);
   const flavorError = withCreamer && (flavorsLoading || flavorsError || !selectedFlavor) ? 'Choose an available flavor.' : undefined;
   const locked = orderStage !== 'idle';
-  const showSleepingSquirrel = shopOpen === false && !locked;
+  const closedCheckout = shopOpen === false;
+  const showClosedAction = closedCheckout && !locked;
   const levels = availableLevels(beans);
   const { options: beanOptions, selected: selectedBean } = beanChoices(beans, caffeine, beanSelection);
 
@@ -412,7 +413,7 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
           </Stack>
         </Container>
       </AppShell.Main>
-      <footer className="order-footer">
+      <footer className={`order-footer${closedCheckout ? ' order-footer--closed-checkout' : ''}`}>
         <Container size="xs">
           <Button
             color={coffeeBrown}
@@ -422,17 +423,27 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
             disabled={refreshingShop || locked || Boolean(flavorError) || Boolean(activeOrder)}
             loading={locked}
             aria-busy={locked}
-            styles={showSleepingSquirrel ? { label: { whiteSpace: 'normal', textAlign: 'center' } } : undefined}
-            leftSection={showSleepingSquirrel && (
-              <svg width="32" height="32" viewBox="68 24 68 72" aria-hidden="true" focusable="false">
+            size={closedCheckout ? 'lg' : undefined}
+            h={closedCheckout ? 'auto' : undefined}
+            mih={closedCheckout ? 'var(--button-height)' : undefined}
+            px={closedCheckout ? 'md' : undefined}
+            py={closedCheckout ? 'xs' : undefined}
+            styles={closedCheckout ? { label: { whiteSpace: 'normal', textAlign: 'center' } } : undefined}
+            leftSection={showClosedAction && (
+              <svg width="40" height="40" viewBox="68 24 68 72" aria-hidden="true" focusable="false">
                 <SleepingSquirrel sleepStroke="currentColor" />
               </svg>
             )}
           >
             <span className="order-label" aria-live="polite">
-              {orderStage === 'idle'
-                ? (shopOpen ? 'Place order' : 'Closed — order anyway')
-                : orderStage === 'success' ? 'Ordered' : 'Locking order in'}
+              {showClosedAction ? (
+                <span className="closed-order-label">
+                  <span>Shop closed</span>{' '}
+                  <strong>Order for later</strong>
+                </span>
+              ) : (
+                orderStage === 'idle' ? 'Place order' : orderStage === 'success' ? 'Ordered' : 'Locking order in'
+              )}
             </span>
           </Button>
         </Container>
