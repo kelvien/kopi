@@ -113,6 +113,10 @@ function adminHeaders(admin, extra = {}) {
   return { 'X-Admin-Phone': admin.phone, 'X-Admin-Passcode': admin.passcode, ...extra };
 }
 
+export function manageAdminPush(admin, action, subscription) {
+  return sendAdminJson(admin, '/manage/push-subscription', 'POST', { action, subscription });
+}
+
 export async function fetchAdminOrders(admin, signal) {
   const { orders } = await request('/manage/orders', { headers: adminHeaders(admin), signal });
   return orders;
