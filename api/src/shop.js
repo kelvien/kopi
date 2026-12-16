@@ -38,7 +38,7 @@ function isWithinSchedule({ day, time }, schedule) {
   return time >= opensAt ? days.includes(day) : time < closesAt && days.includes((day + 6) % 7);
 }
 
-function reopeningMessage(now, today, schedule) {
+function reopeningDetails(now, today, schedule) {
   let dayOffset = 0;
   let previousDay = today;
   const firstMinute = Math.floor(now.getTime() / minuteMs) + 1;
@@ -56,16 +56,20 @@ function reopeningMessage(now, today, schedule) {
     if (alreadyOpen || opensThisHour) {
       const wait = alreadyOpen ? 0 : Number(schedule.opensAt.slice(3)) - localMinute;
       const when = dayOffset === 0 ? 'today' : dayOffset === 1 ? 'tomorrow' : `on ${weekdays[local.day]}`;
-      return `Check again ${when} at ${reopeningClock.format((minute + wait) * minuteMs)} Eastern Time.`;
+      const time = `${reopeningClock.format((minute + wait) * minuteMs)} Eastern Time`;
+      return {
+        message: `Check again ${when} at ${time}.`,
+        reopeningTime: `${time} ${when}`,
+      };
     }
     minute += 60 - localMinute;
   }
-  return checkAgainSoon;
+  return { message: checkAgainSoon };
 }
 
-export async function isShopOpen(repository, now = new Date()) {
+export async function canPlaceOrder(repository, acceptsClosure, now = new Date()) {
   const { open, schedule } = await readShopSettings(repository);
-  return open && (!schedule.enabled || isWithinSchedule(shopLocalTime(now), schedule));
+  return open && (!schedule.enabled || acceptsClosure || isWithinSchedule(shopLocalTime(now), schedule));
 }
 
 export async function getShopStatus(repository, now = new Date()) {
@@ -74,7 +78,7 @@ export async function getShopStatus(repository, now = new Date()) {
 
   const local = shopLocalTime(now);
   if (isWithinSchedule(local, schedule)) return { status: 200, jsonBody: { open: true } };
-  return { status: 200, jsonBody: { open: false, message: reopeningMessage(now, local.day, schedule) } };
+  return { status: 200, jsonBody: { open: false, ...reopeningDetails(now, local.day, schedule) } };
 }
 
 export async function updateShopSettings(body, repository) {

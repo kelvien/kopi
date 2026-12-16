@@ -1,6 +1,6 @@
 import { normalizePhone } from './allowed-phones.js';
 import { isCreamerId, publicOrderCreamer } from './creamers.js';
-import { isShopOpen, shopClosedMessage, shopTimeZone } from './shop.js';
+import { canPlaceOrder, shopClosedMessage, shopTimeZone } from './shop.js';
 
 const coffees = new Set(['latte', 'cortado']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -345,7 +345,7 @@ export async function createOrder(
   const previous = await repository.read(value.id);
   if (previous) return retryResponse(previous, { ...value, customer });
   const acceptsClosure = body.acceptClosedShop === true;
-  if (!acceptsClosure && !(await isShopOpen(locks))) return shopClosed;
+  if (!(await canPlaceOrder(locks, acceptsClosure))) return shopClosed;
   const slot = await claimOrderSlot(value.phone, value.id, locks, repository, now);
   if (slot.busy) return inProgress;
   const giveUp = async () => { if (slot.lock) await releaseLock(locks, slot.lock); };
@@ -358,11 +358,11 @@ export async function createOrder(
   }
   let selection;
   let creamer;
-  let shopOpen;
+  let acceptingOrders;
   try {
     selection = await loadBeans(value.caffeine, value.beanIds);
     creamer = value.creamer ? await loadCreamer(value.creamer.flavor) : null;
-    shopOpen = acceptsClosure || await isShopOpen(locks);
+    acceptingOrders = await canPlaceOrder(locks, acceptsClosure);
   } catch (loadError) {
     await giveUp();
     throw loadError;
@@ -375,7 +375,7 @@ export async function createOrder(
     await giveUp();
     return { status: 400, jsonBody: { error: 'That creamer flavor is no longer available. Refresh and choose an available flavor.' } };
   }
-  if (!shopOpen) {
+  if (!acceptingOrders) {
     await giveUp();
     return shopClosed;
   }

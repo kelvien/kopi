@@ -386,12 +386,15 @@ enter the opening and closing times, and click **Save hours**. Hours use Eastern
 Time (`America/New_York`) and follow daylight saving time. A closing time earlier
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
-When closed, the form stays available and replaces **Place order** with a
-two-line button: **SHOP CLOSED** above **Order for later**, with a sleeping
-squirrel icon. After ordering, `/orders/` shows **Shop's closed.** and
-**Your order will not be prepared until the shop opens.**
-Scheduled closures also show the next opening in Eastern Time. Above the queue,
-the Kopi squirrel naps on the beach, with a wagging tail and floating Zs unless reduced motion is requested.
+During a scheduled closure, **Place order** becomes a two-line button:
+**SHOP'S CLOSED.** above **Order anyway**, with a sleeping squirrel icon.
+The next opening in Eastern Time appears above the button and customers can
+order for later. Turning off **Shop open** shows only **SHOP'S CLOSED** on the
+disabled checkout button, regardless of the schedule. The `/orders/` page still
+shows **Shop's closed.** and **Your order will not be prepared until the shop
+opens.**, with the next opening for scheduled closures and the squirrel
+napping on the beach. The squirrel wags its tail and floats Zs in both places
+unless reduced motion is requested.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
@@ -929,9 +932,10 @@ there; without one they get the same 403 as numbers not on the allow-list.
 Other numbers ignore it.
 
 `GET /api/shop-status` returns the effective `open` and, when closed by the
-schedule, a `message` with the next opening time.
-The setting defaults to open when it has not been saved. New orders submitted
-while closed return 409 unless the request includes `acceptClosedShop: true`.
+schedule, a `message` plus a formatted `reopeningTime` when the next opening is
+known. The setting defaults to open when it has not been saved. New orders
+outside scheduled hours require `acceptClosedShop: true`; a manual closure
+returns 409 even with that acknowledgement.
 Retries of already-saved orders still return the original order.
 
 `POST /api/check-phone` accepts `{ "phone": "+12345678900", "passcode": "..." }`

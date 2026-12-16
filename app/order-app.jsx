@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
@@ -110,8 +110,26 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
   const locked = orderStage !== 'idle';
   const closedCheckout = shopOpen === false;
   const showClosedAction = closedCheckout && !locked;
+  const reopeningTime = closedCheckout ? shop.status.reopeningTime : null;
+  const closedFooter = useRef(null);
+  const orderDisabled = (!shopOpen && !reopeningTime) || refreshingShop || locked || Boolean(flavorError) || Boolean(activeOrder);
   const levels = availableLevels(beans);
   const { options: beanOptions, selected: selectedBean } = beanChoices(beans, caffeine, beanSelection);
+
+  // Keep the floating page controls above the footer when its contents wrap.
+  useLayoutEffect(() => {
+    const footer = closedFooter.current;
+    if (!footer) return;
+    const root = document.documentElement;
+    const setFooterHeight = () => root.style.setProperty('--checkout-footer-height', `${footer.getBoundingClientRect().height}px`);
+    setFooterHeight();
+    const observer = new ResizeObserver(setFooterHeight);
+    observer.observe(footer, { box: 'border-box' });
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--checkout-footer-height');
+    };
+  }, [closedCheckout]);
 
   useEffect(() => {
     setGreeting(getGreeting());
@@ -168,7 +186,7 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
 
   async function placeOrder(event) {
     event.preventDefault();
-    if (shopOpen === undefined || refreshingShop || submitting.current || locked || flavorError || activeOrder) return;
+    if (orderDisabled || submitting.current) return;
     const details = {
       coffee, caffeine, phone, beanIds: selectedBean?.beanIds ?? {},
       creamer: withCreamer ? { flavor: selectedFlavor, amount: creamerAmount } : null,
@@ -413,14 +431,20 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
           </Stack>
         </Container>
       </AppShell.Main>
-      <footer className={`order-footer${closedCheckout ? ' order-footer--closed-checkout' : ''}`}>
+      <footer ref={closedCheckout ? closedFooter : undefined} className={`order-footer${closedCheckout ? ' order-footer--closed-checkout' : ''}`}>
         <Container size="xs">
+          {reopeningTime && (
+            <Text id="checkout-reopening" size="sm" ta="center" mb="xs">
+              Shop&apos;s open at {reopeningTime}. We will work on it once shop&apos;s open.
+            </Text>
+          )}
           <Button
             color={coffeeBrown}
             fullWidth
             type="submit"
             form="order-form"
-            disabled={refreshingShop || locked || Boolean(flavorError) || Boolean(activeOrder)}
+            disabled={orderDisabled}
+            aria-describedby={reopeningTime ? 'checkout-reopening' : undefined}
             loading={locked}
             aria-busy={locked}
             size={closedCheckout ? 'lg' : undefined}
@@ -430,7 +454,7 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
             py={closedCheckout ? 'xs' : undefined}
             styles={closedCheckout ? { label: { whiteSpace: 'normal', textAlign: 'center' } } : undefined}
             leftSection={showClosedAction && (
-              <svg width="40" height="40" viewBox="68 24 68 72" aria-hidden="true" focusable="false">
+              <svg width="40" height="40" viewBox="68 20 68 76" aria-hidden="true" focusable="false">
                 <SleepingSquirrel sleepStroke="currentColor" />
               </svg>
             )}
@@ -438,8 +462,8 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
             <span className="order-label" aria-live="polite">
               {showClosedAction ? (
                 <span className="closed-order-label">
-                  <span>Shop closed</span>{' '}
-                  <strong>Order for later</strong>
+                  <span>Shop&apos;s closed{reopeningTime ? '.' : ''}</span>
+                  {reopeningTime && <>{' '}<strong>Order anyway</strong></>}
                 </span>
               ) : (
                 orderStage === 'idle' ? 'Place order' : orderStage === 'success' ? 'Ordered' : 'Locking order in'
