@@ -314,12 +314,17 @@ blend. Existing untagged shots and starting settings belong to **Original
 grinder**. Switching back restores that profile's settings and history; work
 already in **Preparing** keeps its recorded grinder.
 
-**Preparing** opens grind history for orders with saved beans. An order's
+**Preparing** shows any grind recommendation first, then the grinder profile
+and grind size for orders with saved beans. Grind history stays below. An order's
 saved grind is prefilled only if it matches the profile being used. Otherwise,
 the latest matching **Good shot** is prefilled, falling back to that profile's
-initial setting. The editable size has **-2**, **-1**, **+1**, and **+2**
-buttons that adjust its current value. **Use latest Good size** restores the
-last matching Good size. Confirm before saving; adjustment buttons don't save
+initial setting. **Finer (slower)** and **Coarser (faster)** each have buttons
+for one or two steps. When the dialog recommends a direction, it puts that row
+first and makes its buttons larger. The signs follow the grinder's shot history. If the
+direction is unknown, the dialog assumes lower numbers are finer and prompts
+you to check the dial. **Use latest Good size** restores the
+last matching Good size. **Start preparing** saves the size and moves the order
+to Preparing; adjustment buttons don't save
 automatically. Named (non-numeric) settings can still be typed manually.
 On grinders where lower numbers mean finer, go lower to slow a fast,
 underextracted shot, or go higher to speed up a slow, overextracted shot.
@@ -407,7 +412,7 @@ Choosing **Ready (optional photo)** on an order opens **Mark coffee ready**
 before the status changes. **Take photo** opens the camera on a phone (or a
 file picker on a computer); **Upload photo** opens a picker for an existing image
 without requesting the camera. Choose
-**Mark ready with photo**, or **Mark ready** to skip the photo.
+**Mark ready with photo**, or **Mark ready without a photo** to skip the photo.
 The browser converts photos (including iPhone HEIC) to JPEG at up to 1600 pixels.
 On the order card, click **View photo** to see the picture in a dialog without
 leaving Manage. On **Past orders**, use **Retake photo** or **Upload replacement**
@@ -458,6 +463,14 @@ set `"isAdmin": true` on your own entry in Data Explorer to get into `/manage/`
 the first time, or if no admin remains.
 
 ## Order notifications
+
+Admins can select **Notify me about new orders** on the **Current order** tab of `/manage/`
+in each browser they want to alert. Tapping an alert opens Manage. Alerts stay
+on after sign-out, so use **Turn off new order alerts** before leaving a shared
+device. This does not disable customer updates. `POST /api/manage/push-subscription`
+requires admin access and stores browser subscriptions in the menu container.
+Only newly created orders trigger alerts, not retries. The API checks admin
+membership before delivery and removes expired or revoked subscriptions.
 
 After ordering, the top of `/orders/` shows **Your order K-001 is received.**,
 a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button.

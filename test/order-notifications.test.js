@@ -48,7 +48,22 @@ globalThis.fetch = async (url, init) => {
   return new Response(null, { status: 204 });
 };
 
-const { enableOrderNotifications, orderNotificationSupport, resubscribeOrder } = await import('../app/order-notifications.js');
+const { adminOrderNotifications, enableOrderNotifications, orderNotificationSupport, resubscribeOrder } = await import('../app/order-notifications.js');
+
+test('admin alerts use admin credentials without claiming the customer subscription', async (t) => {
+  const admin = { phone: '+13333333333', passcode: 'admin-code' };
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url, 'https://api.example.test/api/manage/push-subscription');
+    assert.equal(init.headers['X-Admin-Phone'], admin.phone);
+    assert.equal(init.headers['X-Admin-Passcode'], admin.passcode);
+    const body = JSON.parse(init.body);
+    assert.deepEqual(body.subscription, subscription.toJSON());
+    return Response.json({ enabled: body.action === 'enable' });
+  });
+  assert.equal(await adminOrderNotifications(admin, 'enable'), true);
+  assert.equal(await resubscribeOrder({ ...admin, number: 'K-003' }), false);
+  assert.equal(await adminOrderNotifications(admin, 'disable'), false);
+});
 
 test('a browser reuses its push subscription only for the customer who turned notifications on', async () => {
   const first = { number: 'K-001', phone: '+11111111111' };

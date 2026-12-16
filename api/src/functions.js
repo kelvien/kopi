@@ -20,7 +20,9 @@ import {
   updateOwnCustomerNote,
 } from './orders.js';
 import { getPhoto, maxPhotoBytes, photoContainer, saveOrderPhoto } from './photos.js';
-import { notifyOrderStatus, pushConfig, pushSender, saveOwnOrderSubscription } from './push.js';
+import {
+  adminPushType, manageAdminPush, notifyNewOrder, notifyOrderStatus, pushConfig, pushSender, saveOwnOrderSubscription,
+} from './push.js';
 import { BlobServiceClient } from '@azure/storage-blob';
 
 const emulatorOptions = getEmulatorOptions(process.env);
@@ -70,6 +72,7 @@ function repository(setting) {
     listBeans: () => listByType(container, beanType),
     listBlends: () => listByType(container, blendType),
     listCreamers: () => listByType(container, creamerType),
+    listAdminPush: () => listByType(container, adminPushType),
     listRecent: async () => {
       const { resources } = await container.items
         .query('SELECT TOP 200 * FROM c ORDER BY c.createdAt DESC')
@@ -324,6 +327,9 @@ app.http('orders', {
         undefined,
         (id) => loadOrderCreamer(menu, id),
       );
+      await notifyNewOrder(response, menu, sendPush, (statusCode) => {
+        context.warn('Admin order notification failed', { statusCode });
+      });
       return { ...response, headers };
     } catch (error) {
       // SDK errors can contain customer documents; log only the status code.
@@ -578,6 +584,16 @@ function withJsonBody(handle) {
     return handle(request, body, context);
   };
 }
+
+app.http('manageAdminPush', {
+  route: 'manage/push-subscription',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => {
+    if (!webPush) return { status: 503, jsonBody: { error: 'Notifications are not available.' } };
+    return manageAdminPush(body, request.headers.get('x-admin-phone'), repository('COSMOS_MENU_CONTAINER'));
+  })),
+});
 
 app.http('manageOrderStatus', {
   route: 'manage/orders/{id}',

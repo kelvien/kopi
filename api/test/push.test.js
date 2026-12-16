@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  notifyOrderStatus, pushConfig, saveOwnOrderSubscription, validateSubscription,
+  manageAdminPush, notifyNewOrder, notifyOrderStatus, pushConfig, saveOwnOrderSubscription, validateSubscription,
 } from '../src/push.js';
+import { allowedPhonesId } from '../src/allowed-phones.js';
+import { memoryRepositories, samplePhone } from './memory-repositories.js';
 
 const id = '01234567-89ab-4cde-8f01-23456789abcd';
 const subscription = {
@@ -26,6 +28,53 @@ function memoryRepository(order) {
     },
   };
 }
+
+test('admin opt-in is per browser and only a new order alerts it, without customer data', async () => {
+  const { menu } = memoryRepositories();
+  await menu.upsert({ id: allowedPhonesId, phones: [{ phone: samplePhone, name: 'Admin', isAdmin: true }] });
+  const manage = (action) => manageAdminPush({ action, subscription }, samplePhone, menu);
+  assert.equal((await manageAdminPush({ action: 'enable' }, samplePhone, menu)).status, 400);
+  assert.equal((await manage('status')).jsonBody.enabled, false);
+  await manage('enable');
+  await manage('enable');
+  assert.equal((await manage('status')).jsonBody.enabled, true);
+  const order = { id, number: 'K-007', customer: { phone: samplePhone } };
+  const sent = [];
+  for (const status of [201, 200, 409]) {
+    await notifyNewOrder({ status, jsonBody: { order } }, menu, async (device, payload) => {
+      sent.push([device.endpoint, JSON.parse(payload)]);
+    }, assert.fail);
+  }
+  assert.deepEqual(sent, [[subscription.endpoint, {
+    title: 'New Kopi order', body: 'Order K-007 is waiting.', tag: `admin-order-${id}`, url: '/manage/',
+  }]]);
+  await manage('disable');
+  assert.equal((await manage('status')).jsonBody.enabled, false);
+});
+
+test('new order alerts isolate delivery failures and prune expired and former admin devices', async () => {
+  const { menu } = memoryRepositories();
+  const former = '+12025550124';
+  await menu.upsert({ id: allowedPhonesId, phones: [
+    { phone: samplePhone, name: 'Admin', isAdmin: true }, { phone: former, name: 'Former', isAdmin: false },
+  ] });
+  for (const suffix of ['expired', 'failed', 'active', 'former']) {
+    await manageAdminPush({
+      action: 'enable', subscription: { ...subscription, endpoint: `${subscription.endpoint}/${suffix}` },
+    }, suffix === 'former' ? former : samplePhone, menu);
+  }
+  const sent = [];
+  const warnings = [];
+  const response = { status: 201, jsonBody: { order: { id } } };
+  await notifyNewOrder(response, menu, async ({ endpoint }) => {
+    if (endpoint.endsWith('/expired')) throw Object.assign(new Error(), { statusCode: 410 });
+    if (endpoint.endsWith('/failed')) throw Object.assign(new Error(), { statusCode: 503 });
+    sent.push(endpoint);
+  }, (code) => warnings.push(code));
+  assert.deepEqual(sent, [`${subscription.endpoint}/active`]);
+  assert.deepEqual(warnings, [503]);
+  assert.equal((await menu.listAdminPush()).length, 2);
+});
 
 test('accepts only browser push service subscriptions', () => {
   assert.deepEqual(validateSubscription(subscription), { endpoint: subscription.endpoint, keys: subscription.keys });

@@ -13,13 +13,14 @@ import CancelOrderDialog from '../cancel-order-dialog';
 import MenuManager from './menu-manager';
 import ReadyPhotoDialog from './ready-photo';
 import ShotRatingInput from './shot-rating-input';
-import { shotResultLabels, shotScoreLabel } from './grind-size';
-import GrindHistory, { useGrindHistory } from './grind-history';
+import { finerGrindStep, grindRecommendation, shotResultLabels, shotScoreLabel } from './grind-size';
+import GrindHistory, { AdjustmentGuide, useGrindHistory } from './grind-history';
 import GrindSizeInput from './grind-size-input';
 import { actionsFor, coffeeBrown, statuses } from './order-actions';
 import DevPhoneReset from '../dev-phone-reset';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import { describeCreamer } from '../orders/describe-order';
+import { adminOrderNotifications, orderNotificationSupport } from '../order-notifications';
 
 const maxNoteLength = 500;
 const orderTabs = {
@@ -81,6 +82,7 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
   const [draft, setDraft] = useState(null);
   const grindHistory = useGrindHistory(admin, order.id, onUnauthorized);
   const { history } = grindHistory;
+  const recommendation = history && grindRecommendation(history.recent, history.lastGood);
   const startingGrind = startingOrderGrind(order, history);
   const grindSize = draft ?? String(startingGrind ?? '');
   const canSubmit = !saving && history && !!grindSize.trim();
@@ -91,29 +93,33 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
   }
 
   return (
-    <Modal opened onClose={saving ? () => {} : onClose} title="Record the grind size" centered>
+    <Modal opened onClose={saving ? () => {} : onClose} title="Preparing" centered>
       <form onSubmit={submit}>
         <Stack gap="sm">
-          <Text size="sm">Choose the grind size for {order.number ?? 'this order'}. This only changes the order.</Text>
-          {history?.initialGrindSize != null && (
-            <Text size="sm" c="dimmed">Initial grind size: {history.initialGrindSize}</Text>
+          {history && (
+            <>
+              <AdjustmentGuide records={history.recent} lastGood={history.lastGood} recommendation={recommendation} />
+              <Text size="sm">Grinder profile: <strong>{history.grinder.name}</strong></Text>
+              <GrindSizeInput
+                label="Grind size to use"
+                finerStep={finerGrindStep(history)}
+                recommendedDirection={recommendation.direction}
+                description={startingGrind == null ? 'No starting size is set. Enter the size you plan to use.' : undefined}
+                required
+                value={grindSize}
+                latestGoodSize={history.lastGood?.grindSize}
+                disabled={saving}
+                onChange={setDraft}
+              />
+            </>
           )}
-          <GrindSizeInput
-            label="Grind size"
-            description="If lower numbers mean finer on your grinder: go lower to slow a fast, underextracted shot; go higher to speed up a slow, overextracted shot."
-            required
-            value={grindSize}
-            latestGoodSize={history?.lastGood?.grindSize}
-            disabled={saving || !history}
-            onChange={setDraft}
-            autoFocus
-          />
-          <GrindHistory {...grindHistory} />
           {error && <Alert color="red" role="alert">{error}</Alert>}
           <Group justify="flex-end">
             <Button variant="subtle" color="gray" disabled={saving} onClick={onClose}>Cancel</Button>
-            <Button type="submit" color={coffeeBrown} loading={saving} disabled={!canSubmit}>Save &amp; start preparing</Button>
+            <Button type="submit" color={coffeeBrown} loading={saving} disabled={!canSubmit}>Start preparing</Button>
           </Group>
+          <Title order={3} size="sm">Grind history</Title>
+          <GrindHistory {...grindHistory} showProfile={false} showGuide={false} />
         </Stack>
       </form>
     </Modal>
@@ -273,6 +279,50 @@ function OrderNote({ order, saving, onSave }) {
   ) : (
     <Group>
       <Button size="compact-xs" variant="subtle" color={coffeeBrown} disabled={saving} onClick={edit}>Add note</Button>
+    </Group>
+  );
+}
+
+function NewOrderAlerts({ admin, onUnauthorized }) {
+  const [state, setState] = useState('checking');
+  const [error, setError] = useState('');
+
+  const update = useCallback(async (action, signal) => {
+    setError('');
+    setState('checking');
+    try {
+      const enabled = await adminOrderNotifications(admin, action);
+      if (!signal?.aborted) setState(enabled ? 'enabled' : 'disabled');
+    } catch (err) {
+      if (signal?.aborted) return;
+      if (err.status === 401) return onUnauthorized();
+      setError(err.message || 'Could not update notifications.');
+      setState('retry');
+    }
+  }, [admin, onUnauthorized]);
+
+  useEffect(() => {
+    const support = orderNotificationSupport();
+    if (support !== 'supported') {
+      setState(support);
+      return;
+    }
+    const controller = new AbortController();
+    update('status', controller.signal);
+    return () => controller.abort();
+  }, [update]);
+
+  if (state === 'unsupported' || state === 'checking') return null;
+  if (state === 'denied') return <Text size="sm">Allow notifications in your browser settings for new order alerts.</Text>;
+  if (state === 'ios-home-screen') return <Text size="sm">For new order alerts, add Kopi to the Home Screen and open it from its icon.</Text>;
+  if (state === 'ios-update') return <Text size="sm">Update to iOS 16.4 or later for new order alerts.</Text>;
+  const enabled = state === 'enabled';
+  return (
+    <Group gap="xs">
+      <Button variant="light" color={coffeeBrown} onClick={() => update(error ? 'status' : enabled ? 'disable' : 'enable')}>
+        {error ? 'Retry notification check' : enabled ? 'Turn off new order alerts' : 'Notify me about new orders'}
+      </Button>
+      {error && <Text role="alert" size="sm" c="red">{error}</Text>}
     </Group>
   );
 }
@@ -480,6 +530,7 @@ export default function AdminApp() {
             </Tabs.List>
           </Tabs>
         )}
+        {admin && tab === 'current' && <NewOrderAlerts admin={admin} onUnauthorized={leaveAdmin} />}
         {admin && !orderTab ? (
           <MenuManager key={tab} section={tab} admin={admin} onUnauthorized={leaveAdmin} />
         ) : !admin ? (

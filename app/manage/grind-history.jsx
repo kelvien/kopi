@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Stack, Table, Text } from '@mantine/core';
 import { fetchAdminGrindHistory } from '../api-client';
 import {
-  shotResultLabels, shotScoreLabel, shotScoreResult, stepRuleOfThumb, suggestFromResults, suggestFromScore, suggestGrindAdjustment,
+  grindRecommendation, shotResultLabels, shotScoreLabel, shotScoreResult, stepRuleOfThumb,
 } from './grind-size';
 
 export function useGrindHistory(admin, orderId, onUnauthorized) {
@@ -35,8 +35,8 @@ const resultText = { good: 'Good', 'too-fast': 'too fast', 'too-slow': 'too slow
 const fixText = { 'too-fast': 'finer', 'too-slow': 'coarser' };
 const direction = (steps) => `${steps > 0 ? 'up' : 'down'} ${Math.abs(steps)}`;
 
-function AdjustmentGuide({ records, lastGood }) {
-  const scored = suggestFromScore(records, lastGood);
+export function AdjustmentGuide({ records, lastGood, recommendation = grindRecommendation(records, lastGood) }) {
+  const { scored, suggestion, rated, useTimed } = recommendation;
   if (scored.reason === 'good') {
     return (
       <Alert color="green" title={`Good shot at grind ${scored.latest.grindSize}`}>
@@ -60,16 +60,13 @@ function AdjustmentGuide({ records, lastGood }) {
     return (
       <Alert color="blue" title={`Suggested adjustment: ${adjustment}`}>
         <Text size="sm">
-          Rated {shotScoreLabel(scored.score)} at grind {scored.latest.grindSize}. The grinder’s numeric direction
-          isn’t established yet; the suggestion is physical steps, not a target grind number.
+          Rated {shotScoreLabel(scored.score)} at grind {scored.latest.grindSize}. This is just a suggested grind size.
         </Text>
       </Alert>
     );
   }
 
-  const suggestion = suggestGrindAdjustment(records);
-  const rated = suggestFromResults(records, lastGood);
-  if (suggestion.steps && !(rated.latest?.at > suggestion.latest.at)) {
+  if (useTimed) {
     const { latest, targetSeconds, steps, secondsPerStep, grindSize } = suggestion;
     return (
       <Alert color="blue" title={`Suggested grind: ${grindSize} (${direction(steps)})`}>
@@ -143,15 +140,15 @@ function AdjustmentNotes({ suggestion, rated }) {
   );
 }
 
-export default function GrindHistory({ history, error }) {
+export default function GrindHistory({ history, error, showProfile = true, showGuide = true }) {
   if (error) return <Alert color="red" role="alert">Could not load grind history: {error}</Alert>;
   if (!history) return <Text size="sm" c="dimmed" role="status">Loading grind history...</Text>;
   const { recent: records, lastGood } = history;
 
   return (
     <Stack gap="xs">
-      <Text size="sm" c="dimmed">Grinder profile: {history.grinder.name}</Text>
-      <AdjustmentGuide records={records} lastGood={lastGood} />
+      {showProfile && <Text size="sm" c="dimmed">Grinder profile: {history.grinder.name}</Text>}
+      {showGuide && <AdjustmentGuide records={records} lastGood={lastGood} />}
       {!lastGood && records.length > 0 && (
         <Text size="sm" c="dimmed">
           No Good shot recorded for this grinder and bean or blend yet.

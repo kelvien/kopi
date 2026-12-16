@@ -1,4 +1,4 @@
-// Shows order notifications (being prepared, ready) even when Kopi isn't open.
+// Shows order notifications even when Kopi isn't open.
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -22,6 +22,11 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = new URL(event.notification.data?.url || '/orders/', self.location.origin);
   if (url.origin !== self.location.origin) return;
+  // Open a fresh queue without discarding edits in an existing Manage tab.
+  if (url.pathname === '/manage/') {
+    event.waitUntil(self.clients.openWindow(url.href));
+    return;
+  }
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = windows.find((client) => new URL(client.url).origin === url.origin);

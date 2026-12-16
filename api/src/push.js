@@ -1,5 +1,8 @@
 import webpush from 'web-push';
-import { normalizePhone } from './allowed-phones.js';
+import { createHash } from 'node:crypto';
+import { allowedPhonesId, customerForPhone, normalizePhone } from './allowed-phones.js';
+
+export const adminPushType = 'admin-push';
 
 const base64url = /^[A-Za-z0-9_-]+={0,2}$/;
 // The API only sends to browser push services, never to arbitrary URLs.
@@ -34,6 +37,56 @@ export function validateSubscription(body) {
   if (typeof p256dh !== 'string' || p256dh.length > 128 || !base64url.test(p256dh)) return null;
   if (typeof auth !== 'string' || auth.length > 64 || !base64url.test(auth)) return null;
   return { endpoint, keys: { p256dh, auth } };
+}
+
+export async function manageAdminPush(body, adminPhone, menu) {
+  const subscription = validateSubscription(body?.subscription);
+  const phone = normalizePhone(adminPhone);
+  if (!phone || !subscription || !['enable', 'disable', 'status'].includes(body.action)) {
+    return { status: 400, jsonBody: { error: 'Choose a valid notification action and browser subscription.' } };
+  }
+  // One registration per browser, even if a different admin later enables it.
+  const id = `${adminPushType}-${createHash('sha256').update(subscription.endpoint).digest('hex')}`;
+  if (body.action === 'enable') {
+    await menu.upsert({ id, type: adminPushType, phone, subscription });
+    return { status: 200, jsonBody: { enabled: true } };
+  }
+  const existing = await menu.read(id);
+  const enabled = existing?.phone === phone;
+  if (enabled && body.action === 'disable') await menu.delete(id, existing._etag);
+  return { status: 200, jsonBody: { enabled: enabled && body.action === 'status' } };
+}
+
+export async function notifyNewOrder(response, menu, send, warn) {
+  if (!send || response.status !== 201) return;
+  const { order } = response.jsonBody;
+  const payload = JSON.stringify({
+    title: 'New Kopi order',
+    body: order.number ? `Order ${order.number} is waiting.` : 'A new order is waiting.',
+    tag: `admin-order-${order.id}`,
+    url: '/manage/',
+  });
+  try {
+    const devices = await menu.listAdminPush();
+    if (!devices.length) return;
+    const members = await menu.read(allowedPhonesId);
+    const results = await Promise.allSettled(devices.map(async ({ id, phone, subscription, _etag }) => {
+      if (customerForPhone(phone, members)?.isAdmin) {
+        try {
+          await send(subscription, payload);
+          return;
+        } catch (error) {
+          if (![404, 410].includes(error?.statusCode)) throw error;
+        }
+      }
+      await menu.delete(id, _etag);
+    }));
+    for (const result of results) {
+      if (result.status === 'rejected') warn(result.reason?.statusCode ?? 'internal');
+    }
+  } catch (error) {
+    warn(error?.statusCode ?? 'internal');
+  }
 }
 
 // Attaches a subscription to the caller's own order while it still has updates to send.
