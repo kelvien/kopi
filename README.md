@@ -388,8 +388,8 @@ Time (`America/New_York`) and follow daylight saving time. A closing time earlie
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
 When closed, the form stays available and changes **Place order** to
-**Closed — order anyway**. After ordering, `/orders/` warns that preparation may
-wait until reopening and shows the next opening in Eastern Time for scheduled
+**Closed — order anyway** with a sleeping squirrel icon. After ordering,
+`/orders/` warns that preparation may wait until reopening and shows the next opening in Eastern Time for scheduled
 closures. It also shows the Kopi squirrel napping on the beach, with a wagging
 tail and floating Zs unless reduced motion is requested.
 

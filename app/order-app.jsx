@@ -12,6 +12,7 @@ import BeanPicker from './bean-picker';
 import { creamerLabel, selectedCreamerId } from './creamer-options';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
+import SleepingSquirrel from './sleeping-squirrel';
 
 const coffeeBrown = '#795332';
 // Extra time the half-full wave stays up so the brewing message can be read.
@@ -107,6 +108,7 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
   const selectedFlavor = selectedCreamerId(flavors, creamerFlavor);
   const flavorError = withCreamer && (flavorsLoading || flavorsError || !selectedFlavor) ? 'Choose an available flavor.' : undefined;
   const locked = orderStage !== 'idle';
+  const showSleepingSquirrel = shopOpen === false && !locked;
   const levels = availableLevels(beans);
   const { options: beanOptions, selected: selectedBean } = beanChoices(beans, caffeine, beanSelection);
 
@@ -420,6 +422,12 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
             disabled={refreshingShop || locked || Boolean(flavorError) || Boolean(activeOrder)}
             loading={locked}
             aria-busy={locked}
+            styles={showSleepingSquirrel ? { label: { whiteSpace: 'normal', textAlign: 'center' } } : undefined}
+            leftSection={showSleepingSquirrel && (
+              <svg width="32" height="32" viewBox="68 24 68 72" aria-hidden="true" focusable="false">
+                <SleepingSquirrel sleepStroke="currentColor" />
+              </svg>
+            )}
           >
             <span className="order-label" aria-live="polite">
               {orderStage === 'idle'

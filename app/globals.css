@@ -577,17 +577,17 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
     animation-delay: -1s;
   }
 
-  .beach-mug__tail {
+  .beach-mug .sleeping-squirrel__tail {
     transform-box: view-box;
     transform-origin: 100px 62px;
     animation: beach-tail-wag 1.6s ease-in-out infinite alternate;
   }
 
-  .beach-mug__z {
+  .beach-mug .sleeping-squirrel__z {
     animation: beach-z-float 3s ease-in-out infinite;
   }
 
-  .beach-mug__z--late {
+  .beach-mug .sleeping-squirrel__z--late {
     animation-delay: -1.5s;
   }
 }
