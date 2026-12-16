@@ -113,8 +113,9 @@ request's retry and freed after two minutes if the order was never saved.
 While the shop is open, `/orders/` shows a table of all active orders from all customers, oldest first
 (FIFO), excluding cancelled and picked-up orders. Each row shows the order
 number, drink, caffeine level, creamer and sweetness (if any), and current
-status. The customer's own row is highlighted and marked **(you)** next to the
-order number. The bold sans-serif
+status. All columns fit the available width on small screens by wrapping their
+contents. The customer's own row is highlighted and marked **(you)** next to
+the order number. The bold sans-serif
 greeting reads "Brewing patience…" for active orders while open. While closed,
 the animated squirrel replaces the table, and customers can still see their own
 order status, refresh it, or cancel their order. On receipts the greeting reads

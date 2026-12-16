@@ -205,37 +205,46 @@ export default function OrdersPage() {
                 </Stack>
               )}
               {shopOpen && (
-                <Table.ScrollContainer minWidth={360}>
-                  <Table className="orders-table" striped highlightOnHover verticalSpacing="sm" aria-label="Active orders, oldest first">
-                    <Table.Thead>
-                      <Table.Tr>
-                        <Table.Th scope="col">Order #</Table.Th>
-                        <Table.Th scope="col">Order</Table.Th>
-                        <Table.Th scope="col">Status</Table.Th>
+                <Table className="orders-table" striped highlightOnHover horizontalSpacing={6} verticalSpacing="sm" aria-label="Active orders, oldest first">
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th scope="col">Order #</Table.Th>
+                      <Table.Th scope="col">Order</Table.Th>
+                      <Table.Th scope="col">Status</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {orders.map((order, index) => (
+                      <Table.Tr key={`${order.createdAt}-${index}`} data-mine={order.mine || undefined}>
+                        <Table.Td className="orders-table__number">
+                          {order.number ?? '—'}{order.mine && <Text span size="sm" c="dimmed"> (you)</Text>}
+                        </Table.Td>
+                        <Table.Td>
+                          {order === ownQueueOrder ? (
+                            <Group gap="xs">
+                              <span>{describeOrder(order)}</span>
+                              {cancelButton}
+                            </Group>
+                          ) : describeOrder(order)}
+                        </Table.Td>
+                        <Table.Td>
+                          <Badge
+                            color={statusColors[order.status]}
+                            variant="light"
+                            size="sm"
+                            h="auto"
+                            mih="var(--badge-height)"
+                            maw="100%"
+                            px={5}
+                            styles={{ label: { whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.2 } }}
+                          >
+                            {statusLabels[order.status]}
+                          </Badge>
+                        </Table.Td>
                       </Table.Tr>
-                    </Table.Thead>
-                    <Table.Tbody>
-                      {orders.map((order, index) => (
-                        <Table.Tr key={`${order.createdAt}-${index}`} data-mine={order.mine || undefined}>
-                          <Table.Td className="orders-table__number">
-                            {order.number ?? '—'}{order.mine && <Text span size="sm" c="dimmed"> (you)</Text>}
-                          </Table.Td>
-                          <Table.Td>
-                            {order === ownQueueOrder ? (
-                              <Group gap="xs">
-                                <span>{describeOrder(order)}</span>
-                                {cancelButton}
-                              </Group>
-                            ) : describeOrder(order)}
-                          </Table.Td>
-                          <Table.Td className="orders-table__status">
-                            <Badge color={statusColors[order.status]} variant="light">{statusLabels[order.status]}</Badge>
-                          </Table.Td>
-                        </Table.Tr>
-                      ))}
-                    </Table.Tbody>
-                  </Table>
-                </Table.ScrollContainer>
+                    ))}
+                  </Table.Tbody>
+                </Table>
               )}
               {notice && <Alert color="yellow" role="status">{notice}</Alert>}
             </>

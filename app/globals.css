@@ -29,19 +29,23 @@ html:has(.page-actions) {
   align-self: flex-start;
 }
 
+.orders-table {
+  width: 100%;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+.orders-table th:first-child {
+  width: 24%;
+}
+
+.orders-table th:last-child {
+  width: 30%;
+}
+
 .orders-table__number {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  white-space: nowrap;
-}
-
-.orders-table th,
-.orders-table__status {
-  white-space: nowrap;
-}
-
-.orders-table__status > * {
-  min-width: max-content;
 }
 
 .orders-table [data-mine] {

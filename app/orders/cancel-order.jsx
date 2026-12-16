@@ -41,7 +41,21 @@ export default function CancelOrder({ phone, passcode, order, onDone }) {
 
   return (
     <>
-      <Button type="button" size="xs" variant="subtle" color="red" onClick={open}>Cancel my order</Button>
+      <Button
+        type="button"
+        size="xs"
+        variant="subtle"
+        color="red"
+        h="auto"
+        mih="var(--button-height)"
+        maw="100%"
+        px="xs"
+        py={4}
+        styles={{ label: { whiteSpace: 'normal', textAlign: 'center' } }}
+        onClick={open}
+      >
+        Cancel my order
+      </Button>
       <CancelOrderDialog
         opened={opened}
         title="Cancel your order?"
