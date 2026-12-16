@@ -246,12 +246,6 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
         <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" pb="xl">
           <Stack gap="lg">
             {heading}
-            {!shopOpen && (
-              <Alert color="yellow" title="The shop is closed" role="status">
-                You can still place an order, but it may not be prepared until the shop reopens.
-                {shop.status.message && <> {shop.status.message}</>}
-              </Alert>
-            )}
             {activeOrder && (
               <Alert color="yellow" title="Order in progress" role="status">
                 <Stack gap="xs" align="flex-start">

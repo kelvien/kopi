@@ -387,11 +387,11 @@ enter the opening and closing times, and click **Save hours**. Hours use Eastern
 Time (`America/New_York`) and follow daylight saving time. A closing time earlier
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
-When closed, the form stays available, warns that preparation may wait until
-reopening, and changes **Place order** to **Closed — order anyway**. Scheduled
-closures still show the next opening in Eastern Time. After ordering, `/orders/`
-shows the Kopi squirrel napping on the beach, with a wagging tail and floating
-Zs unless reduced motion is requested.
+When closed, the form stays available and changes **Place order** to
+**Closed — order anyway**. After ordering, `/orders/` warns that preparation may
+wait until reopening and shows the next opening in Eastern Time for scheduled
+closures. It also shows the Kopi squirrel napping on the beach, with a wagging
+tail and floating Zs unless reduced motion is requested.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
