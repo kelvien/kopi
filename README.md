@@ -381,7 +381,7 @@ Time (`America/New_York`) and follow daylight saving time. A closing time earlie
 than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
 When closed, the order page hides the form, replaces the greeting with
-"Off duty. Bean right back!", shows the Kopi squirrel napping
+"Gone nuts. Back soon 🐿️", shows the Kopi squirrel napping
 at the beach in front of mountains (its tail gently wags and its Zs float up unless reduced motion is requested), and shows the next opening in Eastern Time if scheduled hours
 are active, for example "Check again tomorrow at 9:00 AM Eastern Time." If the
 master switch is off, it says "Check again soon." The API rejects new orders with
