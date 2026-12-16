@@ -312,8 +312,8 @@ blend. Existing untagged shots and starting settings belong to **Original
 grinder**. Switching back restores that profile's settings and history; work
 already in **Preparing** keeps its recorded grinder.
 
-**Preparing** shows the grinder profile and grind size to use for orders with
-saved beans, with grind history below. An order's
+**Preparing** shows any grind recommendation first, then the grinder profile
+and grind size for orders with saved beans. Grind history stays below. An order's
 saved grind is prefilled only if it matches the profile being used. Otherwise,
 the latest matching **Good shot** is prefilled, falling back to that profile's
 initial setting. **Finer (slower)** and **Coarser (faster)** each have buttons

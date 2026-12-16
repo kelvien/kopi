@@ -14,7 +14,7 @@ import MenuManager from './menu-manager';
 import ReadyPhotoDialog from './ready-photo';
 import ShotRatingInput from './shot-rating-input';
 import { finerGrindStep, shotResultLabels, shotScoreLabel } from './grind-size';
-import GrindHistory, { useGrindHistory } from './grind-history';
+import GrindHistory, { AdjustmentGuide, useGrindHistory } from './grind-history';
 import GrindSizeInput from './grind-size-input';
 import { actionsFor, coffeeBrown, statuses } from './order-actions';
 import DevPhoneReset from '../dev-phone-reset';
@@ -96,6 +96,7 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
         <Stack gap="sm">
           {history && (
             <>
+              <AdjustmentGuide records={history.recent} lastGood={history.lastGood} />
               <Text size="sm">Grinder profile: <strong>{history.grinder.name}</strong></Text>
               <GrindSizeInput
                 label="Grind size to use"
@@ -115,7 +116,7 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
             <Button type="submit" color={coffeeBrown} loading={saving} disabled={!canSubmit}>Start preparing</Button>
           </Group>
           <Title order={3} size="sm">Grind history</Title>
-          <GrindHistory {...grindHistory} showProfile={false} />
+          <GrindHistory {...grindHistory} showProfile={false} showGuide={false} />
         </Stack>
       </form>
     </Modal>

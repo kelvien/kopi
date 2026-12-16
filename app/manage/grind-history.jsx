@@ -35,7 +35,7 @@ const resultText = { good: 'Good', 'too-fast': 'too fast', 'too-slow': 'too slow
 const fixText = { 'too-fast': 'finer', 'too-slow': 'coarser' };
 const direction = (steps) => `${steps > 0 ? 'up' : 'down'} ${Math.abs(steps)}`;
 
-function AdjustmentGuide({ records, lastGood }) {
+export function AdjustmentGuide({ records, lastGood }) {
   const scored = suggestFromScore(records, lastGood);
   if (scored.reason === 'good') {
     return (
@@ -143,7 +143,7 @@ function AdjustmentNotes({ suggestion, rated }) {
   );
 }
 
-export default function GrindHistory({ history, error, showProfile = true }) {
+export default function GrindHistory({ history, error, showProfile = true, showGuide = true }) {
   if (error) return <Alert color="red" role="alert">Could not load grind history: {error}</Alert>;
   if (!history) return <Text size="sm" c="dimmed" role="status">Loading grind history...</Text>;
   const { recent: records, lastGood } = history;
@@ -151,7 +151,7 @@ export default function GrindHistory({ history, error, showProfile = true }) {
   return (
     <Stack gap="xs">
       {showProfile && <Text size="sm" c="dimmed">Grinder profile: {history.grinder.name}</Text>}
-      <AdjustmentGuide records={records} lastGood={lastGood} />
+      {showGuide && <AdjustmentGuide records={records} lastGood={lastGood} />}
       {!lastGood && records.length > 0 && (
         <Text size="sm" c="dimmed">
           No Good shot recorded for this grinder and bean or blend yet.
