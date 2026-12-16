@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  adjustGrindSize, finerGrindStep, shotScoreLabel, shotScoreResult, suggestFromResults, suggestFromScore, suggestGrindAdjustment,
+  adjustGrindSize, finerGrindStep, grindRecommendation, shotScoreLabel, shotScoreResult, suggestFromResults, suggestFromScore, suggestGrindAdjustment,
 } from '../app/manage/grind-size.js';
 
 test('grind controls adjust the displayed size in both directions', () => {
@@ -45,6 +45,15 @@ test('grind suggestions explain what is missing instead of guessing', () => {
 });
 
 const rate = (grindSize, result, at = '2020-01-01T10:00:00.000Z') => ({ grindSize, result, shotSeconds: null, at });
+
+test('preparing prioritizes the direction shown in the grind recommendation', () => {
+  assert.equal(grindRecommendation([rate(12, 'too-fast')]).direction, 'finer');
+  assert.equal(grindRecommendation([{ ...rate(12, 'too-slow'), shotScore: 2 }]).direction, 'coarser');
+  assert.equal(grindRecommendation([shot(10, 18), shot(12, 26, 'good')]).direction, 'finer');
+  assert.equal(grindRecommendation([shot(12, 26), shot(10, 18, 'good')]).direction, 'coarser');
+  assert.equal(grindRecommendation([{ ...rate(12, 'good'), shotScore: 0 }]).direction, null);
+  assert.equal(grindRecommendation([]).direction, null);
+});
 
 test('preparing maps finer to the direction learned from the grinder’s shots', () => {
   assert.equal(finerGrindStep({ recent: [{ ...rate(16, 'too-fast'), shotScore: -3 }], lastGood: rate(13, 'good') }), -1);

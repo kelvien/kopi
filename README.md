@@ -317,7 +317,8 @@ and grind size for orders with saved beans. Grind history stays below. An order'
 saved grind is prefilled only if it matches the profile being used. Otherwise,
 the latest matching **Good shot** is prefilled, falling back to that profile's
 initial setting. **Finer (slower)** and **Coarser (faster)** each have buttons
-for one or two steps. The signs follow the grinder's shot history. If the
+for one or two steps. When the dialog recommends a direction, it puts that row
+first and makes its buttons larger. The signs follow the grinder's shot history. If the
 direction is unknown, the dialog assumes lower numbers are finer and prompts
 you to check the dial. **Use latest Good size** restores the
 last matching Good size. **Start preparing** saves the size and moves the order

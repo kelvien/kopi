@@ -13,7 +13,7 @@ import CancelOrderDialog from '../cancel-order-dialog';
 import MenuManager from './menu-manager';
 import ReadyPhotoDialog from './ready-photo';
 import ShotRatingInput from './shot-rating-input';
-import { finerGrindStep, shotResultLabels, shotScoreLabel } from './grind-size';
+import { finerGrindStep, grindRecommendation, shotResultLabels, shotScoreLabel } from './grind-size';
 import GrindHistory, { AdjustmentGuide, useGrindHistory } from './grind-history';
 import GrindSizeInput from './grind-size-input';
 import { actionsFor, coffeeBrown, statuses } from './order-actions';
@@ -81,6 +81,7 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
   const [draft, setDraft] = useState(null);
   const grindHistory = useGrindHistory(admin, order.id, onUnauthorized);
   const { history } = grindHistory;
+  const recommendation = history && grindRecommendation(history.recent, history.lastGood);
   const startingGrind = startingOrderGrind(order, history);
   const grindSize = draft ?? String(startingGrind ?? '');
   const canSubmit = !saving && history && !!grindSize.trim();
@@ -96,11 +97,12 @@ function PreparingGrindDialog({ admin, order, saving, error, onClose, onConfirm,
         <Stack gap="sm">
           {history && (
             <>
-              <AdjustmentGuide records={history.recent} lastGood={history.lastGood} />
+              <AdjustmentGuide records={history.recent} lastGood={history.lastGood} recommendation={recommendation} />
               <Text size="sm">Grinder profile: <strong>{history.grinder.name}</strong></Text>
               <GrindSizeInput
                 label="Grind size to use"
                 finerStep={finerGrindStep(history)}
+                recommendedDirection={recommendation.direction}
                 description={startingGrind == null ? 'No starting size is set. Enter the size you plan to use.' : undefined}
                 required
                 value={grindSize}

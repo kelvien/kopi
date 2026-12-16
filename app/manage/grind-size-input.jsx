@@ -4,19 +4,16 @@ import { adjustGrindSize } from './grind-size';
 
 const coffeeBrown = '#795332';
 
-export default function GrindSizeInput({ label = 'Grind size', description, value, onChange, disabled, required, autoFocus, latestGoodSize, finerStep }) {
+export default function GrindSizeInput({ label = 'Grind size', description, value, onChange, disabled, required, autoFocus, latestGoodSize, finerStep, recommendedDirection }) {
   const id = useId();
   const guided = finerStep !== undefined;
-  const adjustment = (step, direction) => {
+  const adjustment = (step, direction, recommended) => {
     const next = adjustGrindSize(value, step);
     return (
       <Button
         key={step}
         type="button"
-        size="sm"
-        w="2.75rem"
-        px={0}
-        style={{ flexShrink: 0 }}
+        size={recommended ? 'md' : guided ? 'sm' : 'compact-sm'}
         variant="light"
         color={coffeeBrown}
         disabled={disabled || next === null}
@@ -28,13 +25,20 @@ export default function GrindSizeInput({ label = 'Grind size', description, valu
     );
   };
 
-  const directionRow = (direction, step) => (
-    <Group gap="xs" wrap="nowrap" role="group" aria-label={direction}>
-      <Text size="sm" fw={500} style={{ flex: 1 }}>{direction}</Text>
-      {adjustment(step, direction)}
-      {adjustment(step * 2, direction)}
-    </Group>
-  );
+  const directionRow = (kind) => {
+    const finer = kind === 'finer';
+    const direction = finer ? 'Finer (slower)' : 'Coarser (faster)';
+    const step = finer ? finerStep ?? -1 : -(finerStep ?? -1);
+    const recommended = kind === recommendedDirection;
+    return (
+      <Group key={kind} gap="xs" wrap="nowrap" role="group" aria-label={direction}>
+        <Text size="sm" fw={500} style={{ flex: 1 }}>{direction}</Text>
+        {adjustment(step, direction, recommended)}
+        {adjustment(step * 2, direction, recommended)}
+      </Group>
+    );
+  };
+  const directions = recommendedDirection === 'coarser' ? ['coarser', 'finer'] : ['finer', 'coarser'];
 
   return (
     <Stack gap={guided ? 'xs' : 4}>
@@ -57,8 +61,7 @@ export default function GrindSizeInput({ label = 'Grind size', description, valu
       {description && <Text size="xs" c="dimmed">{description}</Text>}
       {guided && (
         <>
-          {directionRow('Finer (slower)', finerStep ?? -1)}
-          {directionRow('Coarser (faster)', -(finerStep ?? -1))}
+          {directions.map(directionRow)}
           {finerStep === null && (
             <Text size="sm" c="dimmed">Assumes lower numbers are finer. Check your grinder’s dial.</Text>
           )}

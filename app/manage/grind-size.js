@@ -26,6 +26,19 @@ export function shotScoreLabel(score) {
   return score === 0 ? label : `${label} (${Math.abs(score)}/5)`;
 }
 
+export function grindRecommendation(records, lastGood) {
+  const scored = suggestFromScore(records, lastGood);
+  const suggestion = suggestGrindAdjustment(records);
+  const rated = suggestFromResults(records, lastGood);
+  const useTimed = Boolean(suggestion.steps && !(rated.latest?.at > suggestion.latest.at));
+  let direction = null;
+  if (scored.latest && scored.reason !== 'good') direction = scored.score < 0 ? 'finer' : 'coarser';
+  else if (!scored.latest && useTimed) direction = suggestion.steps * suggestion.secondsPerStep > 0 ? 'finer' : 'coarser';
+  else if (!scored.latest && rated.latest?.result === 'too-fast') direction = 'finer';
+  else if (!scored.latest && rated.latest?.result === 'too-slow') direction = 'coarser';
+  return { scored, suggestion, rated, useTimed, direction };
+}
+
 export function finerGrindStep({ recent, lastGood }) {
   const scored = suggestFromScore(recent, lastGood);
   if (scored.sizeSteps) return Math.sign(scored.sizeSteps) * (scored.score < 0 ? 1 : -1);

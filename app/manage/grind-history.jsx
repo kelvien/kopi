@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Stack, Table, Text } from '@mantine/core';
 import { fetchAdminGrindHistory } from '../api-client';
 import {
-  shotResultLabels, shotScoreLabel, shotScoreResult, stepRuleOfThumb, suggestFromResults, suggestFromScore, suggestGrindAdjustment,
+  grindRecommendation, shotResultLabels, shotScoreLabel, shotScoreResult, stepRuleOfThumb,
 } from './grind-size';
 
 export function useGrindHistory(admin, orderId, onUnauthorized) {
@@ -35,8 +35,8 @@ const resultText = { good: 'Good', 'too-fast': 'too fast', 'too-slow': 'too slow
 const fixText = { 'too-fast': 'finer', 'too-slow': 'coarser' };
 const direction = (steps) => `${steps > 0 ? 'up' : 'down'} ${Math.abs(steps)}`;
 
-export function AdjustmentGuide({ records, lastGood }) {
-  const scored = suggestFromScore(records, lastGood);
+export function AdjustmentGuide({ records, lastGood, recommendation = grindRecommendation(records, lastGood) }) {
+  const { scored, suggestion, rated, useTimed } = recommendation;
   if (scored.reason === 'good') {
     return (
       <Alert color="green" title={`Good shot at grind ${scored.latest.grindSize}`}>
@@ -66,9 +66,7 @@ export function AdjustmentGuide({ records, lastGood }) {
     );
   }
 
-  const suggestion = suggestGrindAdjustment(records);
-  const rated = suggestFromResults(records, lastGood);
-  if (suggestion.steps && !(rated.latest?.at > suggestion.latest.at)) {
+  if (useTimed) {
     const { latest, targetSeconds, steps, secondsPerStep, grindSize } = suggestion;
     return (
       <Alert color="blue" title={`Suggested grind: ${grindSize} (${direction(steps)})`}>
