@@ -125,7 +125,8 @@ covered by the coffee overlay ("Something is brewing") while it checks access
 and loads the queue. The overlay then drains to show the queue, receipt, or
 an error. Any redirect away keeps or refills the cover so the list never
 flashes on screen. The list loads once when the page opens
-and updates only when the **Refresh order queue** button at the top is tapped. Each load
+and updates only when **Refresh order queue** (or **Refresh order status** while closed)
+in the bottom bar is tapped. Each load
 checks the caller's phone against the allow-list. Only customers with an order
 in progress or an uncompleted picked-up order can open the page; anyone else,
 including a customer whose order was cancelled, is sent to the order form at
@@ -137,7 +138,7 @@ and editable customer note. The phone-check endpoint still returns the
 configured name for an approved number.
 Orders start as `received`; admins change the status on the admin page.
 While their order is received, preparing, or ready, customers can cancel it
-with **Cancel my order** below the queue on `/orders/` (see
+with **Cancel my order** in the bottom bar on `/orders/` (see
 [Order cancellation](#order-cancellation)).
 Stored orders, including contact details, expire 30 days after they were last
 changed.
@@ -472,8 +473,8 @@ requires admin access and stores browser subscriptions in the menu container.
 Only newly created orders trigger alerts, not retries. The API checks admin
 membership before delivery and removes expired or revoked subscriptions.
 
-After ordering, the top of `/orders/` shows **Your order K-001 is received.**,
-a **Notify me on order updates** button, and a right-aligned **Refresh order queue** button.
+After ordering, the top of `/orders/` shows **Your order K-001 is received.**
+and a **Notify me on order updates** button.
 The notification button is available while the customer's order is received or being prepared,
 including on later visits or in another browser such as the iPhone Home Screen app. All browsers
 save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like
@@ -539,7 +540,7 @@ work locally too.
 ## Order cancellation
 
 While their order is received, preparing, or ready, the customer sees
-**Cancel my order** below the queue on `/orders/` and confirms in a dialog.
+**Cancel my order** in the bottom bar on `/orders/` and confirms in a dialog.
 Like the queue, it uses the phone number saved in the browser's cookie: the
 API rechecks the allow-list and cancels only that phone's in-progress order
 with the order number shown on the page (never the private order ID). The write

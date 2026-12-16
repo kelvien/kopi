@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Group, Stack, Text } from '@mantine/core';
+import { Button, Stack, Text } from '@mantine/core';
 import { enableOrderNotifications, orderNotificationSupport, resubscribeOrder } from './order-notifications';
 
 // Keep only this browser's receipt across client navigation, never the shared queue's orders.
@@ -11,10 +11,8 @@ export function rememberOrder(order, phone) {
   receivedOrder = { id: order.id, number: order.number, phone };
 }
 
-// Shows the just-placed order above the Refresh button. Customers whose order was placed elsewhere (e.g. in
-// Safari before opening Kopi from the iPhone Home Screen) can still turn on notifications for it while it's
-// received or being prepared. Renders only the button otherwise.
-export default function OrderConfirmation({ phone, passcode = null, customerOrder = null, refresh }) {
+// Customers who ordered in another browser can still turn on notifications while their order is received or being prepared.
+export default function OrderConfirmation({ phone, passcode = null, customerOrder = null }) {
   const notifiable = ['received', 'preparing'].includes(customerOrder?.status);
   const queueNumber = notifiable ? customerOrder.number ?? null : undefined;
   const receipt = receivedOrder?.phone === phone ? receivedOrder : null;
@@ -49,7 +47,7 @@ export default function OrderConfirmation({ phone, passcode = null, customerOrde
     }
   }
 
-  if (!order && !receipt) return <Group justify="flex-end">{refresh}</Group>;
+  if (!order && !receipt) return null;
 
   const showNotify = ['supported', 'enabling', 'enabled', 'denied'].includes(notifyState);
   const notifyLabel = { enabling: 'Turning on notifications…', enabled: 'We’ll notify you when your coffee is being prepared and when it’s ready.', denied: 'Notifications blocked' }[notifyState]
@@ -79,7 +77,6 @@ export default function OrderConfirmation({ phone, passcode = null, customerOrde
         <Text>To be notified on iPhone, update to iOS 16.4 or later.</Text>
       )}
       {order && notifyError && <Text role="alert">{notifyError}</Text>}
-      <Group justify="flex-end" mt="md">{refresh}</Group>
     </Stack>
   );
 }

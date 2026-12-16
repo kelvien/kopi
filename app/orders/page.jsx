@@ -40,6 +40,7 @@ export default function OrdersPage() {
     || (orders !== null && (customerOrder?.status === 'picked-up' || shop !== null)));
   const pickedUp = ready && customerOrder?.status === 'picked-up';
   const shopClosed = !pickedUp && shop?.status?.open === false;
+  const cancellableOrder = ready && !pickedUp ? orders?.find((order) => order.mine) : null;
 
   useEffect(() => {
     const stored = getStoredCustomer();
@@ -119,6 +120,17 @@ export default function OrdersPage() {
     }
   }
 
+  function onCancelDone(outcome) {
+    if (outcome === 'cancelled') leave('/');
+    else if (outcome === 'signed-out') {
+      clearStoredPhone();
+      leave('/start/');
+    } else {
+      setNotice('This order can no longer be cancelled. It may have been picked up or cancelled already.');
+      setAttempt((value) => value + 1);
+    }
+  }
+
   return (
     <main className="app-shell">
       {ready && <DevPhoneReset isAdmin={isAdmin} />}
@@ -136,17 +148,6 @@ export default function OrdersPage() {
               phone={phone}
               passcode={passcode}
               customerOrder={customerOrder}
-              refresh={(
-                <Button
-                  variant="light"
-                  color={coffeeBrown}
-                  loading={loading}
-                  disabled={!phone}
-                  onClick={() => setAttempt((value) => value + 1)}
-                >
-                  {shopClosed ? 'Refresh order status' : 'Refresh order queue'}
-                </Button>
-              )}
             />
           )}
           {ready && pageError && (
@@ -206,42 +207,49 @@ export default function OrdersPage() {
                 </Table.ScrollContainer>
               )}
               {notice && <Alert color="yellow" role="status">{notice}</Alert>}
-              {orders.filter((order) => order.mine).slice(0, 1).map((order) => (
-                <CancelOrder
-                  key={`${order.number}-${order.createdAt}`}
-                  phone={phone}
-                  passcode={passcode}
-                  order={order}
-                  onDone={(outcome) => {
-                    if (outcome === 'cancelled') leave('/');
-                    else if (outcome === 'signed-out') {
-                      clearStoredPhone();
-                      leave('/start/');
-                    } else {
-                      setNotice('This order can no longer be cancelled. It may have been picked up or cancelled already.');
-                      setAttempt((value) => value + 1);
-                    }
-                  }}
-                />
-              ))}
             </>
           )}
         </Stack>
       </Container>
-      {pickedUp && (
-        <footer className="order-footer">
+      {ready && (
+        <footer className={`order-footer${cancellableOrder ? ' order-footer--with-cancel' : ''}`}>
           <Container size="xs">
-            <Button
-              type="button"
-              fullWidth
-              color={coffeeBrown}
-              loading={completing}
-              disabled={completing}
-              aria-busy={completing}
-              onClick={completeOrder}
-            >
-              See you latte
-            </Button>
+            {pickedUp ? (
+              <Button
+                type="button"
+                fullWidth
+                color={coffeeBrown}
+                loading={completing}
+                disabled={completing}
+                aria-busy={completing}
+                onClick={completeOrder}
+              >
+                See you latte
+              </Button>
+            ) : (
+              <Stack gap="xs">
+                <Button
+                  type="button"
+                  fullWidth
+                  variant="light"
+                  color={coffeeBrown}
+                  loading={loading}
+                  disabled={!phone}
+                  onClick={() => setAttempt((value) => value + 1)}
+                >
+                  {shopClosed ? 'Refresh order status' : 'Refresh order queue'}
+                </Button>
+                {cancellableOrder && (
+                  <CancelOrder
+                    key={`${cancellableOrder.number}-${cancellableOrder.createdAt}`}
+                    phone={phone}
+                    passcode={passcode}
+                    order={cancellableOrder}
+                    onDone={onCancelDone}
+                  />
+                )}
+              </Stack>
+            )}
           </Container>
         </footer>
       )}
