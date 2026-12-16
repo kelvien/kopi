@@ -110,22 +110,21 @@ passes to a new order once its receipt is completed or the order is cancelled, i
 right away when an order is rejected, and if a save fails, is kept for that
 request's retry and freed after two minutes if the order was never saved.
 
-While the shop is open, `/orders/` shows a table of all active orders from all customers, oldest first
+Whether the shop is open or closed, `/orders/` shows a table of all active orders from all customers, oldest first
 (FIFO), excluding cancelled and picked-up orders. Each row shows the order
 number, drink, caffeine level, creamer and sweetness (if any), and current
 status. All columns fit the available width on small screens by wrapping their
 contents. The customer's own row is highlighted and marked **(you)** next to
 the order number. The bold sans-serif
-greeting reads "Brewing patience…" for active orders while open. While closed,
-the animated squirrel replaces the table, and customers can still see their own
-order status, refresh it, or cancel their order. On receipts the greeting reads
+greeting reads "Brewing patience…" for active orders. While closed, the
+animated sleeping squirrel and a closure notice appear above the same table.
+On receipts the greeting reads
 "Your patience is strong. Your coffee will be, too." The page opens fully
 covered by the coffee overlay ("Something is brewing") while it checks access
 and loads the queue. The overlay then drains to show the queue, receipt, or
 an error. Any redirect away keeps or refills the cover so the list never
 flashes on screen. The list loads once when the page opens
-and updates only when **Refresh order queue** (or **Refresh order status** while closed)
-in the bottom bar is tapped. Each load
+and updates only when **Refresh order queue** in the bottom bar is tapped. Each load
 checks the caller's phone against the allow-list. Only customers with an order
 in progress or an uncompleted picked-up order can open the page; anyone else,
 including a customer whose order was cancelled, is sent to the order form at
@@ -389,9 +388,9 @@ than opening time applies to the next day. With scheduled hours off, the master
 switch alone controls availability. The shop defaults to open.
 When closed, the form stays available and changes **Place order** to
 **Closed — order anyway** with a sleeping squirrel icon. After ordering,
-`/orders/` warns that preparation may wait until reopening and shows the next opening in Eastern Time for scheduled
-closures. It also shows the Kopi squirrel napping on the beach, with a wagging
-tail and floating Zs unless reduced motion is requested.
+`/orders/` shows **Shop's closed.** and **Your order will not be prepared until the shop opens.**
+Scheduled closures also show the next opening in Eastern Time. Above the queue,
+the Kopi squirrel naps on the beach, with a wagging tail and floating Zs unless reduced motion is requested.
 
 For an unfinished picked-up order, **Complete order** on the **Past orders**
 tab closes the customer's receipt and allows them to order again, just like
@@ -474,7 +473,7 @@ membership before delivery and removes expired or revoked subscriptions.
 
 After ordering, the top of `/orders/` shows **Your order K-001 is received.**
 When notifications are available, the bottom bar shows **Notify me on order updates**,
-then **or**, then **Refresh order queue** (or **Refresh order status** while closed).
+then **or**, then **Refresh order queue**.
 The notification button is available while the customer's order is received or being prepared,
 including on later visits or in another browser such as the iPhone Home Screen app. All browsers
 save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like

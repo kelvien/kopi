@@ -40,7 +40,6 @@ export default function OrdersPage() {
   const ready = access !== null && (Boolean(queueError)
     || (orders !== null && (customerOrder?.status === 'picked-up' || shop !== null)));
   const pickedUp = ready && customerOrder?.status === 'picked-up';
-  const shopOpen = shop?.status?.open === true;
   const shopClosed = !pickedUp && shop?.status?.open === false;
   const ownQueueOrder = orders?.find((order) => order.mine);
   const { notifyState, notifyError, notifyMe } = useOrderNotifications({
@@ -160,9 +159,20 @@ export default function OrdersPage() {
             <h1 className="greeting__text">
               {pickedUp
                 ? 'Your patience is strong. Your coffee will be, too.'
-                : ready && shopClosed ? 'Gone nuts. Back soon.' : 'Brewing patience…'}
+                : 'Brewing patience…'}
             </h1>
           </header>
+          {ready && shopClosed && (
+            <Stack gap="sm">
+              <Group justify="center"><BeachMug /></Group>
+              <Alert color="yellow" title="Shop's closed." role="status">
+                <Stack gap={4}>
+                  <span>Your order will not be prepared until the shop opens.</span>
+                  {shop.status.message && <span>{shop.status.message}</span>}
+                </Stack>
+              </Alert>
+            </Stack>
+          )}
           {ready && !pickedUp && (
             <OrderConfirmation
               phone={phone}
@@ -186,70 +196,46 @@ export default function OrdersPage() {
               {shop?.error && (
                 <Alert color="red" role="alert">Could not check whether the shop is open: {shop.error}</Alert>
               )}
-              {shopClosed && (
-                <Stack gap="sm">
-                  <Alert color="yellow" title="The shop is closed" role="status">
-                    {customerOrder.status === 'received' && 'Your order may not be prepared until the shop reopens. '}
-                    {shop.status.message && <> {shop.status.message}</>}
-                    {!shop.status.message && customerOrder.status !== 'received' && 'Check again soon.'}
-                  </Alert>
-                  <Group justify="center"><BeachMug /></Group>
-                </Stack>
-              )}
-              {!shopOpen && customerOrder && (
-                <Stack gap="xs">
-                  <Group justify="space-between">
-                    <Text>Your order {customerOrder.number}</Text>
-                    <Badge color={statusColors[customerOrder.status]} variant="light">{statusLabels[customerOrder.status]}</Badge>
-                  </Group>
-                  <Group gap="xs">
-                    <Text size="sm">{describeOrder(customerOrder)}</Text>
-                    {cancelButton}
-                  </Group>
-                </Stack>
-              )}
-              {shopOpen && (
-                <Table className="orders-table" striped highlightOnHover horizontalSpacing={6} verticalSpacing="sm" aria-label="Active orders, oldest first">
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th scope="col">Order #</Table.Th>
-                      <Table.Th scope="col">Order</Table.Th>
-                      <Table.Th scope="col">Status</Table.Th>
+              <Table className="orders-table" striped highlightOnHover horizontalSpacing={6} verticalSpacing="sm" aria-label="Active orders, oldest first">
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th scope="col">Order #</Table.Th>
+                    <Table.Th scope="col">Order</Table.Th>
+                    <Table.Th scope="col">Status</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {orders.map((order, index) => (
+                    <Table.Tr key={`${order.createdAt}-${index}`} data-mine={order.mine || undefined}>
+                      <Table.Td className="orders-table__number">
+                        {order.number ?? '—'}{order.mine && <Text span size="sm" c="dimmed"> (you)</Text>}
+                      </Table.Td>
+                      <Table.Td>
+                        {order === ownQueueOrder ? (
+                          <Group gap="xs">
+                            <span>{describeOrder(order)}</span>
+                            {cancelButton}
+                          </Group>
+                        ) : describeOrder(order)}
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge
+                          color={statusColors[order.status]}
+                          variant="light"
+                          size="sm"
+                          h="auto"
+                          mih="var(--badge-height)"
+                          maw="100%"
+                          px={5}
+                          styles={{ label: { whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.2 } }}
+                        >
+                          {statusLabels[order.status]}
+                        </Badge>
+                      </Table.Td>
                     </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {orders.map((order, index) => (
-                      <Table.Tr key={`${order.createdAt}-${index}`} data-mine={order.mine || undefined}>
-                        <Table.Td className="orders-table__number">
-                          {order.number ?? '—'}{order.mine && <Text span size="sm" c="dimmed"> (you)</Text>}
-                        </Table.Td>
-                        <Table.Td>
-                          {order === ownQueueOrder ? (
-                            <Group gap="xs">
-                              <span>{describeOrder(order)}</span>
-                              {cancelButton}
-                            </Group>
-                          ) : describeOrder(order)}
-                        </Table.Td>
-                        <Table.Td>
-                          <Badge
-                            color={statusColors[order.status]}
-                            variant="light"
-                            size="sm"
-                            h="auto"
-                            mih="var(--badge-height)"
-                            maw="100%"
-                            px={5}
-                            styles={{ label: { whiteSpace: 'normal', textAlign: 'center', lineHeight: 1.2 } }}
-                          >
-                            {statusLabels[order.status]}
-                          </Badge>
-                        </Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              )}
+                  ))}
+                </Table.Tbody>
+              </Table>
               {notice && <Alert color="yellow" role="status">{notice}</Alert>}
             </>
           )}
@@ -303,7 +289,7 @@ export default function OrdersPage() {
                   disabled={!phone}
                   onClick={() => setAttempt((value) => value + 1)}
                 >
-                  {shopClosed ? 'Refresh order status' : 'Refresh order queue'}
+                  Refresh order queue
                 </Button>
               </Stack>
             )}
