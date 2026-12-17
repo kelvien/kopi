@@ -1,5 +1,10 @@
 scripts:
+  # Stops any site or API on ports 5173/7071 (even from another checkout), installs dependencies,
+  # fills in missing local config, reseeds local Cosmos data, then starts all services.
   - name: "Kopi: dev"
-    command: ./scripts/with-node.sh npm run dev:reload
+    command: KOPI_DEV_FORCE=1 ./scripts/with-node.sh sh -c 'npm run dev:stop -- --all && npm ci && npm --prefix api ci && npm run setup && npm run dev:services'
+  # Fills in missing local config, then deletes and reseeds local Cosmos orders and menu data.
+  - name: "Kopi: seed"
+    command: ./scripts/with-node.sh npm run setup
 
 server_ready_pattern: 'Local:\s+(https?://\S+)'

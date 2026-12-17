@@ -369,7 +369,7 @@ The **Current order** tab lists received, preparing, and ready orders oldest
 first (first in, first out); the **Past orders** tab lists picked-up and
 cancelled orders, most recent first. Each tab shows its order count. Each order
 shows buttons for the next and previous step, plus **Cancel**, which asks for
-confirmation before changing the order. A cancelled order can be reopened
+a reason (see [Order cancellation](#order-cancellation)) before changing the order. A cancelled order can be reopened
 as `received`. Each status change only applies if the order still
 has the status shown on the page; if it changed meanwhile (for example, the
 customer cancelled it), the page reloads the orders and says so instead of
@@ -558,6 +558,17 @@ can no longer be cancelled. The cancellation is added to the order's
 `statusHistory` (marked `"by": "customer"`), the customer can order again right
 away, and admins can still reopen it.
 
+Admins cancel from **Manage** with **Cancel**, choosing a reason: **Ran out of
+coffee beans**, **Creamer is out**, **Machine is out**, or **Other…** (free text,
+up to 200 characters). The `statusHistory` entry is marked `"by": "admin"` with
+the `reason`, and cancelled cards show it. A customer with notifications on gets
+a push notification with the reason that opens the order form. On the order
+form, the customer sees a notice with the reason whenever their latest order is
+an admin cancellation. Closing it saves `cancellationSeenAt` on the order (the
+time of that cancellation), so it stays closed on every device; placing a new
+order also replaces it. If the order is reopened and cancelled again, the
+notice shows again.
+
 ## Allowed phone numbers
 
 Only phone numbers on an allow-list can enter the order page or place
@@ -685,9 +696,13 @@ In VS Code, use **Terminal > Run Task**:
 Running **Kopi: setup** or **Kopi: dev** again restarts it without a prompt.
 
 In the GitHub Copilot app, review and accept the repository configuration,
-then run **Kopi: dev**. Like the VS Code task, it runs `npm run dev:reload`, so
-running it again restarts the Cosmos emulator, Azurite, Functions API, and site
-at `http://localhost:5173`.
+then run **Kopi: dev**. Like the VS Code **Kopi: setup** task, it stops
+everything, runs both installs, runs `npm run setup` (config and reseed), then
+starts the Cosmos emulator, Azurite, Functions API, and site at
+`http://localhost:5173`, so it works in a fresh worktree. It sets
+`KOPI_DEV_FORCE=1`, so a site or API on ports 5173 or 7071 started from another
+checkout or worktree is stopped instead of blocking the restart. **Kopi: seed**
+runs `npm run setup` only, to reseed local data.
 
 Or start Azurite separately, then start the API and frontend in separate terminals:
 

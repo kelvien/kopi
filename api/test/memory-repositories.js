@@ -91,11 +91,14 @@ export function memoryRepositories() {
             || (order.status === 'picked-up' && order.isCompleted !== true))
           && (number === undefined || (order.number ?? null) === number))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0],
+      findLatestCustomerOrder: async (phone) => [...orders.values()]
+        .filter((order) => order.customer.phone === phone)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0],
       hasActiveOrder: async (phone) => [...orders.values()]
         .some((order) => order.customer.phone === phone
           && (['received', 'preparing', 'ready'].includes(order.status)
             || (order.status === 'picked-up' && order.isCompleted !== true))),
-      async updateStatus(id, status, updatedAt, from, grindUpdate) {
+      async updateStatus(id, status, updatedAt, from, grindUpdate, details) {
         const order = orders.get(id);
         if (!order) return undefined;
         if ((from === undefined ? order.status === 'cancelled' : order.status !== from)
@@ -103,7 +106,7 @@ export function memoryRepositories() {
           || (grindUpdate && order._etag !== grindUpdate.etag)) {
           throw Object.assign(new Error('Precondition failed.'), { code: 412 });
         }
-        const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, { status, at: updatedAt }] };
+        const updated = { ...order, status, updatedAt, statusHistory: [...order.statusHistory, { status, at: updatedAt, ...details }] };
         if (grindUpdate?.record) updated.grindRecord = grindUpdate.record;
         orders.set(id, updated);
         return updated;
@@ -136,6 +139,10 @@ export function memoryRepositories() {
         const updated = { ...order, customerNote, updatedAt };
         orders.set(id, updated);
         return updated;
+      },
+      async dismissCancellation(id, cancelledAt) {
+        const order = orders.get(id);
+        if (order?.status === 'cancelled') orders.set(id, { ...order, cancellationSeenAt: cancelledAt });
       },
       async completeOrder(id, completedAt, by, phone) {
         const order = orders.get(id);
