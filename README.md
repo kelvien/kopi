@@ -138,8 +138,8 @@ Orders start as `received`; admins change the status on the admin page.
 While their order is received, preparing, or ready, customers can cancel it
 with **Cancel my order** next to their drink description on `/orders/` (see
 [Order cancellation](#order-cancellation)).
-Stored orders, including contact details, expire 30 days after they were last
-changed.
+Stored orders, including contact details, are kept indefinitely; they don't
+expire.
 
 ## Static site generation
 
@@ -353,7 +353,7 @@ suggestion. Saving changes the order without changing the menu setting.
 Without a saved setting or a recorded Good shot, no grind setting is guessed.
 Marking an order **Ready** does not change the grinder's **Initial grind
 size**. Edit that setting for the bean or blend in **Manage → Menu**.
-Grind history and shot feedback aren't returned to customers, and they expire
+Grind history and shot feedback aren't returned to customers, and they're kept
 with the order.
 
 ## Admin page
@@ -428,7 +428,7 @@ For a past order without a photo, **Add photo** opens the same dialog.
 Adding or replacing a photo does not change the order's status or send a status notification.
 
 Photos are stored as `{photoId}.jpg` in the `coffee-photos` Blob container in
-the Functions storage account (Azurite locally). Unlike orders, they never
+the Functions storage account (Azurite locally). Like orders, they never
 expire. Each blob's metadata records the coffee, caffeine level, and time taken,
 but not customer details. The order saves `photo: { id, takenAt }`. The API
 serves photos at `/api/photos/{photoId}.jpg` without admin access, so anyone with
@@ -752,7 +752,7 @@ use `next start` for this static export.
   instances) and its private host storage, including a private blob container
   for the deployed Functions package.
 - Serverless Cosmos DB for NoSQL with a `kopi` database containing an `orders`
-  container (30-day TTL) and a `menu` container (no expiry), both partitioned
+  container and a `menu` container, neither of which expires, both partitioned
   by `/id`.
 - A system-assigned Function identity with Cosmos data access scoped per
   container: read/write on `orders` and `menu` (the admin page edits beans and

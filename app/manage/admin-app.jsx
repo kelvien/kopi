@@ -25,7 +25,7 @@ import { adminOrderNotifications, orderNotificationSupport } from '../order-noti
 const maxNoteLength = 500;
 const orderTabs = {
   current: { label: 'Current order', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
-  past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders in the last 30 days.', newestFirst: true },
+  past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders yet.', newestFirst: true },
 };
 
 const coffees = { latte: 'Latte', cortado: 'Cortado' };

@@ -170,9 +170,13 @@ if (config.COSMOS_CONTAINER === config.COSMOS_MENU_CONTAINER) {
 const client = new CosmosClient(options);
 const { database } = await client.databases.createIfNotExists({ id: config.COSMOS_DATABASE });
 const partitionKey = { paths: ['/id'], version: 2 };
-const { container: orders } = await database.containers.createIfNotExists({
-  id: config.COSMOS_CONTAINER, partitionKey, defaultTtl: 2_592_000,
+const { container: orders, resource: ordersDefinition } = await database.containers.createIfNotExists({
+  id: config.COSMOS_CONTAINER, partitionKey, defaultTtl: -1,
 });
+// createIfNotExists leaves an existing container's settings, such as an earlier 30-day TTL, unchanged.
+if (ordersDefinition.defaultTtl !== -1) {
+  await orders.replace({ ...ordersDefinition, defaultTtl: -1 });
+}
 const { container: menu } = await database.containers.createIfNotExists({
   id: config.COSMOS_MENU_CONTAINER, partitionKey,
 });
