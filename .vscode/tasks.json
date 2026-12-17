@@ -42,6 +42,29 @@
       "type": "shell",
       "command": "${workspaceFolder}/scripts/with-node.sh npm run setup",
       "problemMatcher": []
+    },
+    {
+      "label": "Kopi: backfill customer stats",
+      "detail": "Backfills customer stats using the configured local Cosmos emulator.",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/with-node.sh",
+      "args": ["node", "${workspaceFolder}/api/scripts/run-local-stats.js", "backfill-customer-stats"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Kopi: finalize year stats",
+      "detail": "Finalizes stats for the selected year in the local Cosmos emulator. Requires a completed backfill.",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/with-node.sh",
+      "args": ["node", "${workspaceFolder}/api/scripts/run-local-stats.js", "finalize-year-stats", "${input:recapYear}"],
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "recapYear",
+      "type": "promptString",
+      "description": "Four-digit recap year (eligible starting December 26 in New York)"
     }
   ]
 }

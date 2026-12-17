@@ -104,7 +104,7 @@ export function publicOrder(order) {
   };
 }
 
-function customerBeanNames(order) {
+export function customerBeanNames(order) {
   const beans = order.beans && typeof order.beans === 'object'
     ? Object.values(order.beans)
     : [order.bean, order.bean?.decafBean];

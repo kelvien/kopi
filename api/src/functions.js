@@ -1,5 +1,4 @@
 import { app } from '@azure/functions';
-import { CosmosClient } from '@azure/cosmos';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
   completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, setOrderShotDetails, statusChangeCondition,
@@ -7,8 +6,11 @@ import {
 } from './admin.js';
 import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowed-phones.js';
 import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
+import { configuredContainer, connectCosmos } from './cosmos.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
+import { loadFlavorNames, readDocument, upsertStatsEntry } from './customer-stats.js';
+import { finalizeYearStats, latestRecapYear, yearStatsSchedule } from './finalize-year-stats.js';
 import { originalGrinder, setGrinderProfile } from './grinders.js';
 import { getShopStatus, updateShopSettings } from './shop.js';
 import {
@@ -30,19 +32,43 @@ const webPush = pushConfig(process.env);
 const sendPush = pushSender(webPush);
 let database;
 function getContainer(setting) {
-  if (!database) {
-    const requiredSettings = emulatorOptions ? ['COSMOS_DATABASE'] : ['COSMOS_ENDPOINT', 'COSMOS_DATABASE'];
-    for (const key of requiredSettings) {
-      if (!process.env[key]) throw new Error(`Missing ${key}`);
-    }
-    const client = new CosmosClient(emulatorOptions ?? {
-      endpoint: process.env.COSMOS_ENDPOINT,
-      aadCredentials: new DefaultAzureCredential(),
-    });
-    database = client.database(process.env.COSMOS_DATABASE);
-  }
-  if (!process.env[setting]) throw new Error(`Missing ${setting}`);
-  return database.container(process.env[setting]);
+  database ??= connectCosmos(process.env, emulatorOptions);
+  return configuredContainer(database, setting);
+}
+
+if (process.env.COSMOS__accountEndpoint || process.env.COSMOS) {
+  app.cosmosDB('syncCustomerStats', {
+    connection: 'COSMOS',
+    databaseName: '%COSMOS_DATABASE%',
+    containerName: '%COSMOS_CONTAINER%',
+    leaseContainerName: 'leases',
+    maxItemsPerInvocation: 100,
+    retry: { strategy: 'fixedDelay', delayInterval: { seconds: 5 }, maxRetryCount: 5 },
+    handler: async (documents) => {
+      if (!documents.length) return;
+      const orders = getContainer('COSMOS_CONTAINER');
+      const menu = getContainer('COSMOS_MENU_CONTAINER');
+      const flavorNames = await loadFlavorNames(menu);
+      for (const document of documents) {
+        await upsertStatsEntry(menu, document, { flavorNames, readOrder: (id) => readDocument(orders, id) });
+      }
+    },
+  });
+
+  app.timer('finalizeYearInReview', {
+    schedule: yearStatsSchedule,
+    useMonitor: true,
+    retry: { strategy: 'fixedDelay', delayInterval: { minutes: 5 }, maxRetryCount: 5 },
+    handler: async (_timer, context) => {
+      const year = latestRecapYear();
+      const count = await finalizeYearStats(getContainer('COSMOS_MENU_CONTAINER'), year, { skipCompleted: true });
+      if (count === null) {
+        context.log(`Year-in-review stats for ${year} are already finalized.`);
+      } else {
+        context.log(`Finalized ${count} customer summaries and shop stats for ${year}.`);
+      }
+    },
+  });
 }
 
 async function listByType(container, type) {
