@@ -4,8 +4,8 @@ import { creamerType, publicCreamer } from './creamers.js';
 import { businessDate, customerBeanNames } from './orders.js';
 
 export const customerStatsType = 'customer-stats';
+export const shopStatsType = 'shop-stats';
 export const customerStatsId = (phone, year) => `${customerStatsType}:${phone}:${year}`;
-export const customerStatsBackfillId = 'backfill:customer-stats:v1';
 
 export function statsEntry(order, flavorNames = new Map()) {
   const outcome = order.status;
@@ -51,7 +51,7 @@ export const ifMatch = (etag) => ({ accessCondition: { type: 'IfMatch', conditio
 // The order counter and order locks don't have UUIDs.
 const orderId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function upsertStatsEntry(menu, order, { flavorNames, readOrder } = {}) {
+export async function upsertStatsEntry(stats, order, { flavorNames, readOrder } = {}) {
   if (!orderId.test(order?.id)) return false;
   const phone = normalizePhone(order.customer?.phone);
   const created = new Date(order.createdAt);
@@ -62,7 +62,7 @@ export async function upsertStatsEntry(menu, order, { flavorNames, readOrder } =
   const id = customerStatsId(phone, year);
   let wrote = false;
   for (let attempt = 0; attempt < 10; attempt += 1) {
-    const existing = await readDocument(menu, id);
+    const existing = await readDocument(stats, id);
     // Read the source after the projection so a conflicting newer write forces a fresh retry.
     const source = readOrder ? await readOrder(order.id) : order;
     const entry = source ? statsEntry(source, flavorNames) : null;
@@ -76,9 +76,9 @@ export async function upsertStatsEntry(menu, order, { flavorNames, readOrder } =
     else delete entries[order.id];
     try {
       if (existing) {
-        await menu.item(id, id).replace({ ...existing, orders: entries }, ifMatch(existing._etag));
+        await stats.item(id, id).replace({ ...existing, orders: entries }, ifMatch(existing._etag));
       } else {
-        await menu.items.create({ id, type: customerStatsType, phone, year, orders: entries });
+        await stats.items.create({ id, type: customerStatsType, phone, year, orders: entries });
       }
     } catch (error) {
       if (![409, 412].includes(error.code)) throw error;

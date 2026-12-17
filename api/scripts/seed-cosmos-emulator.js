@@ -165,9 +165,10 @@ const options = getEmulatorOptions({
   WEBSITE_INSTANCE_ID: process.env.WEBSITE_INSTANCE_ID,
 });
 if (!options) throw new Error('Set KOPI_COSMOS_EMULATOR to true in api/local.settings.json.');
-const names = [config.COSMOS_CONTAINER, config.COSMOS_MENU_CONTAINER, config.COSMOS_SETTINGS_CONTAINER];
+const names = [config.COSMOS_CONTAINER, config.COSMOS_MENU_CONTAINER, config.COSMOS_SETTINGS_CONTAINER,
+  config.COSMOS_CUSTOMER_STATS_CONTAINER];
 if (names.some((name) => !name) || new Set(names).size !== names.length) {
-  throw new Error('Set distinct containers for orders, menu, and settings in api/local.settings.json.');
+  throw new Error('Set distinct containers for orders, menu, settings, and customer stats in api/local.settings.json.');
 }
 
 const client = new CosmosClient(options);
@@ -186,10 +187,11 @@ const { container: menu } = await database.containers.createIfNotExists({
 const { container: shopSettings } = await database.containers.createIfNotExists({
   id: config.COSMOS_SETTINGS_CONTAINER, partitionKey,
 });
-console.log(`Clearing "${orders.id}", "${menu.id}", and "${shopSettings.id}" in local Cosmos emulator database "${database.id}".`);
-await clearContainer(orders);
-await clearContainer(menu);
-await clearContainer(shopSettings);
+const { container: stats } = await database.containers.createIfNotExists({
+  id: config.COSMOS_CUSTOMER_STATS_CONTAINER, partitionKey,
+});
+console.log(`Clearing ${names.join(', ')} in local Cosmos emulator database "${database.id}".`);
+for (const container of [orders, menu, shopSettings, stats]) await clearContainer(container);
 for (const document of sampleMenu) await menu.items.create(document);
 for (const document of sampleSettings) await shopSettings.items.create(document);
 const now = Date.now();

@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const [script, ...args] = process.argv.slice(2);
-if (script !== 'backfill-customer-stats' && script !== 'finalize-year-stats') {
-  throw new Error('Expected backfill-customer-stats or finalize-year-stats.');
+if (script !== 'rebuild-customer-stats' && script !== 'finalize-year-stats') {
+  throw new Error('Expected rebuild-customer-stats or finalize-year-stats.');
 }
 
 const { Values: settings } = JSON.parse(await readFile(new URL('../local.settings.json', import.meta.url), 'utf8'));
@@ -18,7 +18,7 @@ const env = {
   KOPI_COSMOS_EMULATOR: 'true',
   COSMOS_ENDPOINT: '',
 };
-for (const key of ['COSMOS_DATABASE', 'COSMOS_CONTAINER', 'COSMOS_MENU_CONTAINER']) {
+for (const key of ['COSMOS_DATABASE', 'COSMOS_CONTAINER', 'COSMOS_MENU_CONTAINER', 'COSMOS_CUSTOMER_STATS_CONTAINER']) {
   if (typeof settings[key] !== 'string' || !settings[key].trim()) {
     throw new Error(`Missing ${key} in api/local.settings.json.`);
   }

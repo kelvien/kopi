@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { customerStatsBackfillId, customerStatsId, statsEntry, upsertStatsEntry } from '../src/customer-stats.js';
+import { creamerType } from '../src/creamers.js';
+import { customerStatsId, statsEntry, upsertStatsEntry } from '../src/customer-stats.js';
 import { finalizeYearStats, latestRecapYear } from '../src/finalize-year-stats.js';
 import { summarizeCustomerYear, summarizeShopYear } from '../src/year-stats.js';
 
@@ -170,7 +171,7 @@ test('the current year becomes eligible for recaps on December 26 in New York', 
   assert.equal(latestRecapYear(new Date('2027-01-03T12:00:00Z')), 2026);
 });
 
-test('finalization requires backfill and publishes the same December cutoff for both years', async () => {
+test('finalization needs no backfill marker and publishes the same December cutoff for both years', async () => {
   const menu = menuContainer();
   const shopId = 'shop-stats:2026';
   const id = customerStatsId(phone, 2026);
@@ -186,11 +187,6 @@ test('finalization requires backfill and publishes the same December cutoff for 
   ];
   for (const source of dates) await upsertStatsEntry(menu, source);
 
-  await assert.rejects(() => finalizeYearStats(menu, 2026), /before the customer stats backfill completes/);
-  assert.equal(menu.records.get(id).summary, undefined);
-  assert.equal(menu.records.has(shopId), false);
-
-  await menu.items.create({ id: customerStatsBackfillId, status: 'completed' });
   assert.equal(await finalizeYearStats(menu, 2026, { skipCompleted: true }), 1);
   const { summary, orders } = menu.records.get(id);
   assert.equal(Object.keys(orders).length, 3);
@@ -213,4 +209,48 @@ test('finalization requires backfill and publishes the same December cutoff for 
   assert.equal(menu.records.get(shopId).mostPopularDrink, 'latte');
   await finalizeYearStats(menu, 2026);
   assert.equal(menu.records.get(shopId).mostPopularDrink, 'cortado');
+});
+
+test('Azure triggers write projections and recaps to customer-stats, reading flavor labels from menu', async (t) => {
+  const { app } = await import('@azure/functions');
+  const { CosmosClient } = await import('@azure/cosmos');
+  const previousEnv = process.env;
+  process.env = {
+    ...previousEnv,
+    AZURE_FUNCTIONS_ENVIRONMENT: 'Development', WEBSITE_INSTANCE_ID: '', KOPI_COSMOS_EMULATOR: 'true',
+    COSMOS_ENDPOINT: '', COSMOS: 'test-trigger-connection', COSMOS_DATABASE: 'kopi-test',
+    COSMOS_CONTAINER: 'orders', COSMOS_MENU_CONTAINER: 'menu', COSMOS_CUSTOMER_STATS_CONTAINER: 'customer-stats',
+    WEB_PUSH_PUBLIC_KEY: '',
+  };
+  t.after(() => { process.env = previousEnv; });
+
+  const handlers = new Map();
+  t.mock.method(app, 'cosmosDB', (name, { handler }) => handlers.set(name, handler));
+  t.mock.method(app, 'timer', (name, { handler }) => handlers.set(name, handler));
+  t.mock.method(app, 'http', () => {});
+
+  const year = latestRecapYear();
+  const source = order({ createdAt: `${year}-12-25T18:00:00Z`, creamer: { flavor: 'vanilla', amount: 25 } });
+  const stats = menuContainer();
+  const containers = {
+    orders: { item: () => ({ read: async () => ({ resource: source }) }) },
+    menu: { items: { query: () => ({
+      fetchAll: async () => ({ resources: [{ id: 'vanilla', type: creamerType, flavor: 'Vanilla', manufacturer: 'Test' }] }),
+    }) } },
+    'customer-stats': stats,
+  };
+  t.mock.method(CosmosClient.prototype, 'database', () => ({
+    container: (name) => {
+      assert.ok(Object.hasOwn(containers, name), `Unexpected Cosmos container: ${name}`);
+      return containers[name];
+    },
+  }));
+  await import('../src/functions.js');
+
+  await handlers.get('syncCustomerStats')([source]);
+  const id = customerStatsId(phone, year);
+  assert.equal(stats.records.get(id).orders[source.id].creamer.flavor, 'Vanilla');
+  await handlers.get('finalizeYearInReview')({}, { log() {} });
+  assert.equal(stats.records.get(id).summary.cups, 1);
+  assert.equal(stats.records.get(`shop-stats:${year}`).cups, 1);
 });

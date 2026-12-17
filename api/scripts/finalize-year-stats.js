@@ -9,6 +9,6 @@ if (process.argv.length !== 3 || !/^[1-9]\d{3}$/.test(argument ?? '')) {
 if (year > latestRecapYear()) {
   throw new Error('A recap is available starting December 26 of that year in New York.');
 }
-const menu = configuredContainer(connectCosmos(), 'COSMOS_MENU_CONTAINER');
-const customers = await finalizeYearStats(menu, year);
+const stats = configuredContainer(connectCosmos(), 'COSMOS_CUSTOMER_STATS_CONTAINER');
+const customers = await finalizeYearStats(stats, year);
 console.log(`Finalized ${customers} customer summaries and shop stats for ${year}.`);

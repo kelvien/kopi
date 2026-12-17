@@ -109,7 +109,7 @@ and returns to `/`.
 The API rejects a new order with 409 until the previous one is picked up and its
 receipt is completed, or the order is cancelled. Retrying the same request still
 returns the original order. The rule holds even for simultaneous submissions: each customer
-has one `active-order:+<phone>` lock item in the `menu` container, created or
+has one `active-order:+<phone>` lock item in the `settings` container, created or
 taken over with conditional writes so only one request can claim it. The lock
 passes to a new order once its receipt is completed or the order is cancelled, is released
 right away when an order is rejected, and if a save fails, is kept for that
@@ -621,11 +621,11 @@ starts everything). Setup preserves existing configuration: it
 creates `.env` and `api/local.settings.json` from the examples if missing,
 generates local web push keys and copies the public key into `.env`, sets the
 admin passcode to `12345678` if none is set, starts the emulator container,
-waits until it's ready, and reseeds the sample menu, settings, and orders.
+waits until it's ready, and resets local Cosmos orders, menu, settings, and customer stats.
 
-**Every seed run deletes all existing orders, menu, and settings data (including
-beans, blends, and the customer allow-list) in the configured local Cosmos emulator
-containers.** Azurite photos and Azure production data are not touched.
+**Every seed run deletes all existing orders, menu, settings, and customer stats
+in the configured local Cosmos emulator containers.** Azurite photos and Azure
+production data are not touched.
 
 Start the Cosmos DB for NoSQL emulator. Keep its ports bound to loopback: the
 emulator doesn't enforce authentication.
@@ -687,10 +687,11 @@ In VS Code, use **Terminal > Run Task**:
   without reinstalling or reseeding. Run it after API changes; Next.js reloads
   on its own.
 - **Kopi: seed**: `npm run setup` only, to reseed local data.
-- **Kopi: backfill customer stats**: scans orders in the configured local
+- **Kopi: rebuild customer stats**: scans orders in the configured local
   Cosmos emulator and rebuilds customer stats without reseeding.
 - **Kopi: finalize year stats**: prompts for a recap year and writes its
-  summaries to the local emulator. Run backfill first. Both stats tasks use
+  summaries to the local emulator. Rebuild first to include seeded or updated orders.
+  Both stats tasks use
   `api/local.settings.json` and refuse to run against Azure.
 
 Running **Kopi: setup** or **Kopi: dev** again restarts it without a prompt.
@@ -735,8 +736,10 @@ start the same container again, and open [Data Explorer](http://127.0.0.1:1234)
 to inspect local data.
 
 To keep existing emulator data instead of reseeding, stop the local API and add
-`"COSMOS_SETTINGS_CONTAINER": "settings"` to `api/local.settings.json`. With
-the emulator running, migrate using the actual container names from that file:
+`"COSMOS_SETTINGS_CONTAINER": "settings"` and
+`"COSMOS_CUSTOMER_STATS_CONTAINER": "customer-stats"` to `api/local.settings.json`.
+With the emulator running, use the actual container names from that file.
+If you haven't already moved shop settings and the allow-list, run:
 
 ```sh
 AZURE_FUNCTIONS_ENVIRONMENT=Development KOPI_COSMOS_EMULATOR=true COSMOS_ENDPOINT= \
@@ -744,8 +747,17 @@ AZURE_FUNCTIONS_ENVIRONMENT=Development KOPI_COSMOS_EMULATOR=true COSMOS_ENDPOIN
   COSMOS_SETTINGS_CONTAINER=settings node api/scripts/migrate-settings.js
 ```
 
-The script creates the emulator's destination container if needed. Restart the
-API only after the copy verifies successfully.
+If the locks and stats still live in `menu`, move those separately:
+
+```sh
+AZURE_FUNCTIONS_ENVIRONMENT=Development KOPI_COSMOS_EMULATOR=true COSMOS_ENDPOINT= \
+  COSMOS_DATABASE=kopi COSMOS_CONTAINER=orders COSMOS_MENU_CONTAINER=menu \
+  COSMOS_SETTINGS_CONTAINER=settings COSMOS_CUSTOMER_STATS_CONTAINER=customer-stats \
+  node api/scripts/migrate-operational-data.js
+```
+
+The scripts create the new emulator containers if needed. Restart the API only
+after the applicable copies verify successfully.
 
 Without `NEXT_PUBLIC_API_BASE_URL`, the site explains that ordering
 is unavailable and disables submission. No customer data or credentials belong
@@ -758,7 +770,7 @@ To test against a separate Azure development Cosmos account instead, set
 `KOPI_COSMOS_EMULATOR` to `"false"` and fill in
 `COSMOS_ENDPOINT` in `api/local.settings.json`. Sign in with `az login`; your development identity
 needs the Cosmos DB Built-in Data Contributor **data-plane** role on the `kopi`
-database, which covers the `orders`, `menu`, and `settings` containers. Azure subscription
+database, which covers `orders`, `menu`, `settings`, and `customer-stats`. Azure subscription
 Contributor alone does not grant data access. For example, an administrator can
 run:
 
@@ -789,7 +801,7 @@ use `next start` for this static export.
 ## Year-in-review stats
 
 The orders change feed keeps one internal `customer-stats:<phone>:<year>`
-document per customer and New York order year in Cosmos `menu`. It tracks
+document per customer and New York order year in Cosmos `customer-stats`. It tracks
 picked-up and cancelled orders; reopening an order removes its entry.
 Creamer and bean display names come from the order when available. Legacy
 creamer IDs use the menu label at first projection, or the ID if no label
@@ -804,27 +816,26 @@ Shop ranking includes customers with at least one pickup. Ties share a rank
 and percentile (the percentage of pickup customers with the same or fewer
 cups); the top 10% cutoff rounds up and includes all customers tied at it.
 
-Deploy the infrastructure and API before backfilling. From `api/`, set
-`COSMOS_ENDPOINT`, `COSMOS_DATABASE`, `COSMOS_CONTAINER`, and
-`COSMOS_MENU_CONTAINER` for the intended account. For Azure, sign in with an
-identity that can read `orders` and read/write `menu` through Cosmos data-plane
-roles. Then run:
+The feed maintains stats in Azure. To populate stats from seeded local orders
+or repair missing projections, run the rebuild script from `api/`. Set
+`COSMOS_ENDPOINT`, `COSMOS_DATABASE`, `COSMOS_CONTAINER`,
+`COSMOS_MENU_CONTAINER`, and `COSMOS_CUSTOMER_STATS_CONTAINER` for the intended
+account. In Azure, use an identity with Cosmos data-plane read access to
+`orders` and `menu` and read/write access to `customer-stats`.
 
 ```sh
-node scripts/backfill-customer-stats.js
+node scripts/rebuild-customer-stats.js
 ```
 
-Backfill scans retained orders and writes `backfill:customer-stats:v1` in
-`menu` only after a successful scan. It is safe to rerun after feed failures.
-It cannot recover orders that expired before order TTL was disabled; hard
-deletes are not delivered by the latest-version feed.
+The rebuild scans retained orders without writing a completion marker.
+It cannot recover expired orders; hard deletes are not delivered by the
+latest-version feed.
 
 The `finalizeYearInReview` Azure Function runs every December 26 at 12:05 a.m.
-New York time. Complete the initial backfill and let the change feed catch up
-before the first run; the timer fails without the backfill marker. It uses
+New York time. Let the change feed catch up before finalizing. It uses
 orders placed through December 25 in New York and compares the prior year
 through the same date. It freezes each customer's `summary` and writes
-`shop-stats:<year>` with totals, the most popular drink, and the ranking
+`shop-stats:<year>` in `customer-stats` with totals, the most popular drink, and the ranking
 breakdown by cup count. Both include `throughDate`. Orders placed December
 26–31 still update live stats but are not part of the recap.
 
@@ -843,7 +854,7 @@ scripts locally, point them at a seeded emulator database using
 
 **Privacy:** Customer stats retain canonical phone numbers and order details
 indefinitely. Restrict Cosmos data access and handle any required deletion in
-both source orders and customer stats; backfill can recreate a stats record
+both source orders and customer stats; rebuilding can recreate a stats record
 while its source orders still exist.
 
 ## Deploy to Azure
@@ -855,10 +866,10 @@ while its source orders still exist.
   instances) and its private host storage, including a private blob container
   for the deployed Functions package.
 - Serverless Cosmos DB for NoSQL with a `kopi` database containing `orders`,
-  `menu`, `settings`, and change-feed `leases` containers, all partitioned by `/id`
+  `menu`, `settings`, `customer-stats`, and change-feed `leases` containers, all partitioned by `/id`
   with no default expiry.
 - A system-assigned Function identity with Cosmos data access scoped per
-  container: read/write on `orders`, `menu`, `settings`, and `leases`.
+  container: read/write on `orders`, `menu`, `settings`, `customer-stats`, and `leases`.
   Cosmos key authentication is disabled; no Cosmos key reaches the site.
 
 These are public-network services secured with TLS and Cosmos identity-based
@@ -916,18 +927,19 @@ One-time setup:
    additional allowed browser origins.
 6. Run **Deploy Azure infrastructure** successfully first. For a new empty
    deployment, create the initial `allowed-phones` document in `settings`,
-   then set the GitHub Actions repository variable `COSMOS_SETTINGS_READY`
-   to `true` and run **Deploy Azure application**. For an existing deployment,
-   follow the cutover below instead.
+   then run **Deploy Azure application**. If upgrading an older deployment
+   that still stores settings, locks, or stats in `menu`, complete the applicable
+   cutovers below before deploying the new app.
 
 ### Cosmos settings cutover
 
-The API reads shop hours/status, grinder profiles, the customer allow-list,
-and admin push subscriptions only from `settings`. The catalog, current-bean
-selection, order counters, active-order locks, and customer stats stay in `menu`.
+The original settings cutover moves shop hours/status, grinder profiles, the
+customer allow-list, and admin push subscriptions to `settings`. If they're
+already there, don't rerun this cutover. The catalog, current-bean selection,
+and order counter stay in `menu`.
 
 1. Run **Deploy Azure infrastructure** to provision `settings` and grant the
-   Function App access. Leave `COSMOS_SETTINGS_READY` unset until the copy verifies.
+   Function App access. Do not deploy the new application until the copy verifies.
 2. Pause traffic to the old API and wait for in-flight requests to finish.
    Settings writes include automatic cleanup of admin push subscriptions on
    order creation, not just edits on the Manage page.
@@ -942,8 +954,7 @@ selection, order counters, active-order locks, and customer stats stay in `menu`
      node api/scripts/migrate-settings.js
    ```
 
-4. After the script verifies the copy, set the Actions repository variable
-   `COSMOS_SETTINGS_READY=true` and run **Deploy Azure application** from
+4. After the script verifies the copy, run **Deploy Azure application** from
    `main`. Before reopening traffic, verify phone access, shop status, and the
    Manage menu against the new deployment. Keep the legacy records until the
    cutover is verified.
@@ -953,6 +964,44 @@ identical partial copy, but stops on differences or unexpected destination
 records. Resolve and verify any mismatch before deploying. Once writes resume
 on the new API, the old copies are stale; do not roll back to the old API
 without reconciling settings first.
+
+### Cosmos operational data cutover
+
+For deployments upgrading from `menu`-backed stats and locks, pause automatic
+application deployments **before merging** the storage change. Leave
+**Deploy Azure infrastructure** enabled. Don't run the new API until both
+copies verify. Fresh deployments with no legacy records don't need this cutover.
+
+1. Disable **Deploy Azure application** in GitHub Actions and make sure no
+   application deployment is queued or running. After merging, run **Deploy
+   Azure infrastructure** to provision `customer-stats` and its data-plane role.
+2. Pause production API traffic and drain in-flight orders and the order
+   change feed. Quiesce the old Function App before copying so it cannot
+   advance its change-feed checkpoint or write locks or stats during the copy.
+   Keep traffic paused through deployment and verification.
+3. Use `az login` with Cosmos data-plane read access to `menu` and read/write
+   access to `settings` and `customer-stats`. From the repository root with API
+   dependencies installed, set `COSMOS_ENDPOINT` to the intended Azure account
+   and run:
+
+   ```sh
+   KOPI_COSMOS_EMULATOR=false COSMOS_DATABASE=kopi COSMOS_CONTAINER=orders \
+     COSMOS_MENU_CONTAINER=menu COSMOS_SETTINGS_CONTAINER=settings \
+     COSMOS_CUSTOMER_STATS_CONTAINER=customer-stats node api/scripts/migrate-operational-data.js
+   ```
+
+4. After the copy verifies, re-enable **Deploy Azure application** and run it
+   from `main`. Verify the new API uses `settings` for locks and `customer-stats`
+   for projections before reopening traffic. Do not reset the change-feed
+   leases: the new handler continues from the existing checkpoint.
+5. Once you no longer need the old version for rollback, remove only the legacy
+   `active-order:*`, `customer-stats` and `shop-stats` documents, and the
+   `backfill:customer-stats:v1` marker from **`menu`**. The script does not copy
+   the marker or delete anything. Keep the order counter in `menu`.
+
+The migration can resume identical partial copies and rejects conflicting
+destination records. Once the new API writes to the new containers, do not roll
+back to the old API without reconciling those records first.
 
 Both workflows use `ubuntu-latest`. The app caches npm downloads using the root
 and API lockfiles. Both deployment jobs time out after 10 minutes.

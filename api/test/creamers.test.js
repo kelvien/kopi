@@ -200,13 +200,18 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
   const bean = await call('manage/beans', { name: 'New bean', caffeine: 'caffeinated', grinderId, initialGrindSize: 17 });
   assert.equal(bean.status, 201);
   assert.equal((await menu.read(bean.jsonBody.bean.id)).initialGrinds[grinderId], 17);
-  const order = await call('orders', {
+  const orderBody = {
     requestId: '01234567-89ab-4cde-8f01-23456789abcd', coffee: 'latte', caffeine: 2, phone: samplePhone,
     creamer: { flavor: id, amount: 50 },
-  });
+  };
+  const lockId = `active-order:${samplePhone}`;
+  await settings.create({ id: lockId, orderId: 'in-flight', at: new Date().toISOString() });
+  assert.equal((await call('orders', orderBody)).status, 409);
+  await settings.delete(lockId, (await settings.read(lockId))._etag);
+  const order = await call('orders', orderBody);
   assert.equal(order.status, 201);
-  assert.equal((await menu.read(`active-order:${samplePhone}`)).orderId, order.jsonBody.order.id);
-  assert.equal(await settings.read(`active-order:${samplePhone}`), undefined);
+  assert.equal((await settings.read(lockId)).orderId, order.jsonBody.order.id);
+  assert.equal(await menu.read(lockId), undefined);
   assert.equal(order.jsonBody.order.creamer.name, 'Vanilla');
   assert.equal(order.jsonBody.order.creamer.manufacturer, 'Test Creamery');
   assert.equal((await call('shop-status')).jsonBody.open, true);

@@ -36,6 +36,7 @@ var databaseName = 'kopi'
 var containerName = 'orders'
 var menuContainerName = 'menu'
 var settingsContainerName = 'settings'
+var customerStatsContainerName = 'customer-stats'
 
 resource website 'Microsoft.Web/staticSites@2023-12-01' = {
   name: '${namePrefix}-web-${suffix}'
@@ -139,7 +140,7 @@ resource orders 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2
   }
 }
 
-// Catalog, current bean selection, and existing order coordination and stats.
+// Catalog, current bean selection, and the order counter.
 resource menu 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
   parent: database
   name: menuContainerName
@@ -161,6 +162,21 @@ resource settings 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers
   properties: {
     resource: {
       id: settingsContainerName
+      partitionKey: {
+        paths: ['/id']
+        kind: 'Hash'
+        version: 2
+      }
+    }
+  }
+}
+
+resource customerStats 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
+  parent: database
+  name: customerStatsContainerName
+  properties: {
+    resource: {
+      id: customerStatsContainerName
       partitionKey: {
         paths: ['/id']
         kind: 'Hash'
@@ -250,6 +266,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'COSMOS_CONTAINER', value: containerName }
         { name: 'COSMOS_MENU_CONTAINER', value: menuContainerName }
         { name: 'COSMOS_SETTINGS_CONTAINER', value: settingsContainerName }
+        { name: 'COSMOS_CUSTOMER_STATS_CONTAINER', value: customerStatsContainerName }
         { name: 'ADMIN_PASSCODES', value: adminPasscodes }
         { name: 'WEB_PUSH_PUBLIC_KEY', value: webPushPublicKey }
         { name: 'WEB_PUSH_PRIVATE_KEY', value: webPushPrivateKey }
@@ -293,6 +310,16 @@ resource settingsAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignment
   }
 }
 
+resource customerStatsAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
+  parent: cosmos
+  name: guid(cosmos.id, functionApp.id, 'customer-stats-contributor')
+  properties: {
+    principalId: functionApp.identity.principalId
+    roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002'
+    scope: '${cosmos.id}/dbs/${databaseName}/colls/${customerStats.name}'
+  }
+}
+
 resource leasesAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
   parent: cosmos
   name: guid(cosmos.id, functionApp.id, 'leases-contributor')
@@ -320,3 +347,4 @@ output functionAppName string = functionApp.name
 output apiBaseUrl string = 'https://${functionApp.properties.defaultHostName}/api'
 output cosmosAccountName string = cosmos.name
 output settingsContainerName string = settings.name
+output customerStatsContainerName string = customerStats.name
