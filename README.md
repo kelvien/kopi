@@ -916,9 +916,9 @@ One-time setup:
    additional allowed browser origins.
 6. Run **Deploy Azure infrastructure** successfully first. For a new empty
    deployment, create the initial `allowed-phones` document in `settings`,
-   then set the GitHub Actions repository variable `COSMOS_SETTINGS_READY`
-   to `true` and run **Deploy Azure application**. For an existing deployment,
-   follow the cutover below instead.
+   then run **Deploy Azure application**. If upgrading an older deployment
+   that still stores settings in `menu`, follow the cutover below before
+   deploying the new app.
 
 ### Cosmos settings cutover
 
@@ -927,7 +927,7 @@ and admin push subscriptions only from `settings`. The catalog, current-bean
 selection, order counters, active-order locks, and customer stats stay in `menu`.
 
 1. Run **Deploy Azure infrastructure** to provision `settings` and grant the
-   Function App access. Leave `COSMOS_SETTINGS_READY` unset until the copy verifies.
+   Function App access. Do not deploy the new application until the copy verifies.
 2. Pause traffic to the old API and wait for in-flight requests to finish.
    Settings writes include automatic cleanup of admin push subscriptions on
    order creation, not just edits on the Manage page.
@@ -942,8 +942,7 @@ selection, order counters, active-order locks, and customer stats stay in `menu`
      node api/scripts/migrate-settings.js
    ```
 
-4. After the script verifies the copy, set the Actions repository variable
-   `COSMOS_SETTINGS_READY=true` and run **Deploy Azure application** from
+4. After the script verifies the copy, run **Deploy Azure application** from
    `main`. Before reopening traffic, verify phone access, shop status, and the
    Manage menu against the new deployment. Keep the legacy records until the
    cutover is verified.

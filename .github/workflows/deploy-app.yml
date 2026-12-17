@@ -51,15 +51,6 @@ jobs:
             package-lock.json
             api/package-lock.json
 
-      - name: Require settings cutover
-        env:
-          COSMOS_SETTINGS_READY: ${{ vars.COSMOS_SETTINGS_READY }}
-        run: |
-          if [ "$COSMOS_SETTINGS_READY" != "true" ]; then
-            echo "::error::Complete the Cosmos settings cutover in README.md before deploying the application."
-            exit 1
-          fi
-
       - name: Install dependencies and test API
         run: |
           npm ci
