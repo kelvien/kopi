@@ -218,6 +218,12 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   min-height: 100dvh;
 }
 
+/* Relative offset, not a transform, so fixed descendants stay pinned to the viewport. */
+.order-page > :is(.order-wordmark, .app-shell, .entry-page) {
+  position: relative;
+  top: var(--pull-distance, 0px);
+}
+
 .order-page > :is(.app-shell, .entry-page) {
   flex: 1;
   min-height: 0;
@@ -242,10 +248,16 @@ html:has(.order-page) {
   gap: 8px;
   padding: 4px 12px 4px 6px;
   border-radius: 999px;
-  background: var(--mantine-color-body);
+  background: #795332;
+  color: #fffaf1;
   box-shadow: var(--mantine-shadow-md);
   font-size: var(--mantine-font-size-sm);
   transform: translateY(var(--pull-offset));
+}
+
+.pull-to-refresh__badge img {
+  border-radius: 50%;
+  background: #fffaf1;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -254,7 +266,7 @@ html:has(.order-page) {
   }
 
   .pull-to-refresh__badge[data-refreshing='true'] img {
-    animation: pull-to-refresh-spin 800ms linear infinite;
+    animation: pull-to-refresh-spin 1600ms linear infinite;
   }
 }
 

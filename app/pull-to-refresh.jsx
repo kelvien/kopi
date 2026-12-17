@@ -20,12 +20,17 @@ export default function PullToRefresh({ pageRef }) {
     };
   }, [pageRef]);
 
+  useEffect(() => {
+    const distance = refreshing ? 1 : progress;
+    pageRef.current.style.setProperty('--pull-distance', `${distance * 72}px`);
+  }, [pageRef, progress, refreshing]);
+
   return (
     <div className="pull-to-refresh" role="status">
       {(progress > 0 || refreshing) && (
         <div
           className="pull-to-refresh__badge"
-          style={{ '--pull-offset': `${progress * 32}px`, '--pull-turn': `${progress * 360}deg` }}
+          style={{ '--pull-offset': `${progress * 24}px`, '--pull-turn': `${progress * 180}deg` }}
           data-refreshing={refreshing}
         >
           <Image src="/favicon.png" alt="" width={28} height={28} unoptimized />
