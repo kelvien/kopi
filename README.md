@@ -685,11 +685,13 @@ In VS Code, use **Terminal > Run Task**:
 Running **Kopi: setup** or **Kopi: dev** again restarts it without a prompt.
 
 In the GitHub Copilot app, review and accept the repository configuration,
-then run **Kopi: dev**. Like the VS Code task, it runs `npm run dev:reload`, so
-running it again restarts the Cosmos emulator, Azurite, Functions API, and site
-at `http://localhost:5173`. It sets `KOPI_DEV_FORCE=1`, so a site or API on
-ports 5173 or 7071 started from another checkout or worktree is stopped instead
-of blocking the restart.
+then run **Kopi: dev**. Like the VS Code **Kopi: setup** task, it stops
+everything, runs both installs, runs `npm run setup` (config and reseed), then
+starts the Cosmos emulator, Azurite, Functions API, and site at
+`http://localhost:5173`, so it works in a fresh worktree. It sets
+`KOPI_DEV_FORCE=1`, so a site or API on ports 5173 or 7071 started from another
+checkout or worktree is stopped instead of blocking the restart. **Kopi: seed**
+runs `npm run setup` only, to reseed local data.
 
 Or start Azurite separately, then start the API and frontend in separate terminals:
 
