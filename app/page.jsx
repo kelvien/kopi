@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { Alert, Button, Container, Stack } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
@@ -9,8 +9,10 @@ import CoffeeOverlay, { brewingMessage, coffeeWaveDurationMs, useCoffeeCover } f
 import DevPhoneReset from './dev-phone-reset';
 import OrderApp from './order-app';
 import { clearStoredPhone, getStoredCustomer, storeCustomer } from './phone-cookie';
+import PullToRefresh from './pull-to-refresh';
 
 export default function OrderPage() {
+  const pageRef = useRef(null);
   const [customer, setCustomer] = useState(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -72,7 +74,8 @@ export default function OrderPage() {
   }, [customer, shopAttempt]);
 
   return (
-    <div className="order-page">
+    <div className="order-page" ref={pageRef}>
+      <PullToRefresh pageRef={pageRef} />
       <div className="order-wordmark">
         <Image src="/favicon.png" alt="" width={40} height={40} loading="eager" unoptimized />
         <span>KOPI</span>

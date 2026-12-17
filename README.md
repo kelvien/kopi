@@ -10,6 +10,11 @@ phone input. `/start/` opens covered by the coffee overlay so a returning
 customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
 redirect to `/`.
+On a touch screen, pull down from the top of `/`: the page slides down with your
+finger while a brown badge with a turning squirrel appears. The squirrel makes
+one full turn and is upright again when it says **Release to refresh**; let go to restart the order page. A shorter pull
+leaves the page as it was. The indicator says **Refreshing...** while the page
+reloads, and reduced-motion mode keeps the squirrel still.
 While the API checks the number, a full-screen latte wave with a waving white
 foam layer directly on the coffee fills halfway with "Something is brewing",
 held for at least an extra second so it can be read. The message rides up with
@@ -678,6 +683,11 @@ In VS Code, use **Terminal > Run Task**:
   `api/local.settings.json` and refuse to run against Azure.
 
 Running **Kopi: setup** or **Kopi: dev** again restarts it without a prompt.
+
+In the GitHub Copilot app, review and accept the repository configuration,
+then run **Kopi: dev**. Like the VS Code task, it runs `npm run dev:reload`, so
+running it again restarts the Cosmos emulator, Azurite, Functions API, and site
+at `http://localhost:5173`.
 
 Or start Azurite separately, then start the API and frontend in separate terminals:
 
