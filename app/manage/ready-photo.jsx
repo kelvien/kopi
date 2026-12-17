@@ -102,6 +102,29 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
     }
   }
 
+  async function markReadyWithoutPhoto() {
+    setBusy(true);
+    setError('');
+    try {
+      await onReady(
+        grindSize != null ? shotScore ?? undefined : undefined,
+        grindSize != null && typeof shotSeconds === 'number' ? shotSeconds : undefined,
+      );
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function markReadyWithPhoto() {
+    if (!photo && !order?.photoId) {
+      cameraInput.current?.click();
+      return;
+    }
+    save();
+  }
+
   const existing = !photo && order?.photoId ? photoUrl(order.photoId) : '';
   const shown = preview || existing;
   const imageStatus = imageLoad?.src === shown ? imageLoad.status : 'loading';
@@ -156,24 +179,35 @@ export default function ReadyPhotoDialog({ order, onClose, onUpload, onReady, gr
         {onUpload && (
           <>
             <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={choose} />
-            <input ref={uploadInput} type="file" accept="image/*" hidden onChange={choose} />
-            <Group grow>
-              <Button variant="light" color={coffeeBrown} disabled={busy} onClick={() => cameraInput.current?.click()}>
-                {shown ? 'Retake photo' : 'Take photo'}
-              </Button>
-              <Button variant="light" color={coffeeBrown} disabled={busy} onClick={() => uploadInput.current?.click()}>
-                {order?.photoId ? 'Upload replacement' : 'Upload photo'}
-              </Button>
-            </Group>
+            {!onReady && (
+              <>
+                <input ref={uploadInput} type="file" accept="image/*" hidden onChange={choose} />
+                <Group grow>
+                  <Button variant="light" color={coffeeBrown} disabled={busy} onClick={() => cameraInput.current?.click()}>
+                    {shown ? 'Retake photo' : 'Take photo'}
+                  </Button>
+                  <Button variant="light" color={coffeeBrown} disabled={busy} onClick={() => uploadInput.current?.click()}>
+                    {order?.photoId ? 'Upload replacement' : 'Upload photo'}
+                  </Button>
+                </Group>
+              </>
+            )}
           </>
         )}
         <Group justify="flex-end" gap="xs">
           <Button variant="subtle" color="gray" disabled={busy} onClick={onClose}>{viewing ? 'Close' : 'Cancel'}</Button>
-          {!viewing && (
+          {onReady ? (
+            <>
+              <Button variant="light" color={coffeeBrown} loading={busy} onClick={markReadyWithoutPhoto}>
+                Mark ready without a photo
+              </Button>
+              <Button color={coffeeBrown} loading={busy} disabled={!onUpload} onClick={markReadyWithPhoto}>
+                Mark ready with a photo
+              </Button>
+            </>
+          ) : !viewing && (
             <Button color={coffeeBrown} loading={busy} disabled={!onReady && !photo} onClick={save}>
-              {onReady
-                ? shown ? 'Mark ready with photo' : 'Mark ready without a photo'
-                : 'Save photo'}
+              Save photo
             </Button>
           )}
         </Group>

@@ -587,7 +587,7 @@ export default function AdminApp() {
                             </Text>
                           </Stack>
                         </Group>
-                        {(order.photoId || tab === 'past') && (
+                        {(order.photoId || order.status === 'ready' || tab === 'past') && (
                           <Button
                             size="xs"
                             variant="light"
@@ -708,7 +708,7 @@ export default function AdminApp() {
       <ReadyPhotoDialog
         order={photoOrder}
         onClose={() => setPhotoAction(null)}
-        onUpload={photoAction?.ready || tab === 'past' ? uploadPhoto : undefined}
+        onUpload={photoAction?.ready || tab === 'past' || (photoOrder?.status === 'ready' && !photoOrder.photoId) ? uploadPhoto : undefined}
         onReady={photoAction?.ready ? markPhotoOrderReady : undefined}
         grindSize={photoGrindSize}
         saveError={error}
