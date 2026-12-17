@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
-import { customerStatsId, customerStatsType, ifMatch, readDocument, shopStatsType } from './customer-stats.js';
+import { customerStatsId, customerStatsType, ifMatch, readDocument } from './customer-stats.js';
 import { businessDate } from './orders.js';
 import { summarizeCustomerYear, summarizeShopYear } from './year-stats.js';
 
 const throughMonthDay = '12-25';
+const shopStatsType = 'shop-stats';
 // December 26 at 12:05 a.m. in New York (EST), allowing time for the change feed.
 export const yearStatsSchedule = '0 5 5 26 12 *';
 

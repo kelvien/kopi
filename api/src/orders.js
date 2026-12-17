@@ -333,8 +333,7 @@ const inProgress = {
 };
 
 // Each customer has one lock document naming the order that holds their slot. ':' and '+' never appear in bean ids.
-export const orderLockPrefix = 'active-order:';
-export const orderLockId = (phone) => `${orderLockPrefix}${phone}`;
+export const orderLockId = (phone) => `active-order:${phone}`;
 // A lock whose order was never saved (for example, the request crashed) frees up after this long.
 export const orderLockStaleMs = 2 * 60 * 1000;
 

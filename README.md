@@ -735,29 +735,9 @@ development; deployed Function Apps always use Azure Cosmos DB through
 start the same container again, and open [Data Explorer](http://127.0.0.1:1234)
 to inspect local data.
 
-To keep existing emulator data instead of reseeding, stop the local API and add
-`"COSMOS_SETTINGS_CONTAINER": "settings"` and
-`"COSMOS_CUSTOMER_STATS_CONTAINER": "customer-stats"` to `api/local.settings.json`.
-With the emulator running, use the actual container names from that file.
-If you haven't already moved shop settings and the allow-list, run:
-
-```sh
-AZURE_FUNCTIONS_ENVIRONMENT=Development KOPI_COSMOS_EMULATOR=true COSMOS_ENDPOINT= \
-  COSMOS_DATABASE=kopi COSMOS_CONTAINER=orders COSMOS_MENU_CONTAINER=menu \
-  COSMOS_SETTINGS_CONTAINER=settings node api/scripts/migrate-settings.js
-```
-
-If the locks and stats still live in `menu`, move those separately:
-
-```sh
-AZURE_FUNCTIONS_ENVIRONMENT=Development KOPI_COSMOS_EMULATOR=true COSMOS_ENDPOINT= \
-  COSMOS_DATABASE=kopi COSMOS_CONTAINER=orders COSMOS_MENU_CONTAINER=menu \
-  COSMOS_SETTINGS_CONTAINER=settings COSMOS_CUSTOMER_STATS_CONTAINER=customer-stats \
-  node api/scripts/migrate-operational-data.js
-```
-
-The scripts create the new emulator containers if needed. Restart the API only
-after the applicable copies verify successfully.
+To preserve data in an emulator that still uses the old Cosmos layout, use the
+[archived emulator migration guide](https://github.com/kelvien/kopi/blob/6d159b33481af38818af1e159af1b833b29f7606/README.md#local-development)
+instead of reseeding.
 
 Without `NEXT_PUBLIC_API_BASE_URL`, the site explains that ordering
 is unavailable and disables submission. No customer data or credentials belong
@@ -927,81 +907,12 @@ One-time setup:
    additional allowed browser origins.
 6. Run **Deploy Azure infrastructure** successfully first. For a new empty
    deployment, create the initial `allowed-phones` document in `settings`,
-   then run **Deploy Azure application**. If upgrading an older deployment
-   that still stores settings, locks, or stats in `menu`, complete the applicable
-   cutovers below before deploying the new app.
+   then run **Deploy Azure application**.
 
-### Cosmos settings cutover
-
-The original settings cutover moves shop hours/status, grinder profiles, the
-customer allow-list, and admin push subscriptions to `settings`. If they're
-already there, don't rerun this cutover. The catalog, current-bean selection,
-and order counter stay in `menu`.
-
-1. Run **Deploy Azure infrastructure** to provision `settings` and grant the
-   Function App access. Do not deploy the new application until the copy verifies.
-2. Pause traffic to the old API and wait for in-flight requests to finish.
-   Settings writes include automatic cleanup of admin push subscriptions on
-   order creation, not just edits on the Manage page.
-3. Use `az login` with an identity that can read `menu` and read/write `settings`
-   through Cosmos data-plane RBAC. From a checkout with API dependencies
-   installed, set `COSMOS_ENDPOINT` to the intended account's HTTPS endpoint
-   and run:
-
-   ```sh
-   KOPI_COSMOS_EMULATOR=false COSMOS_DATABASE=kopi COSMOS_CONTAINER=orders \
-     COSMOS_MENU_CONTAINER=menu COSMOS_SETTINGS_CONTAINER=settings \
-     node api/scripts/migrate-settings.js
-   ```
-
-4. After the script verifies the copy, run **Deploy Azure application** from
-   `main`. Before reopening traffic, verify phone access, shop status, and the
-   Manage menu against the new deployment. Keep the legacy records until the
-   cutover is verified.
-
-The migration never deletes or overwrites documents. It can resume an
-identical partial copy, but stops on differences or unexpected destination
-records. Resolve and verify any mismatch before deploying. Once writes resume
-on the new API, the old copies are stale; do not roll back to the old API
-without reconciling settings first.
-
-### Cosmos operational data cutover
-
-For deployments upgrading from `menu`-backed stats and locks, pause automatic
-application deployments **before merging** the storage change. Leave
-**Deploy Azure infrastructure** enabled. Don't run the new API until both
-copies verify. Fresh deployments with no legacy records don't need this cutover.
-
-1. Disable **Deploy Azure application** in GitHub Actions and make sure no
-   application deployment is queued or running. After merging, run **Deploy
-   Azure infrastructure** to provision `customer-stats` and its data-plane role.
-2. Pause production API traffic and drain in-flight orders and the order
-   change feed. Quiesce the old Function App before copying so it cannot
-   advance its change-feed checkpoint or write locks or stats during the copy.
-   Keep traffic paused through deployment and verification.
-3. Use `az login` with Cosmos data-plane read access to `menu` and read/write
-   access to `settings` and `customer-stats`. From the repository root with API
-   dependencies installed, set `COSMOS_ENDPOINT` to the intended Azure account
-   and run:
-
-   ```sh
-   KOPI_COSMOS_EMULATOR=false COSMOS_DATABASE=kopi COSMOS_CONTAINER=orders \
-     COSMOS_MENU_CONTAINER=menu COSMOS_SETTINGS_CONTAINER=settings \
-     COSMOS_CUSTOMER_STATS_CONTAINER=customer-stats node api/scripts/migrate-operational-data.js
-   ```
-
-4. After the copy verifies, re-enable **Deploy Azure application** and run it
-   from `main`. Verify the new API uses `settings` for locks and `customer-stats`
-   for projections before reopening traffic. Do not reset the change-feed
-   leases: the new handler continues from the existing checkpoint.
-5. Once you no longer need the old version for rollback, remove only the legacy
-   `active-order:*`, `customer-stats` and `shop-stats` documents, and the
-   `backfill:customer-stats:v1` marker from **`menu`**. The script does not copy
-   the marker or delete anything. Keep the order counter in `menu`.
-
-The migration can resume identical partial copies and rejects conflicting
-destination records. Once the new API writes to the new containers, do not roll
-back to the old API without reconciling those records first.
+If upgrading a deployment that still stores settings, locks, or stats in
+`menu`, complete the
+[archived storage cutovers](https://github.com/kelvien/kopi/blob/6d159b33481af38818af1e159af1b833b29f7606/README.md#cosmos-settings-cutover)
+before deploying the current API.
 
 Both workflows use `ubuntu-latest`. The app caches npm downloads using the root
 and API lockfiles. Both deployment jobs time out after 10 minutes.

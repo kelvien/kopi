@@ -4,7 +4,6 @@ import { creamerType, publicCreamer } from './creamers.js';
 import { businessDate, customerBeanNames } from './orders.js';
 
 export const customerStatsType = 'customer-stats';
-export const shopStatsType = 'shop-stats';
 export const customerStatsId = (phone, year) => `${customerStatsType}:${phone}:${year}`;
 
 export function statsEntry(order, flavorNames = new Map()) {
