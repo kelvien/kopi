@@ -161,6 +161,27 @@ test('notifies preparing and ready orders with a subscription', async () => {
   assert.doesNotMatch(JSON.stringify(sent), /\+12345678900/);
 });
 
+test('tells the customer why the shop cancelled their order and sends them to order again', async () => {
+  const sent = [];
+  const send = async (_target, payload) => { sent.push(JSON.parse(payload)); };
+  const at = '2026-12-17T12:00:00.000Z';
+  const cancelled = {
+    id, number: 'K-096', status: 'cancelled', coffee: 'latte', caffeine: 2,
+    customer: { name: 'Alex', phone: '+12345678900' }, pushSubscription: subscription,
+    statusHistory: [{ status: 'received', at }, { status: 'cancelled', at, by: 'admin', reason: 'Out of oat milk' }],
+  };
+  const repository = memoryRepository(cancelled);
+  assert.equal(await notifyOrderStatus(cancelled, repository, send), 'sent');
+  const noReason = { ...cancelled, customer: { name: '' }, statusHistory: [{ status: 'cancelled', at, by: 'admin' }] };
+  assert.equal(await notifyOrderStatus(noReason, repository, send), 'sent');
+  const byCustomer = { ...cancelled, statusHistory: [{ status: 'cancelled', at, by: 'customer' }] };
+  assert.equal(await notifyOrderStatus(byCustomer, repository, send), 'skipped');
+  assert.deepEqual(sent.map(({ title, body, url, tag }) => [title, body, url, tag]), [
+    ['Kopi order cancelled (K-096)', 'Sorry Alex, your latte was cancelled: Out of oat milk. Tap to order something else.', '/', `order-${id}-cancelled`],
+    ['Kopi order cancelled (K-096)', 'Sorry, your latte was cancelled. Tap to order something else.', '/', `order-${id}-cancelled`],
+  ]);
+});
+
 test('removes expired subscriptions and rethrows other push errors', async () => {
   const ready = { id, status: 'ready', coffee: 'cortado', customer: { name: '' }, pushSubscription: subscription };
   const repository = memoryRepository(ready);

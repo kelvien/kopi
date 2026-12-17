@@ -146,6 +146,16 @@ function repository(setting) {
         .fetchAll();
       return resources[0];
     },
+    // The customer's most recent order in any status, for telling them about an admin cancellation.
+    findLatestCustomerOrder: async (phone) => {
+      const { resources } = await container.items
+        .query({
+          query: 'SELECT TOP 1 c.number, c.coffee, c.caffeine, c.creamer, c.status, c.statusHistory FROM c WHERE c.customer.phone = @phone ORDER BY c.createdAt DESC',
+          parameters: [{ name: '@phone', value: phone }],
+        })
+        .fetchAll();
+      return resources[0];
+    },
     hasActiveOrder: async (phone) => {
       const { resources } = await container.items
         .query({
@@ -155,12 +165,12 @@ function repository(setting) {
         .fetchAll();
       return resources.length > 0;
     },
-    updateStatus: async (id, status, updatedAt, from, grindUpdate) => {
+    updateStatus: async (id, status, updatedAt, from, grindUpdate, details) => {
       const operations = [
         { op: 'set', path: '/status', value: status },
         { op: 'set', path: '/updatedAt', value: updatedAt },
         // Every order is created with statusHistory, so appending is safe.
-        { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt } },
+        { op: 'add', path: '/statusHistory/-', value: { status, at: updatedAt, ...details } },
       ];
       let condition = statusChangeCondition(from);
       if (grindUpdate) {

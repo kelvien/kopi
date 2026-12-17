@@ -9,6 +9,7 @@ import {
 } from './api-client';
 import { availableLevels, beanChoices, beansOfType, withRandomBeanColors } from './bean-options';
 import BeanPicker from './bean-picker';
+import CancelledOrderNotice from './cancelled-order-notice';
 import { creamerLabel, selectedCreamerId } from './creamer-options';
 import CoffeeOverlay, { brewingMessage, carryCoffeeOver, coffeeWaveDurationMs, runCoffeeWave } from './coffee-overlay';
 import { rememberOrder } from './order-confirmation';
@@ -100,6 +101,8 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
   const shopOpen = shop?.status?.open;
   // The customer's own active order or uncompleted pickup receipt blocks another order.
   const [activeOrder, setActiveOrder] = useState(null);
+  // The customer's latest order when the shop recently cancelled it, with the reason.
+  const [cancelledOrder, setCancelledOrder] = useState(null);
   const pendingRequest = useRef(null);
   const submitting = useRef(false);
   const reduceMotion = useReducedMotion();
@@ -155,8 +158,10 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
     return () => controller.abort();
   }, [loadFlavors]);
 
-  const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, passcode, signal).then(({ customerOrder }) => {
-    if (!signal?.aborted) setActiveOrder(customerOrder);
+  const checkActiveOrder = useCallback((signal) => fetchActiveOrders(phone, passcode, signal).then(({ customerOrder, cancelledOrder: cancelled }) => {
+    if (signal?.aborted) return;
+    setActiveOrder(customerOrder);
+    setCancelledOrder(cancelled);
   }, () => {}), [phone, passcode]);
 
   // The API also rejects a second order, so a failed check only skips the early notice.
@@ -283,6 +288,7 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
                 </Stack>
               </Alert>
             )}
+            {!activeOrder && <CancelledOrderNotice order={cancelledOrder} />}
             {orderError && !activeOrder && <Alert color="red" role="alert">{orderError}</Alert>}
             <Stack gap="xs">
               <SegmentedControl

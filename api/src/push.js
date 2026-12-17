@@ -1,6 +1,7 @@
 import webpush from 'web-push';
 import { createHash } from 'node:crypto';
 import { allowedPhonesId, customerForPhone, normalizePhone } from './allowed-phones.js';
+import { adminCancellation } from './orders.js';
 
 export const adminPushType = 'admin-push';
 
@@ -118,7 +119,7 @@ export async function saveOwnOrderSubscription(body, repository, findCustomer) {
   return { status: 204 };
 }
 
-// Customers are notified when their order starts being prepared and when it's ready.
+// Customers are notified when their order starts being prepared, when it's ready, and when the shop cancels it.
 const statusMessages = {
   preparing: {
     title: 'Preparing your Kopi',
@@ -128,23 +129,34 @@ const statusMessages = {
     title: 'Kopi is ready!',
     body: (name, coffee) => (name ? `${name}, your ${coffee} is ready for pickup.` : `Your ${coffee} is ready for pickup.`),
   },
+  cancelled: {
+    title: 'Kopi order cancelled',
+    body: (name, coffee, order) => {
+      const reason = adminCancellation(order)?.reason;
+      const ending = reason ? `: ${reason}${/[.!?]$/.test(reason) ? '' : '.'}` : '.';
+      return `Sorry${name ? ` ${name}` : ''}, your ${coffee} was cancelled${ending} Tap to order something else.`;
+    },
+    // The ordering page explains the cancellation and lets the customer order again.
+    url: '/',
+  },
 };
 
 // Returns the notification for the order's current status, or null when that status doesn't notify.
 // photoUrl(id) gives the public URL of a coffee photo; the ready notification shows it when there is one.
 export function statusNotification(order, photoUrl) {
   const message = statusMessages[order?.status];
-  if (!message) return null;
+  // A customer who cancelled their own order already knows.
+  if (!message || (order.status === 'cancelled' && !adminCancellation(order))) return null;
   const coffee = [caffeineLabels[order.caffeine], coffees.has(order.coffee) ? order.coffee : 'coffee']
     .filter(Boolean)
     .join(' ');
   return {
     title: order.number ? `${message.title} (${order.number})` : message.title,
-    body: message.body(order.customer?.name, coffee),
+    body: message.body(order.customer?.name, coffee, order),
     // One tag per order and status: "being prepared" and "ready" both stay in Notification Center,
     // and a repeated status replaces its own earlier notification.
     tag: `order-${order.id}-${order.status}`,
-    url: '/orders/',
+    url: message.url ?? '/orders/',
     ...(order.status === 'ready' && order.photo?.id && photoUrl && { image: photoUrl(order.photo.id) }),
   };
 }

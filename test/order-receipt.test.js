@@ -45,7 +45,10 @@ test('receipt requests preserve the customer order and include admin credentials
   let responseBody = queue;
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(responseBody)));
 
-  assert.deepEqual(await fetchActiveOrders(phone, passcode), queue);
+  assert.deepEqual(await fetchActiveOrders(phone, passcode), { ...queue, cancelledOrder: null });
+  const cancelledOrder = { number: 'K-002', reason: 'Out of oat milk' };
+  responseBody = { orders: [], customerOrder: null, cancelledOrder };
+  assert.deepEqual(await fetchActiveOrders(phone, passcode), responseBody);
   responseBody = { order };
   assert.deepEqual(await saveCustomerOrderNote(phone, passcode, order.number, order.customerNote), order);
   responseBody = { completed: true };
@@ -53,7 +56,7 @@ test('receipt requests preserve the customer order and include admin credentials
   responseBody = { order };
   assert.deepEqual(await completeAdminOrder({ phone, passcode }, 'order-id'), order);
 
-  const [queueCall, noteCall, completionCall, adminCall] = fetch.mock.calls.map(({ arguments: args }) => args);
+  const [queueCall, , noteCall, completionCall, adminCall] = fetch.mock.calls.map(({ arguments: args }) => args);
   assert.equal(queueCall[0], `${apiUrl}/orders/queue`);
   assert.deepEqual(JSON.parse(queueCall[1].body), { phone, passcode });
   assert.equal(noteCall[0], `${apiUrl}/orders/customer-note`);

@@ -129,6 +129,31 @@ export function publicCustomerOrder(order) {
   };
 }
 
+// How long the ordering page keeps telling a customer that the shop cancelled their order.
+export const cancellationNoticeMs = 12 * 60 * 60 * 1000;
+
+// The order's latest status change when it is an admin cancellation, with its reason (or null).
+export function adminCancellation(order) {
+  const latest = Array.isArray(order?.statusHistory) ? order.statusHistory.at(-1) : undefined;
+  if (order?.status !== 'cancelled' || latest?.status !== 'cancelled' || latest.by !== 'admin') return null;
+  return { at: latest.at, reason: typeof latest.reason === 'string' && latest.reason ? latest.reason : null };
+}
+
+// Tells a customer without an order in progress that the shop recently cancelled their latest order.
+function recentAdminCancellation(order, now) {
+  const cancellation = adminCancellation(order);
+  const age = now.getTime() - Date.parse(cancellation?.at);
+  if (!cancellation || !(age >= 0 && age <= cancellationNoticeMs)) return null;
+  return {
+    number: order.number ?? null,
+    coffee: order.coffee,
+    caffeine: order.caffeine,
+    creamer: publicOrderCreamer(order.creamer),
+    cancelledAt: cancellation.at,
+    reason: cancellation.reason,
+  };
+}
+
 export function maskName(name) {
   const characters = Array.from(typeof name === 'string' ? name.trim() : '');
   if (characters.length <= 4) {
@@ -137,7 +162,7 @@ export function maskName(name) {
   return characters.map((character, index) => (index < characters.length - 3 ? '*' : character)).join('');
 }
 
-export async function listActiveOrders(body, repository, findCustomer) {
+export async function listActiveOrders(body, repository, findCustomer, now = new Date()) {
   const phone = normalizePhone(body?.phone);
   if (!phone) {
     return { status: 400, jsonBody: { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' } };
@@ -151,6 +176,9 @@ export async function listActiveOrders(body, repository, findCustomer) {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const customerOrder = await repository.findCustomerOrder(phone);
   const canSeeQueue = fifo.some((order) => order.customer?.phone === phone);
+  const cancelledOrder = customerOrder
+    ? null
+    : recentAdminCancellation(await repository.findLatestCustomerOrder?.(phone), now);
   return {
     status: 200,
     jsonBody: {
@@ -167,6 +195,7 @@ export async function listActiveOrders(body, repository, findCustomer) {
         mine: order.customer?.phone === phone,
       })),
       customerOrder: customerOrder ? publicCustomerOrder(customerOrder) : null,
+      ...(cancelledOrder && { cancelledOrder }),
     },
   };
 }

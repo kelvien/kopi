@@ -29,13 +29,14 @@ export function submitOrder(order) {
 
 // passcode is the admin promo code from the phone cookie; admin numbers are rejected without it.
 export async function fetchActiveOrders(phone, passcode, signal) {
-  const { orders, customerOrder } = await request('/orders/queue', {
+  const { orders, customerOrder, cancelledOrder = null } = await request('/orders/queue', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone, passcode: passcode || undefined }),
     signal,
   });
-  return { orders, customerOrder };
+  // cancelledOrder is the customer's latest order when the shop recently cancelled it.
+  return { orders, customerOrder, cancelledOrder };
 }
 
 // Cancels the caller's own in-progress order; number is the order number on their queue row (or null).
@@ -129,9 +130,9 @@ export function fetchAdminGrindHistory(admin, id, signal) {
 }
 
 // from is the status the admin saw, so the change fails (409) if the order changed meanwhile.
-export async function updateAdminOrderStatus(admin, id, status, from, { shotScore, shotResult, shotSeconds, preparedGrindSize, preparedGrinderId } = {}) {
+export async function updateAdminOrderStatus(admin, id, status, from, { shotScore, shotResult, shotSeconds, preparedGrindSize, preparedGrinderId, reason } = {}) {
   const { order } = await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}`, 'PATCH', {
-    status, from, shotScore, shotResult, shotSeconds, preparedGrindSize, preparedGrinderId,
+    status, from, shotScore, shotResult, shotSeconds, preparedGrindSize, preparedGrinderId, reason,
   });
   return order;
 }

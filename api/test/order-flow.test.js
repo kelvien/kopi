@@ -674,3 +674,56 @@ test('admin completion frees the customer to reorder and wins a race with custom
   });
   assert.equal((await place(nextId)).status, 201);
 });
+
+test('an admin cancellation with a reason tells the customer, who can then order again', async () => {
+  const { menu, orders } = memoryRepositories();
+  const allowed = (value) => findCustomer(value, menu);
+  const id = '00000000-0000-4000-8000-000000000096';
+  const place = (requestId = id) => createOrder(
+    { requestId, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null },
+    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), undefined, menu,
+  );
+  assert.equal((await place()).status, 201);
+  const queueAt = (ms) => listActiveOrders({ phone: samplePhone }, orders, allowed, new Date(Date.now() + ms));
+
+  for (const body of [
+    { status: 'ready', reason: 'Out of milk' },
+    { status: 'cancelled', reason: 42 },
+    { status: 'cancelled', reason: 'x'.repeat(201) },
+  ]) {
+    assert.equal((await updateOrderStatus(id, body, orders)).status, 400);
+  }
+  const notified = [];
+  const cancelled = await updateOrderStatus(
+    id, { status: 'cancelled', from: 'received', reason: '  Out of oat milk  ' }, orders, async (order) => notified.push(order),
+  );
+  assert.equal(cancelled.status, 200);
+  assert.equal(cancelled.jsonBody.order.cancelReason, 'Out of oat milk');
+  assert.equal(notified.length, 1);
+  assert.deepEqual((await orders.read(id)).statusHistory.at(-1), {
+    status: 'cancelled', at: cancelled.jsonBody.order.updatedAt, by: 'admin', reason: 'Out of oat milk',
+  });
+
+  const queue = (await queueAt(60 * 60 * 1000)).jsonBody;
+  assert.equal(queue.customerOrder, null);
+  assert.deepEqual(queue.cancelledOrder, {
+    number: cancelled.jsonBody.order.number, coffee: 'latte', caffeine: 2, creamer: null,
+    cancelledAt: cancelled.jsonBody.order.updatedAt, reason: 'Out of oat milk',
+  });
+  assert.equal(JSON.stringify(queue).includes(samplePhone), false);
+  assert.equal((await queueAt(13 * 60 * 60 * 1000)).jsonBody.cancelledOrder, undefined);
+
+  // Reopening, or a cancellation by the customer, doesn't show the notice.
+  assert.equal((await updateOrderStatus(id, { status: 'received', from: 'cancelled' }, orders)).status, 200);
+  assert.equal((await queueAt(0)).jsonBody.cancelledOrder, undefined);
+  assert.equal((await cancelOwnOrder({ phone: samplePhone, number: cancelled.jsonBody.order.number }, orders, allowed)).status, 200);
+  assert.equal((await queueAt(0)).jsonBody.cancelledOrder, undefined);
+
+  // A cancellation without a reason still tells the customer; a newer order replaces the notice.
+  const nextId = '00000000-0000-4000-8000-000000000097';
+  assert.equal((await place(nextId)).status, 201);
+  await updateOrderStatus(nextId, { status: 'cancelled', from: 'received' }, orders);
+  assert.equal((await queueAt(0)).jsonBody.cancelledOrder.reason, null);
+  assert.equal((await place('00000000-0000-4000-8000-000000000098')).status, 201);
+  assert.equal((await queueAt(0)).jsonBody.cancelledOrder, undefined);
+});

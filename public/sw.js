@@ -30,7 +30,12 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = windows.find((client) => new URL(client.url).origin === url.origin);
-    if (open) return open.focus();
-    return self.clients.openWindow(url.href);
+    if (!open) return self.clients.openWindow(url.href);
+    const focused = await open.focus();
+    // A cancelled order sends the customer from the queue back to the ordering page.
+    if (url.pathname === '/' && new URL(open.url).pathname === '/orders/') {
+      return focused.navigate(url.href).catch(() => focused);
+    }
+    return focused;
   })());
 });

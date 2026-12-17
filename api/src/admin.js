@@ -1,9 +1,11 @@
 import { beanInitialGrindSize, beanType, blendId, blendInitialGrindSize, blendType, grindSize } from './beans.js';
 import { publicOrderCreamer } from './creamers.js';
 import { originalGrinder, readGrinders, resolveGrinder, unknownGrinder } from './grinders.js';
+import { adminCancellation } from './orders.js';
 
 export const orderStatuses = ['received', 'preparing', 'ready', 'picked-up', 'cancelled'];
 export const maxNoteLength = 500;
+export const maxCancelReasonLength = 200;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const shotResults = new Set(['good', 'too-fast', 'too-slow']);
 const minShotScore = -5;
@@ -178,6 +180,7 @@ export function adminOrder(order) {
     note: typeof order.note === 'string' && order.note ? order.note : null,
     customerNote: typeof order.customerNote === 'string' && order.customerNote ? order.customerNote : null,
     photoId: order.photo?.id ?? null,
+    cancelReason: order.status === 'cancelled' ? adminCancellation(order)?.reason ?? null : null,
   };
 }
 
@@ -233,6 +236,16 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   }
   if (body.from !== undefined && !orderStatuses.includes(body.from)) {
     return { status: 400, jsonBody: { error: `From must be one of: ${orderStatuses.join(', ')}.` } };
+  }
+  let reason;
+  if (body.reason !== undefined && body.reason !== null) {
+    if (typeof body.reason !== 'string' || body.reason.trim().length > maxCancelReasonLength) {
+      return { status: 400, jsonBody: { error: `The cancellation reason must be text of at most ${maxCancelReasonLength} characters.` } };
+    }
+    if (body.status !== 'cancelled') {
+      return { status: 400, jsonBody: { error: 'A reason can only be given when cancelling an order.' } };
+    }
+    reason = body.reason.trim() || undefined;
   }
   const {
     status, shotResult, shotScore, shotSeconds, finalizedGrind, preparedGrindSize, preparedGrinderId,
@@ -299,7 +312,9 @@ export async function updateOrderStatus(id, body, repository, notifyCustomer = a
   // Without from, a cancelled order is never changed; reopening needs from: 'cancelled'.
   let order;
   try {
-    order = await repository.updateStatus(id, status, at, from, grindUpdate);
+    // Admin cancellations are marked so the customer can be told why their order was cancelled.
+    const details = status === 'cancelled' ? { by: 'admin', ...(reason && { reason }) } : undefined;
+    order = await repository.updateStatus(id, status, at, from, grindUpdate, details);
   } catch (error) {
     if (error.code !== 412) throw error;
     if ((await repository.read?.(id))?.isCompleted === true) return orderCompleted;
