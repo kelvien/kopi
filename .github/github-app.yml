@@ -1,5 +1,5 @@
 scripts:
   - name: "Kopi: dev"
-    command: ./scripts/with-node.sh npm run dev:reload
+    command: KOPI_DEV_FORCE=1 ./scripts/with-node.sh npm run dev:reload
 
 server_ready_pattern: 'Local:\s+(https?://\S+)'
