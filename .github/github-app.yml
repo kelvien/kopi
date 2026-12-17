@@ -1,0 +1,5 @@
+scripts:
+  - name: "Kopi: dev server"
+    command: ./scripts/with-node.sh npm run dev -- --hostname localhost
+
+server_ready_pattern: 'Local:\s+(https?://\S+)'

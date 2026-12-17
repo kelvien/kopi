@@ -683,6 +683,10 @@ In VS Code, use **Terminal > Run Task**:
 
 Running **Kopi: setup** or **Kopi: dev** again restarts it without a prompt.
 
+In the GitHub Copilot app, review and accept the repository configuration,
+then run **Kopi: dev server**. This starts only the Next.js frontend at
+`http://localhost:5173`; start the API and its dependencies separately if needed.
+
 Or start Azurite separately, then start the API and frontend in separate terminals:
 
 ```sh
