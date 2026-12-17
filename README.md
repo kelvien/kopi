@@ -671,6 +671,11 @@ In VS Code, use **Terminal > Run Task**:
   without reinstalling or reseeding. Run it after API changes; Next.js reloads
   on its own.
 - **Kopi: seed**: `npm run setup` only, to reseed local data.
+- **Kopi: backfill customer stats**: scans orders in the configured local
+  Cosmos emulator and rebuilds customer stats without reseeding.
+- **Kopi: finalize year stats**: prompts for a recap year and writes its
+  summaries to the local emulator. Run backfill first. Both stats tasks use
+  `api/local.settings.json` and refuse to run against Azure.
 
 Running **Kopi: setup** or **Kopi: dev** again restarts it without a prompt.
 
