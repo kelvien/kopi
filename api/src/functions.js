@@ -28,6 +28,8 @@ import {
 import { BlobServiceClient } from '@azure/storage-blob';
 
 const emulatorOptions = getEmulatorOptions(process.env);
+const menuRepository = () => repository('COSMOS_MENU_CONTAINER');
+const settingsRepository = () => repository('COSMOS_SETTINGS_CONTAINER');
 const webPush = pushConfig(process.env);
 const sendPush = pushSender(webPush);
 let database;
@@ -363,18 +365,19 @@ app.http('orders', {
         if (!(error instanceof SyntaxError)) throw error;
         return { status: 400, headers, jsonBody: { error: 'The request body must be valid JSON.' } };
       }
-      const menu = repository('COSMOS_MENU_CONTAINER');
+      const menu = menuRepository();
+      const settings = settingsRepository();
       const response = await createOrder(
         body,
         repository('COSMOS_CONTAINER'),
-        (phone) => findCustomer(phone, menu, body?.passcode, adminPasscodes()),
+        (phone) => findCustomer(phone, settings, body?.passcode, adminPasscodes()),
         (caffeine, beanIds) => loadOrderBeans(menu, caffeine, beanIds),
         () => nextOrderNumber(menu),
-        menu,
+        { locks: menu, settings },
         undefined,
         (id) => loadOrderCreamer(menu, id),
       );
-      await notifyNewOrder(response, menu, sendPush, (statusCode) => {
+      await notifyNewOrder(response, settings, sendPush, (statusCode) => {
         context.warn('Admin order notification failed', { statusCode });
       });
       return { ...response, headers };
@@ -403,7 +406,7 @@ app.http('checkPhone', {
         if (!(error instanceof SyntaxError)) throw error;
         return { status: 400, headers, jsonBody: { error: 'The request body must be valid JSON.' } };
       }
-      return { ...(await checkPhone(body, repository('COSMOS_MENU_CONTAINER'), adminPasscodes())), headers };
+      return { ...(await checkPhone(body, settingsRepository(), adminPasscodes())), headers };
     } catch (error) {
       context.error('Phone check failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Phone verification is temporarily unavailable. Please try again.' } };
@@ -425,7 +428,7 @@ app.http('activeOrders', {
         ...(await withJsonBody((_request, body) => listActiveOrders(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+          (phone) => findCustomer(phone, settingsRepository(), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -450,7 +453,7 @@ app.http('cancelOrder', {
         ...(await withJsonBody((_request, body) => cancelOwnOrder(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+          (phone) => findCustomer(phone, settingsRepository(), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -475,7 +478,7 @@ app.http('customerOrderNote', {
         ...(await withJsonBody((_request, body) => updateOwnCustomerNote(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+          (phone) => findCustomer(phone, settingsRepository(), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -500,7 +503,7 @@ app.http('completeCustomerOrder', {
         ...(await withJsonBody((_request, body) => completeOwnOrder(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+          (phone) => findCustomer(phone, settingsRepository(), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -525,7 +528,7 @@ app.http('dismissCustomerCancellation', {
         ...(await withJsonBody((_request, body) => dismissOwnCancellation(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+          (phone) => findCustomer(phone, settingsRepository(), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -553,7 +556,7 @@ app.http('customerOrderPushSubscription', {
         ...(await withJsonBody((_request, body) => saveOwnOrderSubscription(
           body,
           repository('COSMOS_CONTAINER'),
-          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+          (phone) => findCustomer(phone, settingsRepository(), body?.passcode, adminPasscodes()),
         ))(request, context)),
         headers,
       };
@@ -570,7 +573,7 @@ app.http('beans', {
   authLevel: 'anonymous',
   handler: async (_request, context) => {
     try {
-      const response = await getCurrentBeans(repository('COSMOS_MENU_CONTAINER'));
+      const response = await getCurrentBeans(menuRepository());
       // The current beans decide which caffeine levels can be ordered, so never serve a cached copy.
       return { ...response, headers: { ...securityHeaders, 'Cache-Control': 'no-store' } };
     } catch (error) {
@@ -591,7 +594,7 @@ app.http('flavors', {
   handler: async (_request, context) => {
     const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
     try {
-      return { ...(await getAvailableCreamers(repository('COSMOS_MENU_CONTAINER'))), headers };
+      return { ...(await getAvailableCreamers(menuRepository())), headers };
     } catch (error) {
       context.error('Creamer flavor request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Creamer flavors are temporarily unavailable. Please try again.' } };
@@ -606,7 +609,7 @@ app.http('shopStatus', {
   handler: async (_request, context) => {
     const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
     try {
-      return { ...(await getShopStatus(repository('COSMOS_MENU_CONTAINER'))), headers };
+      return { ...(await getShopStatus(settingsRepository())), headers };
     } catch (error) {
       context.error('Shop status request failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Shop availability is temporarily unavailable.' } };
@@ -622,7 +625,7 @@ function adminHandler(handle) {
       const admin = await isAdminPhone(
         request.headers.get('x-admin-phone'),
         request.headers.get('x-admin-passcode'),
-        repository('COSMOS_MENU_CONTAINER'),
+        settingsRepository(),
         adminPasscodes(),
       );
       if (!admin) {
@@ -663,7 +666,7 @@ app.http('manageAdminPush', {
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => {
     if (!webPush) return { status: 503, jsonBody: { error: 'Notifications are not available.' } };
-    return manageAdminPush(body, request.headers.get('x-admin-phone'), repository('COSMOS_MENU_CONTAINER'));
+    return manageAdminPush(body, request.headers.get('x-admin-phone'), settingsRepository());
   })),
 });
 
@@ -699,7 +702,7 @@ app.http('manageOrderShotRating', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setOrderShotDetails(request.params.id, body, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'))
+    setOrderShotDetails(request.params.id, body, repository('COSMOS_CONTAINER'), settingsRepository())
   ))),
 });
 
@@ -708,7 +711,7 @@ app.http('manageOrderGrindHistory', {
   methods: ['GET'],
   authLevel: 'anonymous',
   handler: adminHandler((request) => getGrindHistory(
-    request.params.id, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'),
+    request.params.id, repository('COSMOS_CONTAINER'), { menu: menuRepository(), settings: settingsRepository() },
   )),
 });
 
@@ -724,7 +727,7 @@ app.http('manageOrderGrind', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setOrderGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'))
+    setOrderGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'), settingsRepository())
   ))),
 });
 
@@ -733,7 +736,7 @@ app.http('manageOrderHalfCaffGrind', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setHalfCaffGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'), repository('COSMOS_MENU_CONTAINER'))
+    setHalfCaffGrindSize(request.params.id, body, repository('COSMOS_CONTAINER'), settingsRepository())
   ))),
 });
 
@@ -776,14 +779,14 @@ app.http('manageMenu', {
   route: 'manage/menu',
   methods: ['GET'],
   authLevel: 'anonymous',
-  handler: adminHandler(() => getMenu(repository('COSMOS_MENU_CONTAINER'))),
+  handler: adminHandler(() => getMenu(menuRepository(), settingsRepository())),
 });
 
 app.http('manageShopStatus', {
   route: 'manage/shop-status',
   methods: ['PUT'],
   authLevel: 'anonymous',
-  handler: adminHandler(withJsonBody((_request, body) => updateShopSettings(body, repository('COSMOS_MENU_CONTAINER')))),
+  handler: adminHandler(withJsonBody((_request, body) => updateShopSettings(body, settingsRepository()))),
 });
 
 app.http('manageGrinders', {
@@ -791,10 +794,10 @@ app.http('manageGrinders', {
   methods: ['POST', 'PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody(async (request, body) => {
-    const menu = repository('COSMOS_MENU_CONTAINER');
-    const result = await setGrinderProfile(body, menu, request.method === 'POST');
+    const settings = settingsRepository();
+    const result = await setGrinderProfile(body, settings, request.method === 'POST');
     if (result.status !== 200 && result.status !== 201) return result;
-    return { ...(await getMenu(menu)), status: result.status };
+    return { ...(await getMenu(menuRepository(), settings)), status: result.status };
   })),
 });
 
@@ -802,28 +805,28 @@ app.http('manageBeans', {
   route: 'manage/beans',
   methods: ['POST'],
   authLevel: 'anonymous',
-  handler: adminHandler(withJsonBody((_request, body) => createBean(body, repository('COSMOS_MENU_CONTAINER')))),
+  handler: adminHandler(withJsonBody((_request, body) => createBean(body, menuRepository(), settingsRepository()))),
 });
 
 app.http('manageFlavors', {
   route: 'manage/flavors',
   methods: ['POST'],
   authLevel: 'anonymous',
-  handler: adminHandler(withJsonBody((_request, body) => createCreamer(body, repository('COSMOS_MENU_CONTAINER')))),
+  handler: adminHandler(withJsonBody((_request, body) => createCreamer(body, menuRepository()))),
 });
 
 app.http('manageFlavor', {
   route: 'manage/flavors/{id}',
   methods: ['PUT'],
   authLevel: 'anonymous',
-  handler: adminHandler(withJsonBody((request, body) => updateCreamer(request.params.id, body, repository('COSMOS_MENU_CONTAINER')))),
+  handler: adminHandler(withJsonBody((request, body) => updateCreamer(request.params.id, body, menuRepository()))),
 });
 
 app.http('manageFlavorAvailability', {
   route: 'manage/flavors/{id}/availability',
   methods: ['PUT'],
   authLevel: 'anonymous',
-  handler: adminHandler(withJsonBody((request, body) => setCreamerAvailability(request.params.id, body, repository('COSMOS_MENU_CONTAINER')))),
+  handler: adminHandler(withJsonBody((request, body) => setCreamerAvailability(request.params.id, body, menuRepository()))),
 });
 
 app.http('manageBean', {
@@ -831,7 +834,7 @@ app.http('manageBean', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    updateBean(request.params.id, body, repository('COSMOS_MENU_CONTAINER'))
+    updateBean(request.params.id, body, menuRepository(), settingsRepository())
   ))),
 });
 
@@ -840,7 +843,7 @@ app.http('manageBeanGrind', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body) => (
-    setBeanGrindSize(request.params.id, body, repository('COSMOS_MENU_CONTAINER'))
+    setBeanGrindSize(request.params.id, body, menuRepository(), settingsRepository())
   ))),
 });
 
@@ -848,14 +851,14 @@ app.http('manageCurrentBean', {
   route: 'manage/current-bean',
   methods: ['PUT'],
   authLevel: 'anonymous',
-  handler: adminHandler(withJsonBody((_request, body) => setCurrentBean(body, repository('COSMOS_MENU_CONTAINER')))),
+  handler: adminHandler(withJsonBody((_request, body) => setCurrentBean(body, menuRepository()))),
 });
 
 app.http('manageHalfCaffBlend', {
   route: 'manage/half-caff-blends',
   methods: ['PUT'],
   authLevel: 'anonymous',
-  handler: adminHandler(withJsonBody((_request, body) => setHalfCaffBlend(body, repository('COSMOS_MENU_CONTAINER')))),
+  handler: adminHandler(withJsonBody((_request, body) => setHalfCaffBlend(body, menuRepository(), settingsRepository()))),
 });
 
 app.http('removeManageHalfCaffBlend', {
@@ -863,7 +866,7 @@ app.http('removeManageHalfCaffBlend', {
   methods: ['DELETE'],
   authLevel: 'anonymous',
   handler: adminHandler((request) => (
-    removeHalfCaffBlend(request.params.caffeinatedBeanId, request.params.decafBeanId, repository('COSMOS_MENU_CONTAINER'))
+    removeHalfCaffBlend(request.params.caffeinatedBeanId, request.params.decafBeanId, menuRepository())
   )),
 });
 
@@ -871,7 +874,7 @@ app.http('managePhones', {
   route: 'manage/phones',
   methods: ['POST'],
   authLevel: 'anonymous',
-  handler: adminHandler(withJsonBody((_request, body) => addPhone(body, repository('COSMOS_MENU_CONTAINER')))),
+  handler: adminHandler(withJsonBody((_request, body) => addPhone(body, settingsRepository()))),
 });
 
 // The phone number is passed as digits only, without the leading "+".
@@ -881,7 +884,7 @@ app.http('managePhone', {
   authLevel: 'anonymous',
   handler: adminHandler((request, context) => (
     request.method === 'DELETE'
-      ? removePhone(request.params.digits, repository('COSMOS_MENU_CONTAINER'))
-      : withJsonBody((req, body) => updatePhone(req.params.digits, body, repository('COSMOS_MENU_CONTAINER')))(request, context)
+      ? removePhone(request.params.digits, settingsRepository())
+      : withJsonBody((req, body) => updatePhone(req.params.digits, body, settingsRepository()))(request, context)
   )),
 });

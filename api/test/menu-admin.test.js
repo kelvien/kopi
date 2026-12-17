@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { findCustomer } from '../src/allowed-phones.js';
 import { getCurrentBeans, loadOrderBeans } from '../src/beans.js';
 import {
-  addPhone, createBean, getMenu, removeHalfCaffBlend, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
+  addPhone, createBean, getMenu as loadMenu, removeHalfCaffBlend, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
   setBeanGrindSize,
 } from '../src/menu-admin.js';
 import { memoryRepositories } from './memory-repositories.js';
 
 const menuRepository = () => memoryRepositories().menu;
+const getMenu = (menu) => loadMenu(menu, menu);
 
 test('adds and edits typed beans with one grind size', async () => {
   const menu = menuRepository();

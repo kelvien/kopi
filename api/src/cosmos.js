@@ -15,5 +15,9 @@ export function connectCosmos(env = process.env, emulatorOptions = getEmulatorOp
 
 export function configuredContainer(database, setting, env = process.env) {
   if (!env[setting]) throw new Error(`Missing ${setting}`);
+  if (setting === 'COSMOS_SETTINGS_CONTAINER' &&
+      [env.COSMOS_MENU_CONTAINER, env.COSMOS_CONTAINER].includes(env[setting])) {
+    throw new Error('COSMOS_SETTINGS_CONTAINER must be distinct from the menu and orders containers.');
+  }
   return database.container(env[setting]);
 }

@@ -18,11 +18,11 @@ const weekdayHours = { enabled: true, days: [1, 2, 3, 4, 5], opensAt: '09:00', c
 test('shop availability defaults open, persists changes, and rejects invalid values', async () => {
   const { menu } = memoryRepositories();
   assert.deepEqual((await getShopStatus(menu)).jsonBody, { open: true });
-  assert.equal((await getMenu(menu)).jsonBody.shop.open, true);
+  assert.equal((await getMenu(menu, menu)).jsonBody.shop.open, true);
   assert.equal((await updateShopSettings({ open: 'false' }, menu)).status, 400);
   assert.equal((await updateShopSettings({ open: false }, menu)).status, 200);
   assert.deepEqual((await getShopStatus(menu)).jsonBody, { open: false });
-  assert.equal((await getMenu(menu)).jsonBody.shop.open, false);
+  assert.equal((await getMenu(menu, menu)).jsonBody.shop.open, false);
   assert.equal((await updateShopSettings({ open: true }, menu)).status, 200);
   assert.deepEqual((await getShopStatus(menu)).jsonBody, { open: true });
 });
@@ -30,7 +30,7 @@ test('shop availability defaults open, persists changes, and rejects invalid val
 test('scheduled hours follow Eastern time, weekday selection, and daylight saving time', async () => {
   const { menu } = memoryRepositories();
   assert.equal((await updateShopSettings({ schedule: weekdayHours }, menu)).status, 200);
-  assert.deepEqual((await getMenu(menu)).jsonBody.shop, {
+  assert.deepEqual((await getMenu(menu, menu)).jsonBody.shop, {
     open: true, schedule: weekdayHours, timeZone: 'America/New_York',
   });
   const openAt = async (iso) => (await getShopStatus(menu, new Date(iso))).jsonBody.open;
@@ -108,7 +108,7 @@ test('closing time during order submission releases the slot', async (t) => {
     t.mock.timers.tick(1000);
     return { beans: {} };
   };
-  const closed = await createOrder(request, orders, findCustomer, loadBeans, undefined, menu);
+  const closed = await createOrder(request, orders, findCustomer, loadBeans, undefined, { locks: menu, settings: menu });
   assert.equal(closed.status, 409);
   assert.equal(closed.jsonBody.error, shopClosedMessage);
   assert.equal(await menu.read(`active-order:${samplePhone}`), undefined);
@@ -117,7 +117,7 @@ test('closing time during order submission releases the slot', async (t) => {
 
 test('a manually closed shop rejects new orders but allows retries of saved orders', async () => {
   const { menu, orders } = memoryRepositories();
-  const place = (body = request) => createOrder(body, orders, findCustomer, undefined, undefined, menu);
+  const place = (body = request) => createOrder(body, orders, findCustomer, undefined, undefined, { locks: menu, settings: menu });
 
   assert.equal((await place()).status, 201);
   assert.equal((await updateShopSettings({ open: false, schedule: weekdayHours }, menu)).status, 200);
@@ -142,7 +142,7 @@ test('outside scheduled hours orders require acknowledgement and still use the c
   const { menu, orders } = memoryRepositories();
   await updateShopSettings({ schedule: weekdayHours }, menu);
   assert.equal((await getShopStatus(menu)).jsonBody.open, false);
-  const place = (body) => createOrder(body, orders, findCustomer, undefined, undefined, menu);
+  const place = (body) => createOrder(body, orders, findCustomer, undefined, undefined, { locks: menu, settings: menu });
   assert.deepEqual(await place(request), { status: 409, jsonBody: { error: shopClosedMessage } });
   assert.equal((await place({ ...request, acceptClosedShop: true })).status, 201);
   assert.equal((await orders.read(request.requestId)).status, 'received');
@@ -160,7 +160,8 @@ test('manually closing during an acknowledged order rejects it and releases the 
     await updateShopSettings({ open: false }, menu);
     return { beans: {} };
   };
-  const result = await createOrder({ ...request, acceptClosedShop: true }, orders, findCustomer, loadBeans, undefined, menu);
+  const result = await createOrder({ ...request, acceptClosedShop: true }, orders, findCustomer, loadBeans, undefined,
+    { locks: menu, settings: menu });
   assert.deepEqual(result, { status: 409, jsonBody: { error: shopClosedMessage } });
   assert.equal(await menu.read(`active-order:${samplePhone}`), undefined);
   assert.equal(await orders.read(request.requestId), undefined);
@@ -190,6 +191,7 @@ test('a shop-status read failure after claiming a slot releases the slot', async
       return menu.read(id);
     },
   };
-  await assert.rejects(createOrder(request, orders, findCustomer, undefined, undefined, failingMenu), /Cosmos unavailable/);
+  await assert.rejects(createOrder(request, orders, findCustomer, undefined, undefined,
+    { locks: menu, settings: failingMenu }), /Cosmos unavailable/);
   assert.equal(await menu.read(`active-order:${samplePhone}`), undefined);
 });

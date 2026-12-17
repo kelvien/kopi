@@ -51,6 +51,15 @@ jobs:
             package-lock.json
             api/package-lock.json
 
+      - name: Require settings cutover
+        env:
+          COSMOS_SETTINGS_READY: ${{ vars.COSMOS_SETTINGS_READY }}
+        run: |
+          if [ "$COSMOS_SETTINGS_READY" != "true" ]; then
+            echo "::error::Complete the Cosmos settings cutover in README.md before deploying the application."
+            exit 1
+          fi
+
       - name: Install dependencies and test API
         run: |
           npm ci
@@ -73,6 +82,10 @@ jobs:
             --resource-group "$AZURE_RESOURCE_GROUP" \
             --query properties.outputs --output json); then
             echo "::error::Run Deploy Azure infrastructure successfully before deploying application code."
+            exit 1
+          fi
+          if ! jq -e '.settingsContainerName.value | strings | select(length > 0)' <<< "$outputs" > /dev/null; then
+            echo "::error::Run Deploy Azure infrastructure to provision the Cosmos settings container."
             exit 1
           fi
           function_app=$(jq -er '.functionAppName.value | strings | select(length > 0)' <<< "$outputs")

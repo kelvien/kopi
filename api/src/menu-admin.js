@@ -119,7 +119,7 @@ const adminBlend = (document, grinderId) => ({
 });
 
 // Sets the initial grind size for one caffeinated + decaf pair.
-export async function setHalfCaffBlend(body, repository) {
+export async function setHalfCaffBlend(body, repository, settings) {
   if (!body || typeof body !== 'object' || typeof body.caffeinatedBeanId !== 'string' || typeof body.decafBeanId !== 'string') {
     return { status: 400, jsonBody: { error: 'Choose a caffeinated and a decaf bean.' } };
   }
@@ -128,7 +128,7 @@ export async function setHalfCaffBlend(body, repository) {
   const [caffeinated, decaf, grinder] = await Promise.all([
     reservedIds.has(body.caffeinatedBeanId) ? undefined : repository.read(body.caffeinatedBeanId),
     reservedIds.has(body.decafBeanId) ? undefined : repository.read(body.decafBeanId),
-    resolveGrinder(repository, body.grinderId),
+    resolveGrinder(settings, body.grinderId),
   ]);
   if (caffeinated?.type !== beanType || decaf?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
   if (caffeinated.caffeine !== 'caffeinated' || decaf.caffeine !== 'decaf') {
@@ -166,15 +166,15 @@ export async function removeHalfCaffBlend(caffeinatedBeanId, decafBeanId, reposi
   return { status: 200, jsonBody: { caffeinatedBeanId, decafBeanId } };
 }
 
-export async function getMenu(repository) {
+export async function getMenu(repository, settings) {
   const [beans, blends, pointer, phones, flavors, grinders, shop] = await Promise.all([
     repository.listBeans(),
     repository.listBlends(),
     repository.read(currentBeanId),
-    repository.read(allowedPhonesId),
+    settings.read(allowedPhonesId),
     repository.listCreamers(),
-    readGrinders(repository),
-    readShopSettings(repository),
+    readGrinders(settings),
+    readShopSettings(settings),
   ]);
   return {
     status: 200,
@@ -245,12 +245,12 @@ export async function setCreamerAvailability(id, body, repository) {
   return saveCreamer(existing, creamer, repository);
 }
 
-export async function createBean(body, repository) {
+export async function createBean(body, repository, settings) {
   const { bean, error } = validateBean(body);
   if (error) return { status: 400, jsonBody: { error } };
   const id = slugify(bean.name);
   if (!id || reservedIds.has(id)) return { status: 400, jsonBody: { error: 'Choose a different bean name.' } };
-  const grinder = await resolveGrinder(repository, body.grinderId);
+  const grinder = await resolveGrinder(settings, body.grinderId);
   if (!grinder) return unknownGrinder;
   const { initialGrindSize, ...details } = bean;
   const updated = withInitialGrind({ id, type: beanType, ...details }, grinder.id, initialGrindSize);
@@ -263,7 +263,7 @@ export async function createBean(body, repository) {
   return { status: 201, jsonBody: { bean: adminBean(updated, grinder.id) } };
 }
 
-export async function updateBean(id, body, repository) {
+export async function updateBean(id, body, repository, settings) {
   const existing = typeof id === 'string' && !reservedIds.has(id) ? await repository.read(id) : undefined;
   if (existing?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
   const { bean, error } = validateBean(body);
@@ -274,7 +274,7 @@ export async function updateBean(id, body, repository) {
       return { status: 409, jsonBody: { error: 'Take this bean off the current menu before changing its type.' } };
     }
   }
-  const grinder = await resolveGrinder(repository, body.grinderId);
+  const grinder = await resolveGrinder(settings, body.grinderId);
   if (!grinder) return unknownGrinder;
   // Drop the retired half-caff decaf link; retain legacy settings unless editing the original grinder.
   const { _rid, _self, _etag, _attachments, _ts, decafBeanTypeId, ...rest } = existing;
@@ -282,7 +282,7 @@ export async function updateBean(id, body, repository) {
   return saveBeanGrind(repository, existing, { ...rest, ...details }, grinder.id, initialGrindSize);
 }
 
-export async function setBeanGrindSize(id, body, repository) {
+export async function setBeanGrindSize(id, body, repository, settings) {
   const existing = typeof id === 'string' && !reservedIds.has(id) ? await repository.read(id) : undefined;
   if (existing?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
   if (!beanCaffeineTypes.includes(body?.caffeine) || body.caffeine !== beanCaffeine(existing)) {
@@ -292,7 +292,7 @@ export async function setBeanGrindSize(id, body, repository) {
   if (error || initialGrindSize == null) {
     return { status: 400, jsonBody: { error: error ?? 'A grind size is required.' } };
   }
-  const grinder = await resolveGrinder(repository, body.grinderId);
+  const grinder = await resolveGrinder(settings, body.grinderId);
   if (!grinder) return unknownGrinder;
   const { _rid, _self, _etag, _attachments, _ts, decafBeanTypeId, ...rest } = existing;
   return saveBeanGrind(repository, existing, rest, grinder.id, initialGrindSize);

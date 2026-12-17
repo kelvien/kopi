@@ -40,7 +40,7 @@ export function validateSubscription(body) {
   return { endpoint, keys: { p256dh, auth } };
 }
 
-export async function manageAdminPush(body, adminPhone, menu) {
+export async function manageAdminPush(body, adminPhone, settings) {
   const subscription = validateSubscription(body?.subscription);
   const phone = normalizePhone(adminPhone);
   if (!phone || !subscription || !['enable', 'disable', 'status'].includes(body.action)) {
@@ -49,16 +49,16 @@ export async function manageAdminPush(body, adminPhone, menu) {
   // One registration per browser, even if a different admin later enables it.
   const id = `${adminPushType}-${createHash('sha256').update(subscription.endpoint).digest('hex')}`;
   if (body.action === 'enable') {
-    await menu.upsert({ id, type: adminPushType, phone, subscription });
+    await settings.upsert({ id, type: adminPushType, phone, subscription });
     return { status: 200, jsonBody: { enabled: true } };
   }
-  const existing = await menu.read(id);
+  const existing = await settings.read(id);
   const enabled = existing?.phone === phone;
-  if (enabled && body.action === 'disable') await menu.delete(id, existing._etag);
+  if (enabled && body.action === 'disable') await settings.delete(id, existing._etag);
   return { status: 200, jsonBody: { enabled: enabled && body.action === 'status' } };
 }
 
-export async function notifyNewOrder(response, menu, send, warn) {
+export async function notifyNewOrder(response, settings, send, warn) {
   if (!send || response.status !== 201) return;
   const { order } = response.jsonBody;
   const payload = JSON.stringify({
@@ -68,9 +68,9 @@ export async function notifyNewOrder(response, menu, send, warn) {
     url: '/manage/',
   });
   try {
-    const devices = await menu.listAdminPush();
+    const devices = await settings.listAdminPush();
     if (!devices.length) return;
-    const members = await menu.read(allowedPhonesId);
+    const members = await settings.read(allowedPhonesId);
     const results = await Promise.allSettled(devices.map(async ({ id, phone, subscription, _etag }) => {
       if (customerForPhone(phone, members)?.isAdmin) {
         try {
@@ -80,7 +80,7 @@ export async function notifyNewOrder(response, menu, send, warn) {
           if (![404, 410].includes(error?.statusCode)) throw error;
         }
       }
-      await menu.delete(id, _etag);
+      await settings.delete(id, _etag);
     }));
     for (const result of results) {
       if (result.status === 'rejected') warn(result.reason?.statusCode ?? 'internal');
