@@ -38,22 +38,22 @@
     },
     {
       "label": "Kopi: seed",
-      "detail": "Fills in missing local config, then deletes and reseeds local Cosmos orders and menu data. Keeps Azurite photos.",
+      "detail": "Fills in missing local config, then resets local Cosmos orders, menu, settings, and stats. Keeps Azurite photos.",
       "type": "shell",
       "command": "${workspaceFolder}/scripts/with-node.sh npm run setup",
       "problemMatcher": []
     },
     {
-      "label": "Kopi: backfill customer stats",
-      "detail": "Backfills customer stats using the configured local Cosmos emulator.",
+      "label": "Kopi: rebuild customer stats",
+      "detail": "Rebuilds customer stats from orders in the configured local Cosmos emulator.",
       "type": "process",
       "command": "${workspaceFolder}/scripts/with-node.sh",
-      "args": ["node", "${workspaceFolder}/api/scripts/run-local-stats.js", "backfill-customer-stats"],
+      "args": ["node", "${workspaceFolder}/api/scripts/run-local-stats.js", "rebuild-customer-stats"],
       "problemMatcher": []
     },
     {
       "label": "Kopi: finalize year stats",
-      "detail": "Finalizes stats for the selected year in the local Cosmos emulator. Requires a completed backfill.",
+      "detail": "Finalizes stats for the selected year in the local Cosmos emulator.",
       "type": "process",
       "command": "${workspaceFolder}/scripts/with-node.sh",
       "args": ["node", "${workspaceFolder}/api/scripts/run-local-stats.js", "finalize-year-stats", "${input:recapYear}"],

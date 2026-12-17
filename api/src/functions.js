@@ -50,9 +50,10 @@ if (process.env.COSMOS__accountEndpoint || process.env.COSMOS) {
       if (!documents.length) return;
       const orders = getContainer('COSMOS_CONTAINER');
       const menu = getContainer('COSMOS_MENU_CONTAINER');
+      const stats = getContainer('COSMOS_CUSTOMER_STATS_CONTAINER');
       const flavorNames = await loadFlavorNames(menu);
       for (const document of documents) {
-        await upsertStatsEntry(menu, document, { flavorNames, readOrder: (id) => readDocument(orders, id) });
+        await upsertStatsEntry(stats, document, { flavorNames, readOrder: (id) => readDocument(orders, id) });
       }
     },
   });
@@ -63,7 +64,7 @@ if (process.env.COSMOS__accountEndpoint || process.env.COSMOS) {
     retry: { strategy: 'fixedDelay', delayInterval: { minutes: 5 }, maxRetryCount: 5 },
     handler: async (_timer, context) => {
       const year = latestRecapYear();
-      const count = await finalizeYearStats(getContainer('COSMOS_MENU_CONTAINER'), year, { skipCompleted: true });
+      const count = await finalizeYearStats(getContainer('COSMOS_CUSTOMER_STATS_CONTAINER'), year, { skipCompleted: true });
       if (count === null) {
         context.log(`Year-in-review stats for ${year} are already finalized.`);
       } else {
@@ -373,7 +374,7 @@ app.http('orders', {
         (phone) => findCustomer(phone, settings, body?.passcode, adminPasscodes()),
         (caffeine, beanIds) => loadOrderBeans(menu, caffeine, beanIds),
         () => nextOrderNumber(menu),
-        { locks: menu, settings },
+        { locks: settings, settings },
         undefined,
         (id) => loadOrderCreamer(menu, id),
       );

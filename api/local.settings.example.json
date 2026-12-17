@@ -9,6 +9,7 @@
     "COSMOS_CONTAINER": "orders",
     "COSMOS_MENU_CONTAINER": "menu",
     "COSMOS_SETTINGS_CONTAINER": "settings",
+    "COSMOS_CUSTOMER_STATS_CONTAINER": "customer-stats",
     "ADMIN_PASSCODES": "12345678",
     "WEB_PUSH_PUBLIC_KEY": "",
     "WEB_PUSH_PRIVATE_KEY": "",

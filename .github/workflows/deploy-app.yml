@@ -75,8 +75,9 @@ jobs:
             echo "::error::Run Deploy Azure infrastructure successfully before deploying application code."
             exit 1
           fi
-          if ! jq -e '.settingsContainerName.value | strings | select(length > 0)' <<< "$outputs" > /dev/null; then
-            echo "::error::Run Deploy Azure infrastructure to provision the Cosmos settings container."
+          if ! jq -e '[.settingsContainerName.value, .customerStatsContainerName.value] | all(type == "string" and length > 0)' \
+            <<< "$outputs" > /dev/null; then
+            echo "::error::Run Deploy Azure infrastructure to provision the Cosmos settings and customer stats containers."
             exit 1
           fi
           function_app=$(jq -er '.functionAppName.value | strings | select(length > 0)' <<< "$outputs")

@@ -1,5 +1,5 @@
 // Local setup fills in missing config, web push (VAPID) keys, and the dev admin
-// passcode, then replaces local Cosmos orders, menu, and settings with sample data.
+// passcode, then resets local Cosmos orders, menu, settings, and customer stats.
 import { execFileSync } from 'node:child_process';
 import { copyFile, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -23,6 +23,7 @@ await copyIfMissing(settingsFile, 'api/local.settings.example.json');
 const settings = JSON.parse(await readFile(settingsFile, 'utf8'));
 const values = settings.Values;
 values.COSMOS_SETTINGS_CONTAINER ??= 'settings';
+values.COSMOS_CUSTOMER_STATS_CONTAINER ??= 'customer-stats';
 if (!values.WEB_PUSH_PUBLIC_KEY?.trim() || !values.WEB_PUSH_PRIVATE_KEY?.trim()) {
   const keys = webpush.generateVAPIDKeys();
   values.WEB_PUSH_PUBLIC_KEY = keys.publicKey;
