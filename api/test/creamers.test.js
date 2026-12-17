@@ -21,7 +21,7 @@ test('admins add, edit and independently mark multiple creamer flavors available
   assert.deepEqual((await getAvailableCreamers(menu)).jsonBody.flavors, [
     { id: flavor.id, flavor: 'Vanilla', manufacturer: 'Test Creamery' },
   ]);
-  assert.equal((await getMenu(menu)).jsonBody.flavors.length, 2);
+  assert.equal((await getMenu(menu, menu)).jsonBody.flavors.length, 2);
   const updated = await updateCreamer(flavor.id, { flavor: 'Caramel', manufacturer: 'New Creamery', available: false }, menu);
   assert.equal(updated.status, 200);
   assert.equal(updated.jsonBody.flavor.id, flavor.id);
@@ -81,7 +81,7 @@ test('new orders validate availability, snapshot flavor/manufacturer, and retry 
     creamer: { flavor: flavor.id, amount: 50, name: 'Forged', manufacturer: 'Forged' },
   };
   const customer = async (phone) => ({ phone, name: 'Customer' });
-  const place = (request) => createOrder(request, orders, customer, undefined, undefined, menu, undefined,
+  const place = (request) => createOrder(request, orders, customer, undefined, undefined, { locks: menu, settings: menu }, undefined,
     (id) => loadOrderCreamer(menu, id));
   const result = await place(body);
   assert.equal(result.status, 201);
@@ -106,7 +106,7 @@ test('rejects missing/unavailable flavors without holding the order slot, but pe
   const body = { requestId: '01234567-89ab-4cde-8f01-23456789abcd', coffee: 'latte', caffeine: 2, phone: samplePhone };
   const place = (creamer, load = (id) => loadOrderCreamer(menu, id)) => createOrder(
     { ...body, creamer }, orders, async (phone) => ({ phone, name: 'Customer' }),
-    undefined, undefined, menu, undefined, load,
+    undefined, undefined, { locks: menu, settings: menu }, undefined, load,
   );
   for (const id of [flavor.id, 'missing', 'local-test-bean']) {
     assert.equal((await place({ flavor: id, amount: 50 })).status, 400);
@@ -132,12 +132,17 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
   process.env = {
     ...previousEnv, AZURE_FUNCTIONS_ENVIRONMENT: 'Development', KOPI_COSMOS_EMULATOR: 'true',
     WEBSITE_INSTANCE_ID: '', COSMOS_DATABASE: 'kopi-test', COSMOS_MENU_CONTAINER: 'menu',
-    COSMOS_CONTAINER: 'orders', ADMIN_PASSCODES: 'test-admin-passcode', WEB_PUSH_PUBLIC_KEY: '',
+    COSMOS_CONTAINER: 'orders', COSMOS_SETTINGS_CONTAINER: 'settings',
+    ADMIN_PASSCODES: 'test-admin-passcode', WEB_PUSH_PUBLIC_KEY: '',
   };
   t.after(() => { process.env = previousEnv; });
   const { menu, orders } = memoryRepositories();
+  const { menu: settings } = memoryRepositories();
   const adminPhone = '+12345678901';
-  await menu.upsert({ id: 'allowed-phones', phones: [
+  const stalePhone = '+19998887777';
+  await menu.upsert({ id: 'allowed-phones', phones: [{ phone: stalePhone, name: 'Revoked', isAdmin: true }] });
+  await menu.upsert({ id: 'shop-status', open: false });
+  await settings.upsert({ id: 'allowed-phones', phones: [
     { phone: adminPhone, name: 'Admin', isAdmin: true }, { phone: samplePhone, name: 'Customer', isAdmin: false },
   ] });
   const handlers = new Map();
@@ -145,7 +150,8 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
   let failQuery = false;
   t.mock.method(CosmosClient.prototype, 'database', () => ({
     container(name) {
-      const repository = name === 'menu' ? menu : orders;
+      const repository = { menu, orders, settings }[name];
+      assert.ok(repository);
       return {
         item: (id) => ({
           read: async () => ({ resource: await repository.read(id) }),
@@ -176,18 +182,31 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
   });
   const call = (route, body, id) => handlers.get(route)(request(body, id), context);
   assert.equal((await handlers.get('manage/flavors')({ headers: new Headers() }, context)).status, 401);
+  assert.equal((await call('check-phone', { phone: stalePhone })).status, 403);
   const created = await call('manage/flavors', draft);
   assert.equal(created.status, 201);
   const id = created.jsonBody.flavor.id;
+  assert.equal((await menu.read(id)).flavor, 'Vanilla');
+  assert.equal(await settings.read(id), undefined);
   const listed = await call('flavors');
   assert.equal(listed.headers['Cache-Control'], 'no-store');
   assert.deepEqual(listed.jsonBody.flavors, [{ id, flavor: 'Vanilla', manufacturer: 'Test Creamery' }]);
   assert.equal((await call('manage/menu')).jsonBody.flavors[0].available, true);
+  const grinder = await handlers.get('manage/grinders')({ ...request({ name: 'New grinder' }), method: 'POST' }, context);
+  assert.equal(grinder.status, 201);
+  const grinderId = grinder.jsonBody.activeGrinderId;
+  assert.equal((await settings.read('settings:grinder')).activeGrinderId, grinderId);
+  assert.equal(await menu.read('settings:grinder'), undefined);
+  const bean = await call('manage/beans', { name: 'New bean', caffeine: 'caffeinated', grinderId, initialGrindSize: 17 });
+  assert.equal(bean.status, 201);
+  assert.equal((await menu.read(bean.jsonBody.bean.id)).initialGrinds[grinderId], 17);
   const order = await call('orders', {
     requestId: '01234567-89ab-4cde-8f01-23456789abcd', coffee: 'latte', caffeine: 2, phone: samplePhone,
     creamer: { flavor: id, amount: 50 },
   });
   assert.equal(order.status, 201);
+  assert.equal((await menu.read(`active-order:${samplePhone}`)).orderId, order.jsonBody.order.id);
+  assert.equal(await settings.read(`active-order:${samplePhone}`), undefined);
   assert.equal(order.jsonBody.order.creamer.name, 'Vanilla');
   assert.equal(order.jsonBody.order.creamer.manufacturer, 'Test Creamery');
   assert.equal((await call('shop-status')).jsonBody.open, true);
@@ -197,6 +216,8 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
   const updatedShop = await call('manage/shop-status', { schedule });
   assert.equal(updatedShop.status, 200);
   assert.deepEqual(updatedShop.jsonBody, { open: false, schedule, timeZone: 'America/New_York' });
+  assert.deepEqual((await settings.read('shop-status')).schedule, schedule);
+  assert.equal((await menu.read('shop-status')).schedule, undefined);
   assert.deepEqual((await call('manage/menu')).jsonBody.shop, updatedShop.jsonBody);
   assert.equal((await call('shop-status')).jsonBody.open, false);
   const closedOrder = await call('orders', {

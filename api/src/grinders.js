@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-const settingsId = 'settings:grinder';
+export const grinderSettingsId = 'settings:grinder';
 export const originalGrinder = { id: 'original', name: 'Original grinder' };
 export const unknownGrinder = { status: 400, jsonBody: { error: 'Choose a saved grinder profile.' } };
 
@@ -9,7 +9,7 @@ function profilesOf(settings) {
 }
 
 export async function readGrinders(repository) {
-  const settings = await repository?.read(settingsId);
+  const settings = await repository?.read(grinderSettingsId);
   return { profiles: profilesOf(settings), activeGrinderId: settings?.activeGrinderId ?? originalGrinder.id };
 }
 
@@ -19,7 +19,7 @@ export async function resolveGrinder(repository, id) {
 }
 
 export async function setGrinderProfile(body, repository, creating) {
-  const existing = await repository.read(settingsId);
+  const existing = await repository.read(grinderSettingsId);
   const profiles = profilesOf(existing);
   let profile;
   if (creating) {
@@ -36,7 +36,7 @@ export async function setGrinderProfile(body, repository, creating) {
     if (!profile) return unknownGrinder;
   }
   const updated = {
-    id: settingsId,
+    id: grinderSettingsId,
     profiles: creating ? [...profiles, profile] : profiles,
     activeGrinderId: profile.id,
   };

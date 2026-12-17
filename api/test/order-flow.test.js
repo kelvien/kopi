@@ -25,7 +25,8 @@ test('checks the phone, then places, retries, and manages an order', async () =>
     caffeine: 2,
     creamer: null,
   };
-  const placeOrder = () => createOrder(body, orders, (value) => findCustomer(value, menu), (caffeine) => loadOrderBeans(menu, caffeine), undefined, menu);
+  const placeOrder = () => createOrder(body, orders, (value) => findCustomer(value, menu), (caffeine) => loadOrderBeans(menu, caffeine),
+    undefined, { locks: menu, settings: menu });
   assert.equal((await placeOrder()).status, 201);
   assert.equal((await placeOrder()).status, 200);
 
@@ -106,7 +107,7 @@ test('switching grinders restores profile-specific defaults and shots without re
   const pending = await orderId(2, 1);
   const single = await orderId(3, 2);
   const next = await orderId(4, 1);
-  const history = async (id) => (await getGrindHistory(id, orders, menu)).jsonBody;
+  const history = async (id) => (await getGrindHistory(id, orders, { menu, settings: menu })).jsonBody;
   assert.equal((await history(next)).lastGood.grindSize, 14);
 
   const newProfile = await setGrinderProfile({ name: ' Espresso grinder ' }, menu, true);
@@ -117,8 +118,8 @@ test('switching grinders restores profile-specific defaults and shots without re
   assert.equal((await history(next)).initialGrindSize, null);
   assert.equal((await history(single)).initialGrindSize, null);
   assert.deepEqual((await history(next)).recent, []);
-  await setHalfCaffBlend({ ...pair, grinderId, initialGrindSize: 21 }, menu);
-  await setBeanGrindSize(pair.caffeinatedBeanId, { caffeine: 'caffeinated', grinderId, initialGrindSize: 22 }, menu);
+  await setHalfCaffBlend({ ...pair, grinderId, initialGrindSize: 21 }, menu, menu);
+  await setBeanGrindSize(pair.caffeinatedBeanId, { caffeine: 'caffeinated', grinderId, initialGrindSize: 22 }, menu, menu);
   assert.equal((await history(next)).initialGrindSize, 21);
   assert.equal((await history(single)).initialGrindSize, 22);
   assert.equal((await setHalfCaffGrindSize(pending, { halfCaffGrindSize: 23, grinderId }, orders, menu)).status, 200);
@@ -150,7 +151,7 @@ test('completed orders cannot be cancelled or moved back to an earlier status', 
   const find = (phone) => findCustomer(phone, menu);
   const place = (requestId) => createOrder(
     { requestId, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null },
-    orders, find, undefined, undefined, menu,
+    orders, find, undefined, undefined, { locks: menu, settings: menu },
   );
   const change = (body) => updateOrderStatus(id, body, orders);
 
@@ -443,7 +444,7 @@ test('corrects a completed half-caff grind, profile, and rating together without
   const at = '2020-01-01T10:02:00.000Z';
   const pair = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf' };
   const { jsonBody: { activeGrinderId: grinderId } } = await setGrinderProfile({ name: 'Espresso grinder' }, menu, true);
-  await setHalfCaffBlend({ ...pair, grinderId, initialGrindSize: 13 }, menu);
+  await setHalfCaffBlend({ ...pair, grinderId, initialGrindSize: 13 }, menu, menu);
   const snapshot = await loadOrderBeans(menu, 1);
   const grindRecord = {
     key: JSON.stringify([1, pair.caffeinatedBeanId, pair.decafBeanId]), grinderId: originalGrinder.id,
@@ -474,7 +475,7 @@ test('corrects a completed half-caff grind, profile, and rating together without
     grindRecord: { ...grindRecord, grinderId, grindSize: 0, result: 'good', shotScore: 0 },
   });
   assert.deepEqual(await orders.listGrindRecords(grindRecord.key, 10, undefined, originalGrinder.id), []);
-  const { lastGood, recent, initialGrindSize } = (await getGrindHistory(next, orders, menu)).jsonBody;
+  const { lastGood, recent, initialGrindSize } = (await getGrindHistory(next, orders, { menu, settings: menu })).jsonBody;
   assert.deepEqual(lastGood, { grindSize: 0, result: 'good', shotScore: 0, shotSeconds: 24, at });
   assert.deepEqual(recent, [lastGood]);
   assert.equal(initialGrindSize, 13);
@@ -518,7 +519,7 @@ test('customers cancel their own order before pickup, then can order again', asy
   const allowed = (value) => findCustomer(value, menu);
   const place = (requestId) => createOrder(
     { requestId, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null },
-    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), async () => 'K-001', menu,
+    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), async () => 'K-001', { locks: menu, settings: menu },
   );
   const first = '00000000-0000-4000-8000-000000000001';
   assert.equal((await place(first)).status, 201);
@@ -553,7 +554,7 @@ test('an order picked up before the cancellation lands stays picked up', async (
   const allowed = (value) => findCustomer(value, menu);
   const id = '00000000-0000-4000-8000-000000000003';
   await createOrder({ requestId: id, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null },
-    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), undefined, menu);
+    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), undefined, { locks: menu, settings: menu });
   // The pickup happens between finding the order and the conditional write.
   const racing = {
     ...orders,
@@ -573,7 +574,7 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
   const id = '00000000-0000-4000-8000-000000000004';
   const body = { requestId: id, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null };
   const place = () => createOrder(
-    body, orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), async () => 'K-004', menu,
+    body, orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), async () => 'K-004', { locks: menu, settings: menu },
   );
   assert.equal((await place()).status, 201);
   const { orders: [received] } = (await listOrders(orders)).jsonBody;
@@ -632,7 +633,7 @@ test('customers can view, edit, and complete their picked-up order receipt', asy
 
   const nextId = '00000000-0000-4000-8000-000000000005';
   assert.equal((await createOrder(
-    { ...body, requestId: nextId }, orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), undefined, menu,
+    { ...body, requestId: nextId }, orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), undefined, { locks: menu, settings: menu },
   )).status, 201);
 });
 
@@ -643,7 +644,7 @@ test('admin completion frees the customer to reorder and wins a race with custom
   const nextId = '00000000-0000-4000-8000-000000000007';
   const place = (requestId) => createOrder(
     { requestId, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null },
-    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), async () => 'K-006', menu,
+    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), async () => 'K-006', { locks: menu, settings: menu },
   );
   assert.equal((await place(id)).status, 201);
   await updateOrderStatus(id, { status: 'picked-up' }, orders);
@@ -681,7 +682,7 @@ test('an admin cancellation with a reason tells the customer, who can then order
   const id = '00000000-0000-4000-8000-000000000096';
   const place = (requestId = id) => createOrder(
     { requestId, phone: samplePhone, coffee: 'latte', caffeine: 2, creamer: null },
-    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), undefined, menu,
+    orders, allowed, (caffeine) => loadOrderBeans(menu, caffeine), undefined, { locks: menu, settings: menu },
   );
   assert.equal((await place()).status, 201);
   const notice = async () => (await listActiveOrders({ phone: samplePhone }, orders, allowed)).jsonBody.cancelledOrder;

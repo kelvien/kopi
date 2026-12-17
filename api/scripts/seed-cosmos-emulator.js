@@ -8,11 +8,11 @@ import {
 } from '../src/beans.js';
 import { businessDate, formatOrderNumber, orderCounterId } from '../src/orders.js';
 import { creamerType } from '../src/creamers.js';
-import { originalGrinder } from '../src/grinders.js';
+import { grinderSettingsId, originalGrinder } from '../src/grinders.js';
 
 const demoGrinder = { id: 'demo-grinder', name: 'Demo grinder' };
 const grinderSettings = {
-  id: 'settings:grinder',
+  id: grinderSettingsId,
   profiles: [originalGrinder, demoGrinder],
   activeGrinderId: originalGrinder.id,
 };
@@ -45,16 +45,18 @@ const sampleBlend = {
 };
 export const devAdminPhone = '+12345678900';
 const devCustomer = { phone: '+12345678901', name: 'Developer' };
-const sampleMenu = [
+const sampleSettings = [
   { id: allowedPhonesId, phones: [
     { phone: devAdminPhone, name: 'Admin', isAdmin: true },
     { ...devCustomer, isAdmin: false },
   ] },
+  grinderSettings,
+];
+const sampleMenu = [
   { id: currentBeanId, caffeinatedBeanIds: [sampleBean.id], decafBeanIds: [sampleDecafBean.id] },
   sampleBean,
   sampleDecafBean,
   sampleBlend,
-  grinderSettings,
   { id: 'creamer--gingerbread--sample', type: creamerType, flavor: 'Gingerbread', manufacturer: 'Sample', available: true },
   { id: 'creamer--brown-sugar--sample', type: creamerType, flavor: 'Brown sugar', manufacturer: 'Sample', available: false },
 ];
@@ -163,8 +165,9 @@ const options = getEmulatorOptions({
   WEBSITE_INSTANCE_ID: process.env.WEBSITE_INSTANCE_ID,
 });
 if (!options) throw new Error('Set KOPI_COSMOS_EMULATOR to true in api/local.settings.json.');
-if (config.COSMOS_CONTAINER === config.COSMOS_MENU_CONTAINER) {
-  throw new Error('Set distinct containers for orders and menu in api/local.settings.json.');
+const names = [config.COSMOS_CONTAINER, config.COSMOS_MENU_CONTAINER, config.COSMOS_SETTINGS_CONTAINER];
+if (names.some((name) => !name) || new Set(names).size !== names.length) {
+  throw new Error('Set distinct containers for orders, menu, and settings in api/local.settings.json.');
 }
 
 const client = new CosmosClient(options);
@@ -180,10 +183,15 @@ if (ordersDefinition.defaultTtl !== -1) {
 const { container: menu } = await database.containers.createIfNotExists({
   id: config.COSMOS_MENU_CONTAINER, partitionKey,
 });
-console.log(`Clearing "${orders.id}" and "${menu.id}" in local Cosmos emulator database "${database.id}".`);
+const { container: shopSettings } = await database.containers.createIfNotExists({
+  id: config.COSMOS_SETTINGS_CONTAINER, partitionKey,
+});
+console.log(`Clearing "${orders.id}", "${menu.id}", and "${shopSettings.id}" in local Cosmos emulator database "${database.id}".`);
 await clearContainer(orders);
 await clearContainer(menu);
+await clearContainer(shopSettings);
 for (const document of sampleMenu) await menu.items.create(document);
+for (const document of sampleSettings) await shopSettings.items.create(document);
 const now = Date.now();
 for (const order of sampleOrders) await orders.items.create(sampleOrder(order, now));
 // The next real order today continues after the sample numbers.

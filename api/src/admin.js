@@ -191,14 +191,14 @@ export async function listOrders(repository) {
   return { status: 200, jsonBody: { orders: fifo.map(adminOrder) } };
 }
 
-export async function getGrindHistory(id, repository, menu) {
+export async function getGrindHistory(id, repository, { menu, settings } = {}) {
   if (typeof id !== 'string' || !uuid.test(id)) return orderNotFound;
   const order = await repository.read(id.toLowerCase());
   if (!order) return orderNotFound;
   const { key, menuId, size } = orderGrind(order);
   const assigned = ['preparing', 'ready', 'picked-up'].includes(order.status) ? savedGrinder(order, size) : null;
-  const grinder = assigned ?? await resolveGrinder(menu);
-  const { profiles } = await readGrinders(menu);
+  const grinder = assigned ?? await resolveGrinder(settings);
+  const { profiles } = await readGrinders(settings);
   const [[lastGood], recent, item] = key ? await Promise.all([
     repository.listGrindRecords(key, 1, order.id, grinder.id),
     repository.listGrindRecords(key, 10, undefined, grinder.id),
@@ -345,7 +345,7 @@ export async function completeOrder(id, repository, now = new Date()) {
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
 
-export async function setOrderShotDetails(id, body, repository, menu) {
+export async function setOrderShotDetails(id, body, repository, settings) {
   if (typeof id !== 'string' || !uuid.test(id)) return orderNotFound;
   const { grindSize: value, shotScore, grinderId } = body ?? {};
   if (value === undefined && shotScore === undefined && grinderId === undefined) {
@@ -363,7 +363,7 @@ export async function setOrderShotDetails(id, body, repository, menu) {
   if (!isRecordedShot(record)) {
     return { status: 400, jsonBody: { error: 'This order has no recorded shot to edit.' } };
   }
-  const grinder = grinderId === undefined ? undefined : await resolveGrinder(menu, grinderId);
+  const grinder = grinderId === undefined ? undefined : await resolveGrinder(settings, grinderId);
   if (grinderId !== undefined && !grinder) return unknownGrinder;
   return writeGrindRecord(existing, {
     ...record,
@@ -395,14 +395,14 @@ function orderGrindSize(value) {
   return typeof size === 'string' && /^-?\d+(\.\d+)?$/.test(size) ? Number(size) : size;
 }
 
-async function saveOrderGrind(existing, size, grinderId, repository, menu) {
+async function saveOrderGrind(existing, size, grinderId, repository, settings) {
   if (!['received', 'preparing', 'ready', 'picked-up'].includes(existing.status)) return grindLocked;
   const correctingRecord = ['ready', 'picked-up'].includes(existing.status);
   const { key, size: savedSize } = orderGrind(existing);
   const assigned = savedGrinder(existing, savedSize);
   const grinder = grinderId === undefined
-    ? assigned ?? await resolveGrinder(menu)
-    : await resolveGrinder(menu, grinderId);
+    ? assigned ?? await resolveGrinder(settings)
+    : await resolveGrinder(settings, grinderId);
   if (!grinder) return unknownGrinder;
   if (existing.status === 'preparing' && assigned && assigned.id !== grinder.id) return orderChanged;
   const previous = existing.grindRecord ?? existing.grindTrial;
@@ -433,7 +433,7 @@ async function writeGrindRecord(existing, record, repository, grinder) {
   return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
 
-export async function setOrderGrindSize(id, body, repository, menu) {
+export async function setOrderGrindSize(id, body, repository, settings) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
   }
@@ -451,10 +451,10 @@ export async function setOrderGrindSize(id, body, repository, menu) {
   if (!bean) {
     return { status: 400, jsonBody: { error: 'This order has no saved bean to update.' } };
   }
-  return saveOrderGrind(existing, size, body.grinderId, repository, menu);
+  return saveOrderGrind(existing, size, body.grinderId, repository, settings);
 }
 
-export async function setHalfCaffGrindSize(id, body, repository, menu) {
+export async function setHalfCaffGrindSize(id, body, repository, settings) {
   if (typeof id !== 'string' || !uuid.test(id)) {
     return { status: 404, jsonBody: { error: 'Order not found.' } };
   }
@@ -468,5 +468,5 @@ export async function setHalfCaffGrindSize(id, body, repository, menu) {
   if (existing.caffeine !== 1) {
     return { status: 400, jsonBody: { error: 'Only half-caff orders have a half-caff grind size.' } };
   }
-  return saveOrderGrind(existing, size, body.grinderId, repository, menu);
+  return saveOrderGrind(existing, size, body.grinderId, repository, settings);
 }

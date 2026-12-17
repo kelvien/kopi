@@ -354,7 +354,7 @@ test('ready and completed grind corrections preserve the shot and order while mo
       assert.deepEqual(await orders.listGrindRecords(key, 10, undefined, originalGrinder.id), []);
       assert.deepEqual(await orders.listGrindRecords(key, 10, undefined, grinderId), [updated.grindRecord]);
       assert.equal((await readGrinders(menu)).activeGrinderId, originalGrinder.id);
-      const history = (await getGrindHistory(id, orders, menu)).jsonBody;
+      const history = (await getGrindHistory(id, orders, { menu, settings: menu })).jsonBody;
       assert.equal(history.grinder.id, grinderId);
       assert.equal(history.profiles.length, 2);
       assert.equal(history.recent[0].grindSize, 'fine');

@@ -387,13 +387,13 @@ export async function createOrder(
   findCustomer,
   loadBeans = async () => ({ beans: {} }),
   nextNumber = async () => null,
-  locks = undefined,
+  { locks, settings } = {},
   now = new Date(),
   loadCreamer = async () => null,
 ) {
   const { value, error } = validateOrder(body);
   if (error) return { status: 400, jsonBody: { error } };
-  if (!locks) throw new Error('createOrder needs a lock repository.');
+  if (!locks || !settings) throw new Error('createOrder needs lock and settings repositories.');
   const customer = await findCustomer(value.phone);
   if (!customer) {
     return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
@@ -402,7 +402,7 @@ export async function createOrder(
   const previous = await repository.read(value.id);
   if (previous) return retryResponse(previous, { ...value, customer });
   const acceptsClosure = body.acceptClosedShop === true;
-  if (!(await canPlaceOrder(locks, acceptsClosure))) return shopClosed;
+  if (!(await canPlaceOrder(settings, acceptsClosure))) return shopClosed;
   const slot = await claimOrderSlot(value.phone, value.id, locks, repository, now);
   if (slot.busy) return inProgress;
   const giveUp = async () => { if (slot.lock) await releaseLock(locks, slot.lock); };
@@ -419,7 +419,7 @@ export async function createOrder(
   try {
     selection = await loadBeans(value.caffeine, value.beanIds);
     creamer = value.creamer ? await loadCreamer(value.creamer.flavor) : null;
-    acceptingOrders = await canPlaceOrder(locks, acceptsClosure);
+    acceptingOrders = await canPlaceOrder(settings, acceptsClosure);
   } catch (loadError) {
     await giveUp();
     throw loadError;

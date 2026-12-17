@@ -62,7 +62,8 @@ function memoryRepository() {
 const allowAll = async (phone) => ({ name: 'Customer', phone });
 // Each test repository carries its own lock store, like the menu container in production.
 const createOrder = (body, repository, findCustomer, loadBeans, nextNumber, now) => placeOrder(
-  body, repository, findCustomer, loadBeans, nextNumber, repository.locks ?? memoryRepositories().menu, now,
+  body, repository, findCustomer, loadBeans, nextNumber,
+  { locks: repository.locks ?? memoryRepositories().menu, settings: memoryRepositories().menu }, now,
 );
 
 test('stores customer details but never returns them in the order confirmation', async () => {

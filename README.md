@@ -476,7 +476,7 @@ Admins can select **Notify me about new orders** on the **Barista** tab of `/man
 in each browser they want to alert. Tapping an alert opens Manage. Alerts stay
 on after sign-out, so use **Turn off new order alerts** before leaving a shared
 device. This does not disable customer updates. `POST /api/manage/push-subscription`
-requires admin access and stores browser subscriptions in the menu container.
+requires admin access and stores admin browser subscriptions in the `settings` container.
 Only newly created orders trigger alerts, not retries. The API checks admin
 membership before delivery and removes expired or revoked subscriptions.
 
@@ -574,7 +574,7 @@ notice shows again.
 Only phone numbers on an allow-list can enter the order page or place
 orders; others get "Your phone number is not part of the Kopi club yet." Add
 or remove numbers and names on the admin page's **Customers** tab, or in
-**Data Explorer > kopi > menu > Items**, create or edit the item with `id`
+**Data Explorer > kopi > settings > Items**, create or edit the item with `id`
 `allowed-phones`:
 
 ```json
@@ -621,10 +621,10 @@ starts everything). Setup preserves existing configuration: it
 creates `.env` and `api/local.settings.json` from the examples if missing,
 generates local web push keys and copies the public key into `.env`, sets the
 admin passcode to `12345678` if none is set, starts the emulator container,
-waits until it's ready, and reseeds the sample menu and orders.
+waits until it's ready, and reseeds the sample menu, settings, and orders.
 
-**Every seed run deletes all existing orders and menu data (including beans,
-blends, and the customer allow-list) in the configured local Cosmos emulator
+**Every seed run deletes all existing orders, menu, and settings data (including
+beans, blends, and the customer allow-list) in the configured local Cosmos emulator
 containers.** Azurite photos and Azure production data are not touched.
 
 Start the Cosmos DB for NoSQL emulator. Keep its ports bound to loopback: the
@@ -734,6 +734,19 @@ development; deployed Function Apps always use Azure Cosmos DB through
 start the same container again, and open [Data Explorer](http://127.0.0.1:1234)
 to inspect local data.
 
+To keep existing emulator data instead of reseeding, stop the local API and add
+`"COSMOS_SETTINGS_CONTAINER": "settings"` to `api/local.settings.json`. With
+the emulator running, migrate using the actual container names from that file:
+
+```sh
+AZURE_FUNCTIONS_ENVIRONMENT=Development KOPI_COSMOS_EMULATOR=true COSMOS_ENDPOINT= \
+  COSMOS_DATABASE=kopi COSMOS_CONTAINER=orders COSMOS_MENU_CONTAINER=menu \
+  COSMOS_SETTINGS_CONTAINER=settings node api/scripts/migrate-settings.js
+```
+
+The script creates the emulator's destination container if needed. Restart the
+API only after the copy verifies successfully.
+
 Without `NEXT_PUBLIC_API_BASE_URL`, the site explains that ordering
 is unavailable and disables submission. No customer data or credentials belong
 in a `NEXT_PUBLIC_` variable: these are embedded in the public JavaScript bundle
@@ -745,7 +758,7 @@ To test against a separate Azure development Cosmos account instead, set
 `KOPI_COSMOS_EMULATOR` to `"false"` and fill in
 `COSMOS_ENDPOINT` in `api/local.settings.json`. Sign in with `az login`; your development identity
 needs the Cosmos DB Built-in Data Contributor **data-plane** role on the `kopi`
-database, which covers the `orders` and `menu` containers. Azure subscription
+database, which covers the `orders`, `menu`, and `settings` containers. Azure subscription
 Contributor alone does not grant data access. For example, an administrator can
 run:
 
@@ -842,10 +855,10 @@ while its source orders still exist.
   instances) and its private host storage, including a private blob container
   for the deployed Functions package.
 - Serverless Cosmos DB for NoSQL with a `kopi` database containing `orders`,
-  `menu`, and change-feed `leases` containers, all partitioned by `/id`
+  `menu`, `settings`, and change-feed `leases` containers, all partitioned by `/id`
   with no default expiry.
 - A system-assigned Function identity with Cosmos data access scoped per
-  container: read/write on `orders`, `menu`, and `leases`.
+  container: read/write on `orders`, `menu`, `settings`, and `leases`.
   Cosmos key authentication is disabled; no Cosmos key reaches the site.
 
 These are public-network services secured with TLS and Cosmos identity-based
@@ -901,10 +914,45 @@ One-time setup:
    profile is required.
 5. Edit `infra/main.bicepparam` for your resource prefix, SWA region, and any
    additional allowed browser origins.
-6. Run **Deploy Azure infrastructure** successfully first, then run
-   **Deploy Azure application**. On the first merge, both may trigger: if the
-   app runs before infrastructure exists, it fails with a setup error; rerun it
-   after infrastructure succeeds.
+6. Run **Deploy Azure infrastructure** successfully first. For a new empty
+   deployment, create the initial `allowed-phones` document in `settings`,
+   then set the GitHub Actions repository variable `COSMOS_SETTINGS_READY`
+   to `true` and run **Deploy Azure application**. For an existing deployment,
+   follow the cutover below instead.
+
+### Cosmos settings cutover
+
+The API reads shop hours/status, grinder profiles, the customer allow-list,
+and admin push subscriptions only from `settings`. The catalog, current-bean
+selection, order counters, active-order locks, and customer stats stay in `menu`.
+
+1. Run **Deploy Azure infrastructure** to provision `settings` and grant the
+   Function App access. Leave `COSMOS_SETTINGS_READY` unset until the copy verifies.
+2. Pause traffic to the old API and wait for in-flight requests to finish.
+   Settings writes include automatic cleanup of admin push subscriptions on
+   order creation, not just edits on the Manage page.
+3. Use `az login` with an identity that can read `menu` and read/write `settings`
+   through Cosmos data-plane RBAC. From a checkout with API dependencies
+   installed, set `COSMOS_ENDPOINT` to the intended account's HTTPS endpoint
+   and run:
+
+   ```sh
+   KOPI_COSMOS_EMULATOR=false COSMOS_DATABASE=kopi COSMOS_CONTAINER=orders \
+     COSMOS_MENU_CONTAINER=menu COSMOS_SETTINGS_CONTAINER=settings \
+     node api/scripts/migrate-settings.js
+   ```
+
+4. After the script verifies the copy, set the Actions repository variable
+   `COSMOS_SETTINGS_READY=true` and run **Deploy Azure application** from
+   `main`. Before reopening traffic, verify phone access, shop status, and the
+   Manage menu against the new deployment. Keep the legacy records until the
+   cutover is verified.
+
+The migration never deletes or overwrites documents. It can resume an
+identical partial copy, but stops on differences or unexpected destination
+records. Resolve and verify any mismatch before deploying. Once writes resume
+on the new API, the old copies are stale; do not roll back to the old API
+without reconciling settings first.
 
 Both workflows use `ubuntu-latest`. The app caches npm downloads using the root
 and API lockfiles. Both deployment jobs time out after 10 minutes.

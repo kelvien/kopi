@@ -108,6 +108,7 @@ test('HTTP handlers enforce admin promo codes with the same club-membership erro
     COSMOS_ENDPOINT: '',
     COSMOS_DATABASE: 'kopi-test',
     COSMOS_MENU_CONTAINER: 'menu',
+    COSMOS_SETTINGS_CONTAINER: 'settings',
     COSMOS_CONTAINER: 'orders',
     ADMIN_PASSCODES: passcode,
     WEB_PUSH_PUBLIC_KEY: '',
@@ -120,7 +121,7 @@ test('HTTP handlers enforce admin promo codes with the same club-membership erro
   t.mock.method(app, 'http', (_name, { route, handler }) => handlers.set(route, handler));
   t.mock.method(CosmosClient.prototype, 'database', () => ({
     container(name) {
-      if (name === 'menu') {
+      if (name === 'settings') {
         return { item: (id) => ({ read: async () => ({ resource: await list.read(id) }) }) };
       }
       assert.equal(name, 'orders');
