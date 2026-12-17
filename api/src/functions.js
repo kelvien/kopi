@@ -10,6 +10,7 @@ import { configuredContainer, connectCosmos } from './cosmos.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
 import { loadFlavorNames, readDocument, upsertStatsEntry } from './customer-stats.js';
+import { finalizeYearStats, latestRecapYear, yearStatsSchedule } from './finalize-year-stats.js';
 import { originalGrinder, setGrinderProfile } from './grinders.js';
 import { getShopStatus, updateShopSettings } from './shop.js';
 import {
@@ -50,6 +51,21 @@ if (process.env.COSMOS__accountEndpoint || process.env.COSMOS) {
       const flavorNames = await loadFlavorNames(menu);
       for (const document of documents) {
         await upsertStatsEntry(menu, document, { flavorNames, readOrder: (id) => readDocument(orders, id) });
+      }
+    },
+  });
+
+  app.timer('finalizeYearInReview', {
+    schedule: yearStatsSchedule,
+    useMonitor: true,
+    retry: { strategy: 'fixedDelay', delayInterval: { minutes: 5 }, maxRetryCount: 5 },
+    handler: async (_timer, context) => {
+      const year = latestRecapYear();
+      const count = await finalizeYearStats(getContainer('COSMOS_MENU_CONTAINER'), year, { skipCompleted: true });
+      if (count === null) {
+        context.log(`Year-in-review stats for ${year} are already finalized.`);
+      } else {
+        context.log(`Finalized ${count} customer summaries and shop stats for ${year}.`);
       }
     },
   });

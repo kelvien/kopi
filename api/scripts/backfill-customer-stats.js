@@ -1,5 +1,5 @@
 import { configuredContainer, connectCosmos } from '../src/cosmos.js';
-import { loadFlavorNames, readDocument, upsertStatsEntry } from '../src/customer-stats.js';
+import { customerStatsBackfillId, loadFlavorNames, readDocument, upsertStatsEntry } from '../src/customer-stats.js';
 
 if (process.argv.length !== 2) throw new Error('Usage: node scripts/backfill-customer-stats.js');
 const database = connectCosmos();
@@ -19,4 +19,12 @@ for await (const { resources } of pages.getAsyncIterator()) {
     }
   }
 }
+await menu.items.upsert({
+  id: customerStatsBackfillId,
+  type: 'backfill',
+  status: 'completed',
+  completedAt: new Date().toISOString(),
+  documentsScanned: scanned,
+  entriesUpdated: updated,
+});
 console.log(`Scanned ${scanned} source documents and updated ${updated} customer entries.`);

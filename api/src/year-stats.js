@@ -30,7 +30,7 @@ function calendarRun(values, step) {
   return longest;
 }
 
-function summarize(orders) {
+function summarize(orders, throughMonthDay) {
   const drinks = new Map();
   const caffeine = new Map();
   const creamers = new Map();
@@ -51,14 +51,15 @@ function summarize(orders) {
   let fastestWaitMs = null;
 
   for (const order of Object.values(orders)) {
+    if (order.outcome !== 'picked-up' && order.outcome !== 'cancelled') continue;
+    const created = new Date(order.createdAt);
+    const date = businessDate(created);
+    if (throughMonthDay && date.slice(5) > throughMonthDay) continue;
     if (order.outcome === 'cancelled') {
       cancellations += 1;
       continue;
     }
-    if (order.outcome !== 'picked-up') continue;
     cups += 1;
-    const created = new Date(order.createdAt);
-    const date = businessDate(created);
     const day = Date.parse(`${date}T00:00:00Z`) / msPerDay;
     const month = Number(date.slice(5, 7));
     days.add(day);
@@ -128,9 +129,11 @@ function summarize(orders) {
   };
 }
 
-export function summarizeCustomerYear(record, previousRecord) {
-  const summary = summarize(record.orders);
-  const previous = previousRecord?.year === record.year - 1 ? summarize(previousRecord.orders) : null;
+export function summarizeCustomerYear(record, previousRecord, throughMonthDay) {
+  const summary = summarize(record.orders, throughMonthDay);
+  const previous = previousRecord?.year === record.year - 1
+    ? summarize(previousRecord.orders, throughMonthDay)
+    : null;
   return {
     ...summary,
     yearOverYear: previous ? {

@@ -5,6 +5,7 @@ import { businessDate, customerBeanNames } from './orders.js';
 
 export const customerStatsType = 'customer-stats';
 export const customerStatsId = (phone, year) => `${customerStatsType}:${phone}:${year}`;
+export const customerStatsBackfillId = 'backfill:customer-stats:v1';
 
 export function statsEntry(order, flavorNames = new Map()) {
   const outcome = order.status;

@@ -769,20 +769,31 @@ roles. Then run:
 
 ```sh
 node scripts/backfill-customer-stats.js
-node scripts/finalize-year-stats.js 2025
 ```
 
-Backfill scans retained orders and is safe to rerun after feed failures. It
-cannot recover orders that expired before order TTL was disabled; hard deletes
-are not delivered by the latest-version feed. Run finalization in early
-January for the previous year, after backfill and the change feed have caught
-up. It freezes each customer's `summary`, including comparison with the prior
-year when available, and writes `shop-stats:<year>` with totals, the most
-popular drink, and a ranking breakdown by cup count. Late corrections still
-update live entries; explicitly rerun finalization to refresh frozen results.
-If a run stops partway through, rerun it before using that year's results.
+Backfill scans retained orders and writes `backfill:customer-stats:v1` in
+`menu` only after a successful scan. It is safe to rerun after feed failures.
+It cannot recover orders that expired before order TTL was disabled; hard
+deletes are not delivered by the latest-version feed.
 
-The default local emulator setup does not register the trigger. To run the
+The `finalizeYearInReview` Azure Function runs every December 26 at 12:05 a.m.
+New York time. Complete the initial backfill and let the change feed catch up
+before the first run; the timer fails without the backfill marker. It uses
+orders placed through December 25 in New York and compares the prior year
+through the same date. It freezes each customer's `summary` and writes
+`shop-stats:<year>` with totals, the most popular drink, and the ranking
+breakdown by cup count. Both include `throughDate`. Orders placed December
+26–31 still update live stats but are not part of the recap.
+
+The timer skips a published recap. If the run failed, or if you need to
+refresh the recap after a late correction to an eligible order, rerun
+finalization with the same environment settings:
+
+```sh
+node scripts/finalize-year-stats.js 2026
+```
+
+The default local emulator setup does not register the triggers. To run the
 scripts locally, point them at a seeded emulator database using
 `AZURE_FUNCTIONS_ENVIRONMENT=Development`, `KOPI_COSMOS_EMULATOR=true`, a blank
 `COSMOS_ENDPOINT`, and the database and container settings above.

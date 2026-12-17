@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { customerStatsId, statsEntry, upsertStatsEntry } from '../src/customer-stats.js';
+import { customerStatsBackfillId, customerStatsId, statsEntry, upsertStatsEntry } from '../src/customer-stats.js';
+import { finalizeYearStats, latestRecapYear } from '../src/finalize-year-stats.js';
 import { summarizeCustomerYear, summarizeShopYear } from '../src/year-stats.js';
 
 const phone = '+12345678901';
@@ -21,10 +22,20 @@ function menuContainer() {
   return {
     records,
     get writes() { return writes; },
-    items: { create: async (document) => {
-      if (records.has(document.id)) throw fail(409);
-      save(document);
-    } },
+    items: {
+      create: async (document) => {
+        if (records.has(document.id)) throw fail(409);
+        save(document);
+      },
+      query: ({ parameters }) => ({
+        async *getAsyncIterator() {
+          const type = parameters.find(({ name }) => name === '@type').value;
+          const year = parameters.find(({ name }) => name === '@year').value;
+          const resources = [...records.values()].filter((record) => record.type === type && record.year === year);
+          yield { resources: structuredClone(resources) };
+        },
+      }),
+    },
     item: (id, partition) => {
       assert.equal(partition, id);
       return {
@@ -151,4 +162,55 @@ test('shop ranking excludes cancellation-only customers and includes cutoff ties
       { cups: 1, customers: 8, rank: 3, percentile: 80, topTenPercent: false },
     ],
   });
+});
+
+test('the current year becomes eligible for recaps on December 26 in New York', () => {
+  assert.equal(latestRecapYear(new Date('2026-12-26T04:59:59Z')), 2025);
+  assert.equal(latestRecapYear(new Date('2026-12-26T05:00:00Z')), 2026);
+  assert.equal(latestRecapYear(new Date('2027-01-03T12:00:00Z')), 2026);
+});
+
+test('finalization requires backfill and publishes the same December cutoff for both years', async () => {
+  const menu = menuContainer();
+  const shopId = 'shop-stats:2026';
+  const id = customerStatsId(phone, 2026);
+  const dates = [
+    order({
+      createdAt: '2026-12-26T04:59:59Z',
+      statusHistory: [{ status: 'picked-up', at: '2026-12-26T05:02:00Z' }],
+    }),
+    order({ id: secondId, createdAt: '2026-12-26T05:00:00Z', coffee: 'cortado' }),
+    order({ id: '33333333-3333-4333-8333-333333333333', createdAt: '2026-12-27T13:00:00Z', status: 'cancelled' }),
+    order({ createdAt: '2025-12-25T18:00:00Z' }),
+    order({ id: secondId, createdAt: '2025-12-26T18:00:00Z' }),
+  ];
+  for (const source of dates) await upsertStatsEntry(menu, source);
+
+  await assert.rejects(() => finalizeYearStats(menu, 2026), /before the customer stats backfill completes/);
+  assert.equal(menu.records.get(id).summary, undefined);
+  assert.equal(menu.records.has(shopId), false);
+
+  await menu.items.create({ id: customerStatsBackfillId, status: 'completed' });
+  assert.equal(await finalizeYearStats(menu, 2026, { skipCompleted: true }), 1);
+  const { summary, orders } = menu.records.get(id);
+  assert.equal(Object.keys(orders).length, 3);
+  assert.equal(summary.throughDate, '2026-12-25');
+  assert.equal(summary.cups, 1);
+  assert.equal(summary.cancellations, 0);
+  assert.equal(summary.lastCoffee.createdAt, dates[0].createdAt);
+  assert.equal(summary.yearOverYear.previous.cups, 1);
+  assert.equal(summary.yearOverYear.cupChange, 0);
+  const shop = menu.records.get(shopId);
+  assert.equal(shop.throughDate, summary.throughDate);
+  assert.equal(shop.cups, 1);
+  assert.equal(shop.cancellations, 0);
+  assert.equal(shop.mostPopularDrink, 'latte');
+
+  await upsertStatsEntry(menu, { ...dates[0], coffee: 'cortado' });
+  const before = menu.writes;
+  assert.equal(await finalizeYearStats(menu, 2026, { skipCompleted: true }), null);
+  assert.equal(menu.writes, before);
+  assert.equal(menu.records.get(shopId).mostPopularDrink, 'latte');
+  await finalizeYearStats(menu, 2026);
+  assert.equal(menu.records.get(shopId).mostPopularDrink, 'cortado');
 });
