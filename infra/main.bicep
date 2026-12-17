@@ -132,8 +132,8 @@ resource orders 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2
         kind: 'Hash'
         version: 2
       }
-      // Customer contact details expire with the order after 30 days.
-      defaultTtl: 2592000
+      // Orders never expire. -1 explicitly turns off the earlier 30-day TTL on deployed containers.
+      defaultTtl: -1
     }
   }
 }

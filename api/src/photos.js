@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { adminOrder } from './admin.js';
 
-// Blob container for coffee photos. Unlike orders, photos never expire.
+// Blob container for coffee photos. Like orders, photos never expire.
 export const photoContainer = 'coffee-photos';
 // The admin page resizes photos to well under this; keep it below FUNCTIONS_REQUEST_BODY_SIZE_LIMIT.
 export const maxPhotoBytes = 1_000_000;
