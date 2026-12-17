@@ -369,7 +369,7 @@ The **Current order** tab lists received, preparing, and ready orders oldest
 first (first in, first out); the **Past orders** tab lists picked-up and
 cancelled orders, most recent first. Each tab shows its order count. Each order
 shows buttons for the next and previous step, plus **Cancel**, which asks for
-confirmation before changing the order. A cancelled order can be reopened
+a reason (see [Order cancellation](#order-cancellation)) before changing the order. A cancelled order can be reopened
 as `received`. Each status change only applies if the order still
 has the status shown on the page; if it changed meanwhile (for example, the
 customer cancelled it), the page reloads the orders and says so instead of
@@ -557,6 +557,17 @@ pickup or cancellation that lands first wins and the customer is told the order
 can no longer be cancelled. The cancellation is added to the order's
 `statusHistory` (marked `"by": "customer"`), the customer can order again right
 away, and admins can still reopen it.
+
+Admins cancel from **Manage** with **Cancel**, choosing a reason: **Ran out of
+coffee beans**, **Creamer is out**, **Machine is out**, or **Other…** (free text,
+up to 200 characters). The `statusHistory` entry is marked `"by": "admin"` with
+the `reason`, and cancelled cards show it. A customer with notifications on gets
+a push notification with the reason that opens the order form. On the order
+form, the customer sees a notice with the reason whenever their latest order is
+an admin cancellation. Closing it saves `cancellationSeenAt` on the order (the
+time of that cancellation), so it stays closed on every device; placing a new
+order also replaces it. If the order is reopened and cancelled again, the
+notice shows again.
 
 ## Allowed phone numbers
 

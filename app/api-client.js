@@ -48,6 +48,15 @@ export function cancelOrder(phone, passcode, number) {
   });
 }
 
+// Records that the customer dismissed the notice about the shop cancelling their order.
+export function dismissCancelledOrder(phone, passcode, number) {
+  return request('/orders/cancellation/dismiss', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, passcode: passcode || undefined, number }),
+  });
+}
+
 export async function saveCustomerOrderNote(phone, passcode, number, customerNote) {
   const { order } = await request('/orders/customer-note', {
     method: 'PUT',

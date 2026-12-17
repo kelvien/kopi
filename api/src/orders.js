@@ -129,9 +129,6 @@ export function publicCustomerOrder(order) {
   };
 }
 
-// How long the ordering page keeps telling a customer that the shop cancelled their order.
-export const cancellationNoticeMs = 12 * 60 * 60 * 1000;
-
 // The order's latest status change when it is an admin cancellation, with its reason (or null).
 export function adminCancellation(order) {
   const latest = Array.isArray(order?.statusHistory) ? order.statusHistory.at(-1) : undefined;
@@ -139,11 +136,17 @@ export function adminCancellation(order) {
   return { at: latest.at, reason: typeof latest.reason === 'string' && latest.reason ? latest.reason : null };
 }
 
-// Tells a customer without an order in progress that the shop recently cancelled their latest order.
-function recentAdminCancellation(order, now) {
+// An admin cancellation the customer hasn't dismissed yet. cancellationSeenAt holds the time of the
+// cancellation they dismissed, so a later cancellation of the same reopened order shows again.
+function unseenAdminCancellation(order) {
   const cancellation = adminCancellation(order);
-  const age = now.getTime() - Date.parse(cancellation?.at);
-  if (!cancellation || !(age >= 0 && age <= cancellationNoticeMs)) return null;
+  return cancellation && order.cancellationSeenAt !== cancellation.at ? cancellation : null;
+}
+
+// Tells a customer without an order in progress that the shop cancelled their latest order, until they dismiss it.
+function cancelledOrderNotice(order) {
+  const cancellation = unseenAdminCancellation(order);
+  if (!cancellation) return null;
   return {
     number: order.number ?? null,
     coffee: order.coffee,
@@ -162,7 +165,7 @@ export function maskName(name) {
   return characters.map((character, index) => (index < characters.length - 3 ? '*' : character)).join('');
 }
 
-export async function listActiveOrders(body, repository, findCustomer, now = new Date()) {
+export async function listActiveOrders(body, repository, findCustomer) {
   const phone = normalizePhone(body?.phone);
   if (!phone) {
     return { status: 400, jsonBody: { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' } };
@@ -178,7 +181,7 @@ export async function listActiveOrders(body, repository, findCustomer, now = new
   const canSeeQueue = fifo.some((order) => order.customer?.phone === phone);
   const cancelledOrder = customerOrder
     ? null
-    : recentAdminCancellation(await repository.findLatestCustomerOrder?.(phone), now);
+    : cancelledOrderNotice(await repository.findLatestCustomerOrder?.(phone));
   return {
     status: 200,
     jsonBody: {
@@ -255,6 +258,31 @@ export async function completeOwnOrder(body, repository, findCustomer, now = new
   }
   if (!completed) return unavailableCustomerOrder;
   return { status: 200, jsonBody: { completed: true } };
+}
+
+// Records that the customer dismissed the notice about the shop cancelling their latest order.
+// number is the order number from that notice (null for orders placed before numbering).
+export async function dismissOwnCancellation(body, repository, findCustomer) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { status: 400, jsonBody: { error: 'An order object is required.' } };
+  }
+  const phone = normalizePhone(body.phone);
+  if (!phone) {
+    return { status: 400, jsonBody: { error: 'Enter an 11-digit phone number with country and area code, e.g. +12345678900.' } };
+  }
+  if (body.number !== null && (typeof body.number !== 'string' || !/^K-\d{3,}$/.test(body.number))) {
+    return { status: 400, jsonBody: { error: 'Choose a valid order number.' } };
+  }
+  if (!(await findCustomer(phone))) {
+    return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
+  }
+  const order = await repository.findLatestCustomerOrder(phone);
+  const cancellation = unseenAdminCancellation(order);
+  // Already dismissed, or replaced by a newer order: nothing left to show.
+  if (!cancellation || (order.number ?? null) !== body.number) return { status: 200, jsonBody: { dismissed: true } };
+  // Conditional on the order still being cancelled, so a reopen that lands first keeps its notice state.
+  await repository.dismissCancellation(order.id, cancellation.at);
+  return { status: 200, jsonBody: { dismissed: true } };
 }
 
 const cancelNotPossible = {

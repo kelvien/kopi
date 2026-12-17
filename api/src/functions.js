@@ -18,7 +18,7 @@ import {
   setBeanGrindSize, updateBean, updateCreamer, updatePhone,
 } from './menu-admin.js';
 import {
-  cancelCondition, cancelOwnOrder, completeOwnOrder, createOrder, listActiveOrders, nextOrderNumber,
+  cancelCondition, cancelOwnOrder, completeOwnOrder, createOrder, dismissOwnCancellation, listActiveOrders, nextOrderNumber,
   updateOwnCustomerNote,
 } from './orders.js';
 import { getPhoto, maxPhotoBytes, photoContainer, saveOrderPhoto } from './photos.js';
@@ -150,7 +150,7 @@ function repository(setting) {
     findLatestCustomerOrder: async (phone) => {
       const { resources } = await container.items
         .query({
-          query: 'SELECT TOP 1 c.number, c.coffee, c.caffeine, c.creamer, c.status, c.statusHistory FROM c WHERE c.customer.phone = @phone ORDER BY c.createdAt DESC',
+          query: 'SELECT TOP 1 c.id, c.number, c.coffee, c.caffeine, c.creamer, c.status, c.statusHistory, c.cancellationSeenAt FROM c WHERE c.customer.phone = @phone ORDER BY c.createdAt DESC',
           parameters: [{ name: '@phone', value: phone }],
         })
         .fetchAll();
@@ -225,6 +225,17 @@ function repository(setting) {
       } catch (error) {
         if (error.code === 404 || error.code === 412) return undefined;
         throw error;
+      }
+    },
+    // Saves which cancellation the customer dismissed; skipped if the order was reopened meanwhile.
+    dismissCancellation: async (id, cancelledAt) => {
+      try {
+        await container.item(id, id).patch({
+          condition: "FROM c WHERE c.status = 'cancelled'",
+          operations: [{ op: 'set', path: '/cancellationSeenAt', value: cancelledAt }],
+        });
+      } catch (error) {
+        if (error.code !== 404 && error.code !== 412) throw error;
       }
     },
     completeOrder: async (id, completedAt, by, phone) => {
@@ -496,6 +507,31 @@ app.http('completeCustomerOrder', {
     } catch (error) {
       context.error('Customer order completion failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
       return { status: 503, headers, jsonBody: { error: 'Completing the order is temporarily unavailable. Please try again.' } };
+    }
+  },
+});
+
+app.http('dismissCustomerCancellation', {
+  route: 'orders/cancellation/dismiss',
+  methods: ['POST'],
+  authLevel: 'anonymous',
+  handler: async (request, context) => {
+    const headers = { ...securityHeaders, 'Cache-Control': 'no-store' };
+    try {
+      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        return { status: 415, headers, jsonBody: { error: 'Content-Type must be application/json.' } };
+      }
+      return {
+        ...(await withJsonBody((_request, body) => dismissOwnCancellation(
+          body,
+          repository('COSMOS_CONTAINER'),
+          (phone) => findCustomer(phone, repository('COSMOS_MENU_CONTAINER'), body?.passcode, adminPasscodes()),
+        ))(request, context)),
+        headers,
+      };
+    } catch (error) {
+      context.error('Cancellation dismissal failed', { code: typeof error.code === 'number' ? error.code : 'internal' });
+      return { status: 503, headers, jsonBody: { error: 'Dismissing the notice is temporarily unavailable. Please try again.' } };
     }
   },
 });

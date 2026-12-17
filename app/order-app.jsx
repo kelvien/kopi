@@ -288,7 +288,7 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
                 </Stack>
               </Alert>
             )}
-            {!activeOrder && <CancelledOrderNotice order={cancelledOrder} />}
+            {!activeOrder && <CancelledOrderNotice phone={phone} passcode={passcode} order={cancelledOrder} />}
             {orderError && !activeOrder && <Alert color="red" role="alert">{orderError}</Alert>}
             <Stack gap="xs">
               <SegmentedControl

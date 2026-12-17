@@ -140,6 +140,10 @@ export function memoryRepositories() {
         orders.set(id, updated);
         return updated;
       },
+      async dismissCancellation(id, cancelledAt) {
+        const order = orders.get(id);
+        if (order?.status === 'cancelled') orders.set(id, { ...order, cancellationSeenAt: cancelledAt });
+      },
       async completeOrder(id, completedAt, by, phone) {
         const order = orders.get(id);
         if (!order) return undefined;

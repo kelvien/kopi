@@ -1,40 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert } from '@mantine/core';
-
-const dismissedKey = 'kopi-dismissed-cancellation';
-
-function noticeId(order) {
-  return `${order.number ?? ''}@${order.cancelledAt}`;
-}
-
-function readDismissed() {
-  try {
-    return localStorage.getItem(dismissedKey);
-  } catch {
-    return null;
-  }
-}
+import { dismissCancelledOrder } from './api-client';
 
 // Tells the customer the shop cancelled their latest order, and why, until they dismiss it.
-export default function CancelledOrderNotice({ order }) {
-  const [dismissed, setDismissed] = useState(null);
-  const id = order ? noticeId(order) : null;
-
-  useEffect(() => {
-    setDismissed(readDismissed());
-  }, []);
-
-  if (!order || dismissed === id) return null;
+// The dismissal is saved on the order, so the notice stays closed on every device.
+export default function CancelledOrderNotice({ phone, passcode, order }) {
+  const [dismissedAt, setDismissedAt] = useState(null);
+  if (!order || dismissedAt === order.cancelledAt) return null;
 
   function dismiss() {
-    setDismissed(id);
-    try {
-      localStorage.setItem(dismissedKey, id);
-    } catch {
-      // Without storage, the notice is hidden until the page reloads.
-    }
+    setDismissedAt(order.cancelledAt);
+    // If saving fails, the notice only comes back on the next visit.
+    dismissCancelledOrder(phone, passcode, order.number ?? null).catch(() => {});
   }
 
   return (
