@@ -197,5 +197,5 @@ for (const document of sampleSettings) await shopSettings.items.create(document)
 const now = Date.now();
 for (const order of sampleOrders) await orders.items.create(sampleOrder(order, now));
 // The next real order today continues after the sample numbers.
-await menu.items.create({ id: orderCounterId, date: businessDate(new Date(now)), last: sampleOrders.length });
+await shopSettings.items.create({ id: orderCounterId, date: businessDate(new Date(now)), last: sampleOrders.length });
 console.log(`Seeded Cosmos emulator database "${database.id}" at ${options.endpoint}.`);

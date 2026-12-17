@@ -93,7 +93,7 @@ browser notifications for when the order is being prepared and when it's ready
 
 Each order gets a daily number: the first order of the day is `K-001`, then
 `K-002`, and so on. Numbering restarts at `K-001` at midnight America/New_York
-time. The API allocates numbers from an `order-counter` item in the `menu`
+time. The API allocates numbers from an `order-counter` item in the `settings`
 container; an order whose save fails may leave a gap. Orders placed before
 numbering existed show `—`. Numbers appear on the order list, admin page,
 confirmation, and notification titles.

@@ -373,7 +373,7 @@ app.http('orders', {
         repository('COSMOS_CONTAINER'),
         (phone) => findCustomer(phone, settings, body?.passcode, adminPasscodes()),
         (caffeine, beanIds) => loadOrderBeans(menu, caffeine, beanIds),
-        () => nextOrderNumber(menu),
+        () => nextOrderNumber(settings),
         { locks: settings, settings },
         undefined,
         (id) => loadOrderCreamer(menu, id),
