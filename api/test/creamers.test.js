@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getAvailableCreamers, loadOrderCreamer, publicOrderCreamer } from '../src/creamers.js';
 import { createCreamer, getMenu, setCreamerAvailability, updateCreamer } from '../src/menu-admin.js';
-import { createOrder, listActiveOrders, publicCustomerOrder } from '../src/orders.js';
+import { businessDate, createOrder, listActiveOrders, orderCounterId, publicCustomerOrder } from '../src/orders.js';
 import { adminOrder } from '../src/admin.js';
 import { memoryRepositories, samplePhone } from './memory-repositories.js';
 
@@ -208,8 +208,14 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
   await settings.create({ id: lockId, orderId: 'in-flight', at: new Date().toISOString() });
   assert.equal((await call('orders', orderBody)).status, 409);
   await settings.delete(lockId, (await settings.read(lockId))._etag);
+  const date = businessDate();
+  await menu.create({ id: orderCounterId, date, last: 40 });
+  await settings.create({ id: orderCounterId, date, last: 12 });
   const order = await call('orders', orderBody);
   assert.equal(order.status, 201);
+  assert.equal(order.jsonBody.order.number, 'K-013');
+  assert.equal((await settings.read(orderCounterId)).last, 13);
+  assert.equal((await menu.read(orderCounterId)).last, 40);
   assert.equal((await settings.read(lockId)).orderId, order.jsonBody.order.id);
   assert.equal(await menu.read(lockId), undefined);
   assert.equal(order.jsonBody.order.creamer.name, 'Vanilla');

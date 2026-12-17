@@ -140,7 +140,7 @@ resource orders 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2
   }
 }
 
-// Catalog, current bean selection, and the order counter.
+// Catalog and current bean selection.
 resource menu 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
   parent: database
   name: menuContainerName
@@ -156,6 +156,7 @@ resource menu 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@202
   }
 }
 
+// Shop settings, active-order locks, and the daily order counter.
 resource settings 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
   parent: database
   name: settingsContainerName
