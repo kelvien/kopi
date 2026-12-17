@@ -10,6 +10,10 @@ phone input. `/start/` opens covered by the coffee overlay so a returning
 customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
 redirect to `/`.
+On a touch screen, pull down from the top of `/` until the turning squirrel says
+**Release to refresh**, then let go to restart the order page. A shorter pull
+leaves the page as it was. The indicator says **Refreshing...** while the page
+reloads, and reduced-motion mode keeps the squirrel still.
 While the API checks the number, a full-screen latte wave with a waving white
 foam layer directly on the coffee fills halfway with "Something is brewing",
 held for at least an extra second so it can be read. The message rides up with

@@ -223,6 +223,46 @@ body:has(.page-actions) :is(.app-shell__main, .manage-page) {
   min-height: 0;
 }
 
+html:has(.order-page) {
+  overscroll-behavior-y: none;
+}
+
+.pull-to-refresh {
+  position: fixed;
+  inset: env(safe-area-inset-top, 0px) 0 auto;
+  z-index: 102;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.pull-to-refresh__badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 6px;
+  border-radius: 999px;
+  background: var(--mantine-color-body);
+  box-shadow: var(--mantine-shadow-md);
+  font-size: var(--mantine-font-size-sm);
+  transform: translateY(var(--pull-offset));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pull-to-refresh__badge img {
+    transform: rotate(var(--pull-turn));
+  }
+
+  .pull-to-refresh__badge[data-refreshing='true'] img {
+    animation: pull-to-refresh-spin 800ms linear infinite;
+  }
+}
+
+@keyframes pull-to-refresh-spin {
+  from { transform: rotate(0turn); }
+  to { transform: rotate(1turn); }
+}
+
 .order-wordmark {
   align-self: flex-start;
   margin-block-start: var(--mantine-spacing-md);
