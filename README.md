@@ -743,6 +743,55 @@ the bean line is not baked into the HTML, and referenced assets exist.
 Use `npm run preview` to serve the generated `out/` directory locally. Do not
 use `next start` for this static export.
 
+## Year-in-review stats
+
+The orders change feed keeps one internal `customer-stats:<phone>:<year>`
+document per customer and New York order year in Cosmos `menu`. It tracks
+picked-up and cancelled orders; reopening an order removes its entry.
+Creamer and bean display names come from the order when available. Legacy
+creamer IDs use the menu label at first projection, or the ID if no label
+can be resolved. Stats are not exposed by the public API or site.
+
+Calendar patterns use the order placement date and hour in `America/New_York`,
+even if pickup crosses midnight or New Year's. Preferences and activity
+count pickups only. Weekly streaks start on Monday, gaps count calendar days
+between pickup-order dates, and wait time runs from placement to the last
+ready transition. A cancelled order counts only toward cancellations.
+Shop ranking includes customers with at least one pickup. Ties share a rank
+and percentile (the percentage of pickup customers with the same or fewer
+cups); the top 10% cutoff rounds up and includes all customers tied at it.
+
+Deploy the infrastructure and API before backfilling. From `api/`, set
+`COSMOS_ENDPOINT`, `COSMOS_DATABASE`, `COSMOS_CONTAINER`, and
+`COSMOS_MENU_CONTAINER` for the intended account. For Azure, sign in with an
+identity that can read `orders` and read/write `menu` through Cosmos data-plane
+roles. Then run:
+
+```sh
+node scripts/backfill-customer-stats.js
+node scripts/finalize-year-stats.js 2025
+```
+
+Backfill scans retained orders and is safe to rerun after feed failures. It
+cannot recover orders that expired before order TTL was disabled; hard deletes
+are not delivered by the latest-version feed. Run finalization in early
+January for the previous year, after backfill and the change feed have caught
+up. It freezes each customer's `summary`, including comparison with the prior
+year when available, and writes `shop-stats:<year>` with totals, the most
+popular drink, and a ranking breakdown by cup count. Late corrections still
+update live entries; explicitly rerun finalization to refresh frozen results.
+If a run stops partway through, rerun it before using that year's results.
+
+The default local emulator setup does not register the trigger. To run the
+scripts locally, point them at a seeded emulator database using
+`AZURE_FUNCTIONS_ENVIRONMENT=Development`, `KOPI_COSMOS_EMULATOR=true`, a blank
+`COSMOS_ENDPOINT`, and the database and container settings above.
+
+**Privacy:** Customer stats retain canonical phone numbers and order details
+indefinitely. Restrict Cosmos data access and handle any required deletion in
+both source orders and customer stats; backfill can recreate a stats record
+while its source orders still exist.
+
 ## Deploy to Azure
 
 `infra/main.bicep` creates:
@@ -751,12 +800,11 @@ use `next start` for this static export.
 - A Flex Consumption Function App (Node.js 22, 512 MB instances, up to 40
   instances) and its private host storage, including a private blob container
   for the deployed Functions package.
-- Serverless Cosmos DB for NoSQL with a `kopi` database containing an `orders`
-  container and a `menu` container, neither of which expires, both partitioned
-  by `/id`.
+- Serverless Cosmos DB for NoSQL with a `kopi` database containing `orders`,
+  `menu`, and change-feed `leases` containers, all partitioned by `/id`
+  with no default expiry.
 - A system-assigned Function identity with Cosmos data access scoped per
-  container: read/write on `orders` and `menu` (the admin page edits beans and
-  flavors and allowed phones).
+  container: read/write on `orders`, `menu`, and `leases`.
   Cosmos key authentication is disabled; no Cosmos key reaches the site.
 
 These are public-network services secured with TLS and Cosmos identity-based

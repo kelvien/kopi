@@ -154,6 +154,21 @@ resource menu 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@202
   }
 }
 
+resource leases 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
+  parent: database
+  name: 'leases'
+  properties: {
+    resource: {
+      id: 'leases'
+      partitionKey: {
+        paths: ['/id']
+        kind: 'Hash'
+        version: 2
+      }
+    }
+  }
+}
+
 // Flex Consumption: pay per use with a monthly free grant; replaces Linux Consumption (Y1).
 resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
   name: '${namePrefix}-plan-${suffix}'
@@ -214,6 +229,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         // Large enough for a resized coffee photo (photos.js maxPhotoBytes); other requests are small JSON.
         { name: 'FUNCTIONS_REQUEST_BODY_SIZE_LIMIT', value: '1048576' }
         { name: 'COSMOS_ENDPOINT', value: cosmos.properties.documentEndpoint }
+        { name: 'COSMOS__accountEndpoint', value: cosmos.properties.documentEndpoint }
         { name: 'COSMOS_DATABASE', value: databaseName }
         { name: 'COSMOS_CONTAINER', value: containerName }
         { name: 'COSMOS_MENU_CONTAINER', value: menuContainerName }
@@ -248,6 +264,16 @@ resource menuAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@20
     scope: '${cosmos.id}/dbs/${databaseName}/colls/${menuContainerName}'
   }
   dependsOn: [menu]
+}
+
+resource leasesAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
+  parent: cosmos
+  name: guid(cosmos.id, functionApp.id, 'leases-contributor')
+  properties: {
+    principalId: functionApp.identity.principalId
+    roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002'
+    scope: '${cosmos.id}/dbs/${databaseName}/colls/${leases.name}'
+  }
 }
 
 // Data Explorer needs an account-wide data role; Azure portal roles don't grant data access.
