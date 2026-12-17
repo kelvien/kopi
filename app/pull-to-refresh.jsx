@@ -30,7 +30,7 @@ export default function PullToRefresh({ pageRef }) {
       {(progress > 0 || refreshing) && (
         <div
           className="pull-to-refresh__badge"
-          style={{ '--pull-offset': `${progress * 24}px`, '--pull-turn': `${progress * 180}deg` }}
+          style={{ '--pull-offset': `${progress * 24}px`, '--pull-turn': `${progress * 360}deg` }}
           data-refreshing={refreshing}
         >
           <Image src="/favicon.png" alt="" width={28} height={28} unoptimized />
