@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Alert, Badge, Button, Card, Container, Group, Modal, Select, Stack, Tabs, Text, Textarea, TextInput, Title,
+  Alert, Badge, Button, Card, Container, Group, Modal, Radio, Select, Stack, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import {
   apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders,
@@ -24,6 +24,8 @@ import { adminOrderNotifications, orderNotificationSupport } from '../order-noti
 
 const maxNoteLength = 500;
 const maxCancelReasonLength = 200;
+const cancelReasonPresets = ['Ran out of coffee beans', 'Creamer is out', 'Machine is out'];
+const otherCancelReason = 'other';
 const orderTabs = {
   current: { label: 'Current order', statuses: ['received', 'preparing', 'ready'], empty: 'No current orders.' },
   past: { label: 'Past orders', statuses: ['picked-up', 'cancelled'], empty: 'No past orders yet.', newestFirst: true },
@@ -351,7 +353,9 @@ export default function AdminApp() {
   const loadRevision = useRef(0);
   const [tab, setTab] = useState('current');
   const [orderToCancel, setOrderToCancel] = useState(null);
+  const [cancelPreset, setCancelPreset] = useState('');
   const [cancelReason, setCancelReason] = useState('');
+  const chosenCancelReason = cancelPreset === otherCancelReason ? cancelReason.trim() : cancelPreset;
   const [photoAction, setPhotoAction] = useState(null);
   const [preparingOrderId, setPreparingOrderId] = useState(null);
   const [grindDialog, setGrindDialog] = useState(null);
@@ -457,7 +461,7 @@ export default function AdminApp() {
   function confirmCancellation() {
     if (!orderToCancel) return;
     const { id, status } = orderToCancel;
-    const reason = cancelReason.trim();
+    const reason = chosenCancelReason;
     setOrderToCancel(null);
     saveOrder(id, () => updateAdminOrderStatus(admin, id, 'cancelled', status, { reason }));
   }
@@ -668,6 +672,7 @@ export default function AdminApp() {
                                 disabled={saving[order.id]}
                                 onClick={() => {
                                   if (action.status === 'cancelled') {
+                                    setCancelPreset('');
                                     setCancelReason('');
                                     setOrderToCancel(order);
                                   }
@@ -712,19 +717,34 @@ export default function AdminApp() {
         title="Cancel this order?"
         onClose={() => setOrderToCancel(null)}
         onConfirm={confirmCancellation}
-        confirmDisabled={!cancelReason.trim()}
+        confirmDisabled={!chosenCancelReason}
         details={(
-          <Textarea
-            label="Reason"
-            description="Sent to the customer, who can then order something else."
-            placeholder="e.g. We're out of oat milk."
-            required
-            autosize
-            minRows={2}
-            maxLength={maxCancelReasonLength}
-            value={cancelReason}
-            onChange={(event) => setCancelReason(event.currentTarget.value)}
-          />
+          <Stack gap="xs">
+            <Radio.Group
+              label="Reason"
+              description="Sent to the customer, who can then order something else."
+              required
+              value={cancelPreset}
+              onChange={setCancelPreset}
+            >
+              <Stack gap="xs" mt="xs">
+                {cancelReasonPresets.map((preset) => <Radio key={preset} value={preset} label={preset} />)}
+                <Radio value={otherCancelReason} label="Other…" />
+              </Stack>
+            </Radio.Group>
+            {cancelPreset === otherCancelReason && (
+              <Textarea
+                aria-label="Other reason"
+                placeholder="e.g. We're closing early today."
+                autosize
+                minRows={2}
+                maxLength={maxCancelReasonLength}
+                value={cancelReason}
+                onChange={(event) => setCancelReason(event.currentTarget.value)}
+                autoFocus
+              />
+            )}
+          </Stack>
         )}
       >
         {orderToCancel && `Cancel ${orderToCancel.number ? `order ${orderToCancel.number}` : 'the order'} for ${orderToCancel.name}?`}
