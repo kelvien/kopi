@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { findCustomer } from '../src/allowed-phones.js';
 import { getCurrentBeans, loadOrderBeans } from '../src/beans.js';
 import {
-  addPhone, createBean, getMenu, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
+  addPhone, createBean, getMenu, removeHalfCaffBlend, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
   setBeanGrindSize,
 } from '../src/menu-admin.js';
 import { memoryRepositories } from './memory-repositories.js';
@@ -260,4 +260,18 @@ test('half-caff blends set a grind size for each caffeinated and decaf pair', as
   assert.equal((await setHalfCaffBlend({ ...blend, decafBeanId: 'current-beans' }, menu)).status, 404);
   assert.equal((await setHalfCaffBlend({ ...blend, initialGrindSize: 'x'.repeat(41) }, menu)).status, 400);
   assert.equal((await setHalfCaffBlend({ grindSize: 1 }, menu)).status, 400);
+});
+
+test('removes a half-caff blend and its saved grind settings', async () => {
+  const menu = menuRepository();
+  const blend = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf', initialGrindSize: 13 };
+  await setHalfCaffBlend(blend, menu);
+
+  assert.equal((await removeHalfCaffBlend(null, blend.decafBeanId, menu)).status, 400);
+  assert.equal((await removeHalfCaffBlend('missing', blend.decafBeanId, menu)).status, 404);
+  const removed = await removeHalfCaffBlend(blend.caffeinatedBeanId, blend.decafBeanId, menu);
+  assert.equal(removed.status, 200);
+  assert.deepEqual((await getMenu(menu)).jsonBody.blends, []);
+  assert.equal((await loadOrderBeans(menu, 1)).halfCaffBlend.initialGrindSize, null);
+  assert.equal((await removeHalfCaffBlend(blend.caffeinatedBeanId, blend.decafBeanId, menu)).status, 404);
 });

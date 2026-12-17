@@ -12,7 +12,7 @@ import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.
 import { originalGrinder, setGrinderProfile } from './grinders.js';
 import { getShopStatus, updateShopSettings } from './shop.js';
 import {
-  addPhone, createBean, createCreamer, getMenu, removePhone, setCreamerAvailability, setCurrentBean, setHalfCaffBlend,
+  addPhone, createBean, createCreamer, getMenu, removeHalfCaffBlend, removePhone, setCreamerAvailability, setCurrentBean, setHalfCaffBlend,
   setBeanGrindSize, updateBean, updateCreamer, updatePhone,
 } from './menu-admin.js';
 import {
@@ -784,6 +784,15 @@ app.http('manageHalfCaffBlend', {
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((_request, body) => setHalfCaffBlend(body, repository('COSMOS_MENU_CONTAINER')))),
+});
+
+app.http('removeManageHalfCaffBlend', {
+  route: 'manage/half-caff-blends/{caffeinatedBeanId}/{decafBeanId}',
+  methods: ['DELETE'],
+  authLevel: 'anonymous',
+  handler: adminHandler((request) => (
+    removeHalfCaffBlend(request.params.caffeinatedBeanId, request.params.decafBeanId, repository('COSMOS_MENU_CONTAINER'))
+  )),
 });
 
 app.http('managePhones', {

@@ -186,6 +186,13 @@ export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanI
   return (await sendAdminJson(admin, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, initialGrindSize, grinderId })).blend;
 }
 
+export function removeAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId) {
+  return request(`/manage/half-caff-blends/${encodeURIComponent(caffeinatedBeanId)}/${encodeURIComponent(decafBeanId)}`, {
+    method: 'DELETE',
+    headers: adminHeaders(admin),
+  });
+}
+
 export function fetchAdminMenu(admin, signal) {
   return request('/manage/menu', { headers: adminHeaders(admin), signal });
 }
