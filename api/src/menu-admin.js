@@ -1,11 +1,11 @@
 import { allowedPhonesId, normalizePhone } from './allowed-phones.js';
 import { orderCounterId } from './orders.js';
-import { creamerType, publicCreamer } from './creamers.js';
+import { creamerType } from './creamers.js';
 import { isBeanColor } from './bean-colors.js';
 import { readShopSettings, shopStatusId } from './shop.js';
 import { originalGrinder, readGrinders, resolveGrinder, unknownGrinder } from './grinders.js';
 import {
-  beanCaffeine, beanCaffeineTypes, beanCountry, beanInitialGrindSize, beanSubtext, beanType, blendId, blendInitialGrindSize,
+  archivedBeanIds, beanCaffeine, beanCaffeineTypes, beanCountry, beanInitialGrindSize, beanSubtext, beanType, blendId, blendInitialGrindSize,
   blendType, currentBeanId, currentBeanIds, legacyGrindKeys, maxBeanCountryLength, maxSubtextLength, maxSubtextItems,
 } from './beans.js';
 
@@ -33,6 +33,17 @@ function adminBean(document, grinderId) {
     // null until an admin chooses the type; until then the bean counts as caffeinated.
     caffeine: beanCaffeineTypes.includes(document.caffeine) ? document.caffeine : null,
     initialGrindSize: beanInitialGrindSize(document, grinderId),
+  };
+}
+
+function adminCreamer(document) {
+  const archived = document.archived === true;
+  return {
+    id: document.id,
+    flavor: document.flavor ?? '',
+    manufacturer: document.manufacturer ?? '',
+    available: !archived && document.available === true,
+    archived,
   };
 }
 
@@ -116,6 +127,7 @@ const adminBlend = (document, grinderId) => ({
   caffeinatedBeanId: document.caffeinatedBeanId,
   decafBeanId: document.decafBeanId,
   initialGrindSize: blendInitialGrindSize(document, grinderId),
+  archived: document.archived === true,
 });
 
 // Sets the initial grind size for one caffeinated + decaf pair.
@@ -137,6 +149,9 @@ export async function setHalfCaffBlend(body, repository, settings) {
   if (!grinder) return unknownGrinder;
   const id = blendId(caffeinated.id, decaf.id);
   const existing = await repository.read(id);
+  if (existing?.type === blendType && existing.archived === true) {
+    return { status: 409, jsonBody: { error: 'Restore this blend before editing it.' } };
+  }
   const blend = withInitialGrind({
     ...existing, id, type: blendType, caffeinatedBeanId: caffeinated.id, decafBeanId: decaf.id,
   }, grinder.id, initialGrindSize);
@@ -144,10 +159,30 @@ export async function setHalfCaffBlend(body, repository, settings) {
     if (existing) await repository.replace(blend, existing._etag);
     else await repository.create(blend);
   } catch (saveError) {
-    if (saveError.code === 409 || saveError.code === 412) return conflict;
+    if (saveError.code === 404 || saveError.code === 409 || saveError.code === 412) return conflict;
     throw saveError;
   }
   return { status: 200, jsonBody: { blend: adminBlend(blend, grinder.id) } };
+}
+
+export async function setHalfCaffBlendArchived(caffeinatedBeanId, decafBeanId, body, repository) {
+  if (typeof caffeinatedBeanId !== 'string' || typeof decafBeanId !== 'string') {
+    return { status: 400, jsonBody: { error: 'Choose a caffeinated and a decaf bean.' } };
+  }
+  const archived = body?.archived;
+  if (typeof archived !== 'boolean') return { status: 400, jsonBody: { error: 'Archived must be true or false.' } };
+  const id = blendId(caffeinatedBeanId, decafBeanId);
+  const existing = await repository.read(id);
+  if (existing?.type !== blendType) return { status: 404, jsonBody: { error: 'Half-caff blend not found.' } };
+  if ((existing.archived === true) !== archived) {
+    try {
+      await repository.replace({ ...existing, archived }, existing._etag);
+    } catch (saveError) {
+      if (saveError.code === 404 || saveError.code === 412) return conflict;
+      throw saveError;
+    }
+  }
+  return { status: 200, jsonBody: { archived } };
 }
 
 export async function removeHalfCaffBlend(caffeinatedBeanId, decafBeanId, repository) {
@@ -182,11 +217,11 @@ export async function getMenu(repository, settings) {
       beans: beans.map((bean) => adminBean(bean, grinders.activeGrinderId)).sort((a, b) => a.name.localeCompare(b.name)),
       blends: blends.map((blend) => adminBlend(blend, grinders.activeGrinderId)),
       currentBeanIds: currentBeanIds(pointer),
+      archivedBeanIds: archivedBeanIds(pointer),
       ...grinders,
       phones: adminPhones(phones),
       shop,
-      flavors: flavors.map((document) => ({ id: document.id,
-        flavor: document.flavor ?? '', manufacturer: document.manufacturer ?? '', available: document.available === true }))
+      flavors: flavors.map(adminCreamer)
         .sort((a, b) => a.flavor.localeCompare(b.flavor) || a.manufacturer.localeCompare(b.manufacturer)),
     },
   };
@@ -215,34 +250,45 @@ export async function createCreamer(body, repository) {
     if (createError.code === 409) return { status: 409, jsonBody: { error: 'This creamer flavor and manufacturer already exist.' } };
     throw createError;
   }
-  return { status: 201, jsonBody: { flavor: { ...publicCreamer(document), available: document.available } } };
+  return { status: 201, jsonBody: { flavor: adminCreamer(document) } };
 }
 
 export async function updateCreamer(id, body, repository) {
   const existing = typeof id === 'string' ? await repository.read(id) : undefined;
   if (existing?.type !== creamerType) return { status: 404, jsonBody: { error: 'Creamer flavor not found.' } };
+  if (existing.archived === true) return { status: 409, jsonBody: { error: 'Restore this flavor before editing it.' } };
   const { creamer, error } = validateCreamer(body);
   if (error) return { status: 400, jsonBody: { error } };
   return saveCreamer(existing, creamer, repository);
 }
 
-async function saveCreamer(existing, creamer, repository) {
+async function saveCreamer(existing, changes, repository) {
+  const updated = { ...existing, ...changes };
   try {
-    await repository.replace({ id: existing.id, type: creamerType, ...creamer }, existing._etag);
+    await repository.replace(updated, existing._etag);
   } catch (saveError) {
     if (saveError.code === 412 || saveError.code === 404) return conflict;
     throw saveError;
   }
-  return { status: 200, jsonBody: { flavor: { id: existing.id, ...creamer } } };
+  return { status: 200, jsonBody: { flavor: adminCreamer(updated) } };
 }
 
 export async function setCreamerAvailability(id, body, repository) {
   if (typeof body?.available !== 'boolean') return { status: 400, jsonBody: { error: 'Availability must be true or false.' } };
   const existing = typeof id === 'string' ? await repository.read(id) : undefined;
   if (existing?.type !== creamerType) return { status: 404, jsonBody: { error: 'Creamer flavor not found.' } };
+  if (existing.archived === true) return { status: 409, jsonBody: { error: 'Restore this flavor before changing availability.' } };
   const { creamer, error } = validateCreamer({ ...existing, available: body.available });
   if (error) return { status: 400, jsonBody: { error } };
   return saveCreamer(existing, creamer, repository);
+}
+
+export async function setCreamerArchived(id, body, repository) {
+  if (typeof body?.archived !== 'boolean') return { status: 400, jsonBody: { error: 'Archived must be true or false.' } };
+  const existing = typeof id === 'string' ? await repository.read(id) : undefined;
+  if (existing?.type !== creamerType) return { status: 404, jsonBody: { error: 'Creamer flavor not found.' } };
+  if ((existing.archived === true) === body.archived) return { status: 200, jsonBody: { flavor: adminCreamer(existing) } };
+  return saveCreamer(existing, { archived: body.archived, available: false }, repository);
 }
 
 export async function createBean(body, repository, settings) {
@@ -309,6 +355,40 @@ async function saveBeanGrind(repository, existing, document, grinderId, size) {
   return { status: 200, jsonBody: { bean: adminBean(updated, grinderId) } };
 }
 
+// Archive membership and menu selection live in the same item so they change together.
+async function saveBeanMenu(repository, pointer, ids, archivedIds) {
+  const document = {
+    id: currentBeanId,
+    caffeinatedBeanIds: ids.caffeinated,
+    decafBeanIds: ids.decaf,
+    archivedBeanIds: archivedIds,
+  };
+  try {
+    if (pointer) await repository.replace(document, pointer._etag);
+    else await repository.create(document);
+  } catch (error) {
+    if (error.code === 404 || error.code === 409 || error.code === 412) return false;
+    throw error;
+  }
+  return true;
+}
+
+export async function setBeanArchived(id, body, repository) {
+  const archived = body?.archived;
+  if (typeof archived !== 'boolean') return { status: 400, jsonBody: { error: 'Archived must be true or false.' } };
+  const bean = typeof id === 'string' && !reservedIds.has(id) ? await repository.read(id) : undefined;
+  if (bean?.type !== beanType) return { status: 404, jsonBody: { error: 'Bean not found.' } };
+  const pointer = await repository.read(currentBeanId);
+  const ids = currentBeanIds(pointer);
+  let archivedIds = archivedBeanIds(pointer);
+  if (archivedIds.includes(id) !== archived) {
+    archivedIds = archived ? [...archivedIds, id] : archivedIds.filter((archivedId) => archivedId !== id);
+    for (const type of beanCaffeineTypes) ids[type] = ids[type].filter((beanId) => beanId !== id);
+    if (!(await saveBeanMenu(repository, pointer, ids, archivedIds))) return conflict;
+  }
+  return { status: 200, jsonBody: { currentBeanIds: ids, archivedBeanIds: archivedIds } };
+}
+
 // Adds or removes one bean from its type's current menu. The old request shape
 // still replaces that type's menu with one bean (or clears it when beanId is null).
 export async function setCurrentBean(body, repository) {
@@ -333,7 +413,12 @@ export async function setCurrentBean(body, repository) {
   if (typeof body.selected === 'boolean' && beanId === null) {
     return { status: 400, jsonBody: { error: 'Choose a bean to add or remove.' } };
   }
-  const ids = currentBeanIds(await repository.read(currentBeanId));
+  const pointer = await repository.read(currentBeanId);
+  const ids = currentBeanIds(pointer);
+  const archivedIds = archivedBeanIds(pointer);
+  if (body.selected !== false && archivedIds.includes(beanId)) {
+    return { status: 409, jsonBody: { error: 'Restore this bean before adding it to the menu.' } };
+  }
   if (typeof body.selected === 'boolean') {
     ids[caffeine] = body.selected
       ? [...new Set([...ids[caffeine], beanId])]
@@ -341,11 +426,7 @@ export async function setCurrentBean(body, repository) {
   } else {
     ids[caffeine] = beanId ? [beanId] : [];
   }
-  await repository.upsert({
-    id: currentBeanId,
-    caffeinatedBeanIds: ids.caffeinated,
-    decafBeanIds: ids.decaf,
-  });
+  if (!(await saveBeanMenu(repository, pointer, ids, archivedIds))) return conflict;
   return { status: 200, jsonBody: { currentBeanIds: ids } };
 }
 

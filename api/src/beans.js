@@ -26,21 +26,25 @@ export const blendInitialGrindSize = (document, grinderId = originalGrinder.id) 
 // Indexed by order caffeine level: 0 decaf, 1 half caff, 2 full caff.
 const beanTypesForLevel = [['decaf'], ['caffeinated', 'decaf'], ['caffeinated']];
 
-// "current-beans" points at any number of beans of each type. Older pointers
-// with one ID per type (or the original "beanId") remain readable.
+function cleanBeanIds(value) {
+  const values = Array.isArray(value) ? value : [value];
+  return [...new Set(values
+    .filter((id) => typeof id === 'string')
+    .map((id) => id.trim())
+    .filter((id) => id && id !== currentBeanId))];
+}
+
+export const archivedBeanIds = (pointer) => cleanBeanIds(pointer?.archivedBeanIds);
+
+// Older pointers with one ID per type (or the original "beanId") remain readable.
 export function currentBeanIds(pointer) {
-  const clean = (value) => {
-    const values = Array.isArray(value) ? value : [value];
-    return [...new Set(values
-      .filter((id) => typeof id === 'string')
-      .map((id) => id.trim())
-      .filter((id) => id && id !== currentBeanId))];
-  };
+  const archived = new Set(archivedBeanIds(pointer));
+  const active = (value) => cleanBeanIds(value).filter((id) => !archived.has(id));
   return {
-    caffeinated: clean(pointer?.caffeinatedBeanIds !== undefined
+    caffeinated: active(pointer?.caffeinatedBeanIds !== undefined
       ? pointer.caffeinatedBeanIds
       : pointer?.caffeinatedBeanId !== undefined ? pointer.caffeinatedBeanId : pointer?.beanId),
-    decaf: clean(pointer?.decafBeanIds !== undefined ? pointer.decafBeanIds : pointer?.decafBeanId),
+    decaf: active(pointer?.decafBeanIds !== undefined ? pointer.decafBeanIds : pointer?.decafBeanId),
   };
 }
 
@@ -153,6 +157,7 @@ export async function loadOrderBeans(repository, caffeine, selectedIds = {}) {
   const blend = caffeinated && decaf
     ? await repository.read(blendId(caffeinated.id, decaf.id))
     : undefined;
+  if (blend?.type === blendType && blend.archived === true) return null;
   return { beans, halfCaffBlend: orderHalfCaffBlend({ caffeinated, decaf }, blend) };
 }
 
@@ -166,7 +171,7 @@ export async function getCurrentBeans(repository) {
     current[type].filter((bean) => publicBean(bean)),
   ]));
   const savedBlendPairs = new Set(savedBlends
-    .filter((blend) => blend?.type === blendType)
+    .filter((blend) => blend?.type === blendType && blend.archived !== true)
     .map((blend) => JSON.stringify([blend.caffeinatedBeanId, blend.decafBeanId])));
   return {
     status: 200,

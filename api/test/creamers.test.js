@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getAvailableCreamers, loadOrderCreamer, publicOrderCreamer } from '../src/creamers.js';
-import { createCreamer, getMenu, setCreamerAvailability, updateCreamer } from '../src/menu-admin.js';
+import { createCreamer, getMenu, setCreamerArchived, setCreamerAvailability, updateCreamer } from '../src/menu-admin.js';
 import { businessDate, createOrder, listActiveOrders, orderCounterId, publicCustomerOrder } from '../src/orders.js';
 import { adminOrder } from '../src/admin.js';
 import { memoryRepositories, samplePhone } from './memory-repositories.js';
@@ -13,7 +13,9 @@ test('admins add, edit and independently mark multiple creamer flavors available
   const first = await createCreamer(draft, menu);
   assert.equal(first.status, 201);
   const flavor = first.jsonBody.flavor;
-  assert.deepEqual(flavor, { id: 'creamer--vanilla--test-creamery', flavor: 'Vanilla', manufacturer: 'Test Creamery', available: true });
+  assert.deepEqual(flavor, {
+    id: 'creamer--vanilla--test-creamery', flavor: 'Vanilla', manufacturer: 'Test Creamery', available: true, archived: false,
+  });
   assert.equal((await createCreamer(draft, menu)).status, 409);
   const second = (await createCreamer({ ...draft, manufacturer: 'Another Creamery' }, menu)).jsonBody.flavor;
   assert.equal((await getAvailableCreamers(menu)).jsonBody.flavors.length, 2);
@@ -51,6 +53,7 @@ test('unavailable and malformed records do not appear in public options or pass 
   for (const document of [
     { id: 'missing-name', type: 'creamerFlavor', available: true, manufacturer: 'Test' },
     { id: 'unavailable', type: 'creamerFlavor', flavor: 'Vanilla', manufacturer: 'Test', available: false },
+    { id: 'archived', type: 'creamerFlavor', flavor: 'Vanilla', manufacturer: 'Test', available: true, archived: true },
     { id: 'wrong-type', type: 'bean', flavor: 'Vanilla', manufacturer: 'Test', available: true },
     { id: 'Bad/ID', type: 'creamerFlavor', flavor: 'Vanilla', manufacturer: 'Test', available: true },
   ]) {
@@ -58,6 +61,28 @@ test('unavailable and malformed records do not appear in public options or pass 
     assert.equal(await loadOrderCreamer(menu, document.id), null);
   }
   assert.deepEqual((await getAvailableCreamers(menu)).jsonBody.flavors, []);
+});
+
+test('archiving keeps a flavor recoverable but prevents selection and availability edits until restored', async () => {
+  const { menu } = memoryRepositories();
+  const { flavor } = (await createCreamer(draft, menu)).jsonBody;
+  assert.equal((await setCreamerArchived(flavor.id, { archived: null }, menu)).status, 400);
+  assert.equal((await setCreamerArchived('local-test-bean', { archived: true }, menu)).status, 404);
+
+  assert.deepEqual((await setCreamerArchived(flavor.id, { archived: true }, menu)).jsonBody.flavor, {
+    ...flavor, available: false, archived: true,
+  });
+  assert.deepEqual((await getMenu(menu, menu)).jsonBody.flavors, [{ ...flavor, available: false, archived: true }]);
+  assert.deepEqual((await getAvailableCreamers(menu)).jsonBody.flavors, []);
+  assert.equal(await loadOrderCreamer(menu, flavor.id), null);
+  assert.equal((await setCreamerAvailability(flavor.id, { available: true }, menu)).status, 409);
+  assert.equal((await updateCreamer(flavor.id, draft, menu)).status, 409);
+
+  assert.deepEqual((await setCreamerArchived(flavor.id, { archived: false }, menu)).jsonBody.flavor, { ...flavor, available: false });
+  assert.equal(await loadOrderCreamer(menu, flavor.id), null);
+  await setCreamerAvailability(flavor.id, { available: true }, menu);
+  await setCreamerArchived(flavor.id, { archived: false }, menu);
+  assert.equal((await loadOrderCreamer(menu, flavor.id)).name, 'Vanilla');
 });
 
 test('conditional admin writes report conflicts and unexpected Cosmos failures propagate', async () => {
@@ -199,7 +224,21 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
   assert.equal(await menu.read('settings:grinder'), undefined);
   const bean = await call('manage/beans', { name: 'New bean', caffeine: 'caffeinated', grinderId, initialGrindSize: 17 });
   assert.equal(bean.status, 201);
-  assert.equal((await menu.read(bean.jsonBody.bean.id)).initialGrinds[grinderId], 17);
+  const beanId = bean.jsonBody.bean.id;
+  assert.equal((await menu.read(beanId)).initialGrinds[grinderId], 17);
+  for (const route of ['manage/beans/{id}/archive', 'manage/flavors/{id}/archive']) {
+    assert.equal((await handlers.get(route)({ headers: new Headers() }, context)).status, 401);
+  }
+  assert.deepEqual((await call('manage/beans/{id}/archive', { archived: true }, beanId)).jsonBody.archivedBeanIds, [beanId]);
+  const blendPair = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf' };
+  assert.equal((await call('manage/half-caff-blends', { ...blendPair, initialGrindSize: 13 })).status, 200);
+  const blendArchive = handlers.get('manage/half-caff-blends/{caffeinatedBeanId}/{decafBeanId}/archive');
+  assert.equal((await blendArchive({ headers: new Headers() }, context)).status, 401);
+  const archiveBlend = (archived) => blendArchive({ ...request({ archived }), params: blendPair }, context);
+  assert.deepEqual((await archiveBlend(true)).jsonBody, { archived: true });
+  assert.deepEqual((await call('beans')).jsonBody.blends, []);
+  assert.deepEqual((await archiveBlend(false)).jsonBody, { archived: false });
+  assert.deepEqual((await call('beans')).jsonBody.blends, [blendPair]);
   const orderBody = {
     requestId: '01234567-89ab-4cde-8f01-23456789abcd', coffee: 'latte', caffeine: 2, phone: samplePhone,
     creamer: { flavor: id, amount: 50 },
@@ -239,6 +278,7 @@ test('HTTP menu routes use Cosmos, enforce admin auth, and stop orders when the 
   assert.equal(closedOrder.jsonBody.error, 'Closed for now. Back brewing soon.');
   assert.equal((await call('manage/flavors/{id}', { ...draft, flavor: 'Caramel' }, id)).status, 200);
   assert.equal((await call('manage/flavors/{id}/availability', { available: false }, id)).status, 200);
+  assert.equal((await call('manage/flavors/{id}/archive', { archived: true }, id)).jsonBody.flavor.archived, true);
   assert.deepEqual((await call('flavors')).jsonBody.flavors, []);
   failQuery = true;
   assert.equal((await call('flavors')).status, 503);
