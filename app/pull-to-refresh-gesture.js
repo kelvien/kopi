@@ -1,5 +1,5 @@
 const dragSlop = 8;
-const refreshDistance = 96;
+const refreshDistance = 160;
 
 export function bindPullToRefresh(page, onProgress, onRefresh) {
   const view = page.ownerDocument.defaultView;
