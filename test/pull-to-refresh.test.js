@@ -21,21 +21,21 @@ function setup(scrollY = 0) {
 test('tracks pull progress and refreshes once only after a full pull is released', () => {
   const page = setup();
   page.touch('start');
-  assert.equal(page.touch('move', 0, 48), true);
+  assert.equal(page.touch('move', 0, 80), true);
   assert.deepEqual(page.progress, [0.5]);
-  page.touch('move', 0, 96);
+  page.touch('move', 0, 160);
   assert.equal(page.refreshes, 0);
   page.touch('end');
   assert.equal(page.refreshes, 1);
   page.touch('start');
-  page.touch('move', 0, 120);
+  page.touch('move', 0, 200);
   page.touch('end');
   assert.equal(page.refreshes, 1);
 });
 
 test('does not refresh on a short, reversed, or cancelled pull', () => {
   const page = setup();
-  for (const [distances, end] of [[[95], 'end'], [[120, 40], 'end'], [[120], 'cancel']]) {
+  for (const [distances, end] of [[[159], 'end'], [[200, 40], 'end'], [[200], 'cancel']]) {
     page.touch('start');
     for (const distance of distances) page.touch('move', 0, distance);
     page.touch(end);
