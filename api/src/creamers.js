@@ -2,7 +2,7 @@ export const creamerType = 'creamerFlavor';
 export const isCreamerId = (id) => typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,139}$/.test(id);
 
 export function publicCreamer(document) {
-  if (document?.type !== creamerType || !isCreamerId(document.id)
+  if (document?.type !== creamerType || document.archived === true || !isCreamerId(document.id)
     || typeof document.flavor !== 'string' || !document.flavor.trim() || document.flavor.length > 120
     || typeof document.manufacturer !== 'string' || !document.manufacturer.trim() || document.manufacturer.length > 120) return null;
   return { id: document.id, flavor: document.flavor.trim(), manufacturer: document.manufacturer.trim() };

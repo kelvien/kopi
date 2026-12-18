@@ -173,7 +173,10 @@ white backgrounds for launcher masking. The notification icon is `kopi-192.png`.
 
 The **Flavors** tab on `/manage/` adds and edits **Creamer flavor** and
 **Manufacturer**, with an **Available** switch for each record. Multiple flavors
-can be available at once. Customer options load from Cosmos at runtime and show
+can be available at once. Turning off availability or archiving a flavor asks
+for confirmation and warns if no flavors will remain. **Archive** keeps the
+record in **Archived flavors**. **Restore** returns it to the regular list,
+with **Available** still off. Customer options load from Cosmos at runtime and show
 `Flavor (Manufacturer)`. The only available flavor is selected automatically
 when the customer chooses **Make it sweet?**; with multiple flavors, they must
 choose one. With none available, creamer is disabled but unsweetened orders still
@@ -193,8 +196,8 @@ Flavors share the existing Cosmos `menu` container (no infrastructure changes):
 
 Both text fields are required and limited to 120 trimmed characters. Admin-created
 IDs use both names; edits keep the ID stable. For manually added records, use a
-lowercase letter/digit/hyphen ID up to 140 characters. Only records with
-`"available": true` can be ordered; the API checks again on submission and saves
+lowercase letter/digit/hyphen ID up to 140 characters. Only unarchived records
+with `"available": true` can be ordered; the API checks again on submission and saves
 the flavor name and manufacturer on the order. Later edits or availability changes
 do not alter that snapshot, and retries return the saved order even if its flavor
 is now unavailable. Existing orders with the old flavor IDs remain readable.
@@ -214,7 +217,11 @@ choose a pair from all current caffeinated and decaf combinations. Subtext
 The easiest way to manage beans is the **Menu** tab on the
 [admin page](#admin-page): add a bean, choose its type, edit its name, country, card color, link,
 subtext, and grind sizes, and use **Add to menu** to put it on the menu for its type
-(caffeinated or decaf), or **Take off menu** to remove it. The admin page
+(caffeinated or decaf), or **Take off menu** to hide it. Confirmations appear
+before taking a bean off the menu or archiving it, with a warning if it is the
+last listed bean of its type. **Archive** also moves it out of the regular
+admin list without deleting its record, saved blends, or grind history.
+Use **Restore** under **Archived beans**, then **Add to menu** to list it again. The admin page
 creates each bean's `id` from its name. You can also add one item per bean in
 Data Explorer, with `"type": "bean"`, a `caffeine` type, and an `id` of your
 choice:
@@ -252,7 +259,8 @@ of bean IDs for each type, or use an empty list to leave that type off the menu:
 
 To switch beans without the admin page, open the Cosmos DB account in the Azure
 portal, go to **Data Explorer > kopi > menu > Items**, and edit
-`current-beans`; keep old bean items so you can switch back. `url` is optional;
+`current-beans`; keep old bean items so you can switch back. Preserve its
+`archivedBeanIds` list when editing the current selection. `url` is optional;
 only `https://` links are shown, and they open in a new tab. Other values
 display the name without a link. Names are limited to 120 characters. Visitors
 see the change within about a minute; no deployment is needed. A current bean that is missing, isn't
@@ -277,9 +285,12 @@ the form selects it for you.
 Blend creation requires at least one explicitly caffeinated bean and one
 explicitly decaf bean; beans marked **Choose a type** aren't eligible until
 their type is assigned.
-Saved blends are listed with the current pair first and can be edited. If
-today's pair has no blend, it has no initial grind size. Blends are saved in
-the menu container as:
+Saved blends are listed with current pairs first and can be edited. **Archive**
+asks for confirmation before hiding a blend from customers and warns if no
+half-caff blends will remain. It keeps the initial grind sizes for every
+grinder. Use **Restore** under **Archived half-caff blends** to make the blend
+available again if both beans are on the menu. Blends are saved in the menu
+container as:
 
 ```json
 {
@@ -1104,6 +1115,10 @@ It returns `{ order }` without changing the order status, shot time, or menu set
 `PUT /api/manage/half-caff-blends` with
 `{ "caffeinatedBeanId": "peru-medium", "decafBeanId": "swiss-water-decaf", "initialGrindSize": 13 }`
 sets a pair's initial grind.
+`PUT /api/manage/half-caff-blends/{caffeinatedBeanId}/{decafBeanId}/archive`
+with `{ "archived": true }` archives the blend without changing its grind
+settings. Send `{ "archived": false }` to restore. The endpoint returns
+`{ archived }`, and the admin menu includes that flag on each blend.
 `PUT /api/manage/orders/{id}/half-caff-grind` with `{ "halfCaffGrindSize": 13 }`
 sets the order's grind without changing the menu blend
 (`null` clears it; non-half-caff orders return 400).
@@ -1114,7 +1129,7 @@ a saved bean return 400). Both grind endpoints accept numbers or text up to 40 c
 and can include `grinderId` to save the profile the barista used. They return 409
 if the order is cancelled. Ready, Picked up, and completed orders support
 corrections to size and profile without changing their shot rating or recorded time.
-`GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, phones, flavors, profiles, activeGrinderId }`.
+`GET /api/manage/menu` returns `{ beans, blends, currentBeanIds, archivedBeanIds, phones, flavors, profiles, activeGrinderId, shop }`.
 The starting sizes shown belong to `activeGrinderId`; `currentBeanIds` contains
 arrays of bean IDs for `caffeinated` and `decaf`.
 `POST /api/manage/beans` adds a bean and `PUT /api/manage/beans/{id}` replaces
@@ -1132,7 +1147,12 @@ initial setting without changing existing orders; send `caffeine` and
 starting size for that profile, and still accept the legacy `grindSize` field.
 `PUT /api/manage/current-bean` with
 `{ "caffeine": "decaf", "beanId": "...", "selected": true }` adds a bean to
-that type's menu; use `selected: false` to remove it. The older request shape
+that type's menu; use `selected: false` to remove it.
+`PUT /api/manage/beans/{id}/archive` with `{ "archived": true }` moves the
+bean ID out of the current selection and into `archivedBeanIds` on the
+`current-beans` item. Send `{ "archived": false }` to restore without making it
+current. The response includes both `currentBeanIds` and `archivedBeanIds`.
+The older `/api/manage/current-bean` request shape
 without `selected` still replaces that type's menu with the single bean, or
 clears the type when `beanId` is `null`. `POST /api/manage/phones` with
 `{ "phone": "+12345678900", "name": "Alex Doe", "isAdmin": false }` allows a
@@ -1147,7 +1167,10 @@ and admin status; omitting `isAdmin` preserves its current value. Both require
 `{ "flavor": "Vanilla", "manufacturer": "Example Creamery", "available": true }`;
 `PUT /api/manage/flavors/{id}` edits those fields, and
 `PUT /api/manage/flavors/{id}/availability` with `{ "available": false }` only
-changes availability. These return `{ flavor: { id, flavor, manufacturer, available } }`.
+changes availability. `PUT /api/manage/flavors/{id}/archive` with
+`{ "archived": true }` archives the flavor; `{ "archived": false }` restores
+it without making it available. These return
+`{ flavor: { id, flavor, manufacturer, available, archived } }`.
 Invalid fields return 400, missing records return 404, duplicate creates and
 concurrent writes return 409. They use the same admin authentication as beans.
 

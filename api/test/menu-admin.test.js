@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findCustomer } from '../src/allowed-phones.js';
 import { getCurrentBeans, loadOrderBeans } from '../src/beans.js';
+import { setGrinderProfile } from '../src/grinders.js';
 import {
   addPhone, createBean, getMenu as loadMenu, removeHalfCaffBlend, removePhone, setCurrentBean, setHalfCaffBlend, updateBean, updatePhone,
-  setBeanGrindSize,
+  setBeanArchived, setBeanGrindSize, setHalfCaffBlendArchived,
 } from '../src/menu-admin.js';
 import { memoryRepositories } from './memory-repositories.js';
 
@@ -153,6 +154,57 @@ test('adds and removes multiple current caffeinated and decaf beans separately',
   assert.equal((await updateBean('peru', { name: 'Peru', caffeine: 'decaf' }, menu)).status, 409);
 });
 
+test('archiving a bean hides it and its blends without losing grind settings or publishing it on restore', async () => {
+  const menu = menuRepository();
+  const id = 'local-test-bean';
+  const decafId = 'local-test-decaf';
+  const selection = { caffeine: 'caffeinated', beanId: id };
+  await setHalfCaffBlend({ caffeinatedBeanId: id, decafBeanId: decafId, initialGrindSize: 13 }, menu);
+  const before = await menu.read(id);
+
+  assert.equal((await setBeanArchived(id, { archived: 'true' }, menu)).status, 400);
+  assert.equal((await setBeanArchived('current-beans', { archived: true }, menu)).status, 404);
+  assert.deepEqual((await setBeanArchived(id, { archived: true }, menu)).jsonBody, {
+    currentBeanIds: { caffeinated: [], decaf: [decafId] },
+    archivedBeanIds: [id],
+  });
+  assert.deepEqual(await menu.read(id), before);
+  const listed = (await getCurrentBeans(menu)).jsonBody;
+  assert.deepEqual(listed.beans.caffeinated, []);
+  assert.deepEqual(listed.blends, []);
+  assert.equal(await loadOrderBeans(menu, 2, { caffeinated: id }), null);
+  assert.equal((await setCurrentBean({ ...selection, selected: true }, menu)).status, 409);
+  assert.equal((await setCurrentBean(selection, menu)).status, 409);
+  await setCurrentBean({ caffeine: 'decaf', beanId: decafId, selected: true }, menu);
+  assert.deepEqual((await getMenu(menu)).jsonBody.archivedBeanIds, [id]);
+
+  assert.deepEqual((await setBeanArchived(id, { archived: false }, menu)).jsonBody, {
+    currentBeanIds: { caffeinated: [], decaf: [decafId] },
+    archivedBeanIds: [],
+  });
+  assert.deepEqual((await getCurrentBeans(menu)).jsonBody.beans.caffeinated, []);
+  assert.equal((await setCurrentBean({ ...selection, selected: true }, menu)).status, 200);
+  await setBeanArchived(id, { archived: false }, menu);
+  assert.equal((await loadOrderBeans(menu, 2)).beans.caffeinated.initialGrindSize, 12);
+  assert.equal((await loadOrderBeans(menu, 1)).halfCaffBlend.initialGrindSize, 13);
+});
+
+test('a concurrent bean menu change cannot overwrite an archive', async () => {
+  const menu = menuRepository();
+  const racing = {
+    ...menu,
+    async replace(document, etag) {
+      await setBeanArchived('local-test-bean', { archived: true }, menu);
+      return menu.replace(document, etag);
+    },
+  };
+  const result = await setCurrentBean({ caffeine: 'decaf', beanId: 'local-test-decaf', selected: false }, racing);
+  assert.equal(result.status, 409);
+  const { currentBeanIds, archivedBeanIds } = (await getMenu(menu)).jsonBody;
+  assert.deepEqual(currentBeanIds, { caffeinated: [], decaf: ['local-test-decaf'] });
+  assert.deepEqual(archivedBeanIds, ['local-test-bean']);
+});
+
 test('adds and removes allowed phones with names', async () => {
   const menu = menuRepository();
   assert.equal((await addPhone({ phone: '123' }, menu)).status, 400);
@@ -247,12 +299,12 @@ test('half-caff blends set a grind size for each caffeinated and decaf pair', as
   const menu = menuRepository();
   await createBean({ name: 'Swiss', caffeine: 'decaf' }, menu);
   const blend = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf', initialGrindSize: '13' };
-  assert.deepEqual((await setHalfCaffBlend(blend, menu)).jsonBody.blend, { ...blend, initialGrindSize: 13 });
+  assert.deepEqual((await setHalfCaffBlend(blend, menu)).jsonBody.blend, { ...blend, initialGrindSize: 13, archived: false });
   await setHalfCaffBlend({ ...blend, decafBeanId: 'swiss', initialGrindSize: 'fine' }, menu);
   await setHalfCaffBlend({ ...blend, initialGrindSize: 14 }, menu);
   assert.deepEqual((await getMenu(menu)).jsonBody.blends, [
-    { ...blend, initialGrindSize: 14 },
-    { ...blend, decafBeanId: 'swiss', initialGrindSize: 'fine' },
+    { ...blend, initialGrindSize: 14, archived: false },
+    { ...blend, decafBeanId: 'swiss', initialGrindSize: 'fine', archived: false },
   ]);
   assert.equal((await loadOrderBeans(menu, 1)).halfCaffBlend.initialGrindSize, 14);
 
@@ -261,6 +313,49 @@ test('half-caff blends set a grind size for each caffeinated and decaf pair', as
   assert.equal((await setHalfCaffBlend({ ...blend, decafBeanId: 'current-beans' }, menu)).status, 404);
   assert.equal((await setHalfCaffBlend({ ...blend, initialGrindSize: 'x'.repeat(41) }, menu)).status, 400);
   assert.equal((await setHalfCaffBlend({ grindSize: 1 }, menu)).status, 400);
+});
+
+test('archives only the selected half-caff blend and restores its settings for every grinder', async () => {
+  const menu = menuRepository();
+  const pair = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf' };
+  const otherPair = { ...pair, decafBeanId: 'swiss' };
+  const ids = { caffeinated: pair.caffeinatedBeanId, decaf: pair.decafBeanId };
+  const archive = (archived) => setHalfCaffBlendArchived(pair.caffeinatedBeanId, pair.decafBeanId, { archived }, menu);
+  const { jsonBody: { activeGrinderId: grinderId } } = await setGrinderProfile({ name: 'Other grinder' }, menu, true);
+  await createBean({ name: 'Swiss', caffeine: 'decaf' }, menu);
+  await setCurrentBean({ caffeine: 'decaf', beanId: otherPair.decafBeanId, selected: true }, menu);
+  await setHalfCaffBlend({ ...otherPair, initialGrindSize: 10 }, menu);
+  await setHalfCaffBlend({ ...pair, initialGrindSize: 13 }, menu);
+  await setHalfCaffBlend({ ...pair, initialGrindSize: 21, grinderId }, menu, menu);
+
+  assert.equal((await archive('true')).status, 400);
+  assert.deepEqual((await archive(true)).jsonBody, { archived: true });
+  assert.deepEqual((await getMenu(menu)).jsonBody.blends.find(({ decafBeanId }) => decafBeanId === pair.decafBeanId), {
+    ...pair, archived: true, initialGrindSize: 21,
+  });
+  assert.deepEqual((await getCurrentBeans(menu)).jsonBody.blends, [otherPair]);
+  assert.equal(await loadOrderBeans(menu, 1, ids), null);
+  assert.equal(await loadOrderBeans(menu, 1), null);
+  assert.equal((await loadOrderBeans(menu, 1, { ...ids, decaf: otherPair.decafBeanId })).halfCaffBlend.initialGrindSize, 10);
+  assert.equal((await setHalfCaffBlend({ ...pair, initialGrindSize: 20 }, menu)).status, 409);
+
+  assert.deepEqual((await archive(false)).jsonBody, { archived: false });
+  assert.deepEqual((await getCurrentBeans(menu)).jsonBody.blends, [pair, otherPair]);
+  assert.equal((await loadOrderBeans(menu, 1, ids)).halfCaffBlend.initialGrindSize, 13);
+  assert.equal((await getMenu(menu)).jsonBody.blends.find(({ decafBeanId }) => decafBeanId === pair.decafBeanId).initialGrindSize, 21);
+});
+
+test('rejects archiving a half-caff blend that was changed or removed before the write', async () => {
+  const menu = menuRepository();
+  const pair = { caffeinatedBeanId: 'local-test-bean', decafBeanId: 'local-test-decaf' };
+  const archive = (repository) => setHalfCaffBlendArchived(pair.caffeinatedBeanId, pair.decafBeanId, { archived: true }, repository);
+  assert.equal((await archive(menu)).status, 404);
+  await setHalfCaffBlend(pair, menu);
+  for (const code of [404, 412]) {
+    assert.equal((await archive({
+      ...menu, replace: async () => { throw Object.assign(new Error('Changed'), { code }); },
+    })).status, 409);
+  }
 });
 
 test('removes a half-caff blend and its saved grind settings', async () => {

@@ -14,8 +14,8 @@ import { finalizeYearStats, latestRecapYear, yearStatsSchedule } from './finaliz
 import { originalGrinder, setGrinderProfile } from './grinders.js';
 import { getShopStatus, updateShopSettings } from './shop.js';
 import {
-  addPhone, createBean, createCreamer, getMenu, removeHalfCaffBlend, removePhone, setCreamerAvailability, setCurrentBean, setHalfCaffBlend,
-  setBeanGrindSize, updateBean, updateCreamer, updatePhone,
+  addPhone, createBean, createCreamer, getMenu, removeHalfCaffBlend, removePhone, setBeanArchived, setBeanGrindSize, setCreamerArchived,
+  setCreamerAvailability, setCurrentBean, setHalfCaffBlend, setHalfCaffBlendArchived, updateBean, updateCreamer, updatePhone,
 } from './menu-admin.js';
 import {
   cancelCondition, cancelOwnOrder, completeOwnOrder, createOrder, dismissOwnCancellation, listActiveOrders, nextOrderNumber,
@@ -830,6 +830,13 @@ app.http('manageFlavorAvailability', {
   handler: adminHandler(withJsonBody((request, body) => setCreamerAvailability(request.params.id, body, menuRepository()))),
 });
 
+app.http('manageFlavorArchive', {
+  route: 'manage/flavors/{id}/archive',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => setCreamerArchived(request.params.id, body, menuRepository()))),
+});
+
 app.http('manageBean', {
   route: 'manage/beans/{id}',
   methods: ['PUT'],
@@ -855,11 +862,27 @@ app.http('manageCurrentBean', {
   handler: adminHandler(withJsonBody((_request, body) => setCurrentBean(body, menuRepository()))),
 });
 
+app.http('manageBeanArchive', {
+  route: 'manage/beans/{id}/archive',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => setBeanArchived(request.params.id, body, menuRepository()))),
+});
+
 app.http('manageHalfCaffBlend', {
   route: 'manage/half-caff-blends',
   methods: ['PUT'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((_request, body) => setHalfCaffBlend(body, menuRepository(), settingsRepository()))),
+});
+
+app.http('manageHalfCaffBlendArchive', {
+  route: 'manage/half-caff-blends/{caffeinatedBeanId}/{decafBeanId}/archive',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body) => (
+    setHalfCaffBlendArchived(request.params.caffeinatedBeanId, request.params.decafBeanId, body, menuRepository())
+  ))),
 });
 
 app.http('removeManageHalfCaffBlend', {

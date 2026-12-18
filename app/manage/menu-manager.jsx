@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, SegmentedControl, Select, Stack, Switch, TagsInput, Text, TextInput, Title } from '@mantine/core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Anchor, Badge, Button, Card, Checkbox, Group, Loader, Modal, SegmentedControl, Select, Stack, Switch, TagsInput, Text, TextInput, Title } from '@mantine/core';
 import { beanColors } from '../../api/src/bean-colors.js';
 import {
   addAdminPhone,
@@ -9,12 +9,14 @@ import {
   createAdminCreamer,
   createAdminGrinder,
   fetchAdminMenu,
-  removeAdminHalfCaffBlend,
   removeAdminPhone,
   selectAdminGrinder,
+  setAdminBeanArchived,
+  setAdminCreamerArchived,
   setAdminCurrentBean,
   setAdminCreamerAvailability,
   setAdminHalfCaffBlend,
+  setAdminHalfCaffBlendArchived,
   updateAdminBean,
   updateAdminCreamer,
   updateAdminPhone,
@@ -42,6 +44,8 @@ const caffeineTypes = [
 // Each bean has one grind size for its own drinks; half-caff grind sizes belong to a blend of two beans.
 // Beans saved before types existed count as caffeinated until an admin picks a type.
 const typeOf = (bean) => bean.caffeine ?? 'caffeinated';
+const flavorName = (flavor) => `${flavor.flavor} (${flavor.manufacturer})`;
+const blendKey = (blend) => `${blend.caffeinatedBeanId}:${blend.decafBeanId}`;
 
 const toDraft = (bean) => Object.fromEntries(Object.keys(emptyBean).map((key) => [
   key,
@@ -163,8 +167,31 @@ function FlavorForm({ initial, submitLabel, onSubmit, onCancel }) {
   );
 }
 
+function MenuArchive({
+  title, items, itemName, onRestore, busyId, disabled,
+  description = 'Restoring an item does not put it back on the customer menu.',
+}) {
+  if (!items.length) return null;
+  return (
+    <Stack gap="xs">
+      <Title order={3}>{title}</Title>
+      <Text size="sm" c="dimmed">{description}</Text>
+      {items.map((item) => (
+        <Card key={item.id} withBorder padding="sm">
+          <Group justify="space-between">
+            <Text>{itemName(item)}</Text>
+            <Button size="xs" variant="default" disabled={disabled} loading={busyId === item.id} onClick={() => onRestore(item)}>
+              Restore
+            </Button>
+          </Group>
+        </Card>
+      ))}
+    </Stack>
+  );
+}
+
 // One caffeinated + decaf pair and the grind size for mixing them.
-function BlendRow({ caffeinated, decaf, initialGrindSize, current, onSave, onRemove, removing }) {
+function BlendRow({ caffeinated, decaf, initialGrindSize, current, onSave, onArchive, archiving, disabled }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -199,7 +226,7 @@ function BlendRow({ caffeinated, decaf, initialGrindSize, current, onSave, onRem
                 onChange={(event) => setText(event.currentTarget.value)}
                 data-autofocus
               />
-              <Button type="submit" size="xs" color={coffeeBrown} loading={busy}>Save</Button>
+              <Button type="submit" size="xs" color={coffeeBrown} loading={busy} disabled={disabled}>Save</Button>
               <Button size="xs" variant="subtle" color="gray" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>
             </Group>
           </form>
@@ -208,12 +235,13 @@ function BlendRow({ caffeinated, decaf, initialGrindSize, current, onSave, onRem
             <Button
               size="xs"
               variant="default"
+              disabled={disabled}
               onClick={() => { setText(initialGrindSize == null ? '' : String(initialGrindSize)); setEditing(true); }}
             >
               {initialGrindSize == null ? 'Set grind' : 'Edit'}
             </Button>
-            <Button size="xs" variant="light" color="red" loading={removing} disabled={removing} onClick={onRemove}>
-              Remove
+            <Button size="xs" variant="default" loading={archiving} disabled={disabled} onClick={onArchive}>
+              Archive
             </Button>
           </Group>
         )}
@@ -369,6 +397,39 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
   const [nameDraft, setNameDraft] = useState('');
   const [isAdminDraft, setIsAdminDraft] = useState(false);
   const [removing, setRemoving] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
+  const pendingConfirmation = useRef(null);
+
+  useEffect(() => () => {
+    pendingConfirmation.current?.(false);
+    pendingConfirmation.current = null;
+  }, []);
+
+  function requestConfirmation(details) {
+    if (pendingConfirmation.current) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      pendingConfirmation.current = resolve;
+      setConfirmation(details);
+    });
+  }
+
+  function finishConfirmation(confirmed) {
+    const resolve = pendingConfirmation.current;
+    pendingConfirmation.current = null;
+    setConfirmation(null);
+    resolve?.(confirmed);
+  }
+
+  function confirmMenuRemoval(name, { archive = false, onMenu = true, lastOption = '' } = {}) {
+    return requestConfirmation({
+      title: archive ? `Archive ${name}?` : `Take ${name} off the customer menu?`,
+      label: archive ? 'Archive' : 'Take off menu',
+      description: archive
+        ? `${onMenu ? 'Customers will no longer be able to select it. ' : ''}You can restore it later from the archive.`
+        : 'Customers will no longer be able to select it. You can add it back later.',
+      warning: lastOption,
+    });
+  }
 
   // Runs an API call, reporting errors; returns whether it succeeded.
   const run = useCallback(async (action) => {
@@ -415,23 +476,47 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
     setEditing(null);
   });
 
-  const saveFlavor = (id, draft) => run(async () => {
-    const flavor = id ? await updateAdminCreamer(admin, id, draft) : await createAdminCreamer(admin, draft);
+  const storeFlavor = (flavor) => {
     setMenu((current) => ({
       ...current,
       flavors: [...current.flavors.filter((item) => item.id !== flavor.id), flavor]
         .sort((a, b) => a.flavor.localeCompare(b.flavor) || a.manufacturer.localeCompare(b.manufacturer)),
     }));
-    setEditing(null);
-  });
+  };
 
-  async function toggleFlavor(id, available) {
-    setSwitching(id);
-    await run(async () => {
-      const flavor = await setAdminCreamerAvailability(admin, id, available);
-      setMenu((current) => ({ ...current, flavors: current.flavors.map((item) => item.id === id ? flavor : item) }));
-    });
+  async function changeMenuItem(id, action, archive = false) {
+    setSwitching({ id, archive });
+    await run(action);
     setSwitching(null);
+  }
+
+  const lastFlavorWarning = () => menu.flavors.filter((flavor) => flavor.available).length === 1
+    ? 'This will leave no creamer flavors available.'
+    : '';
+
+  async function saveFlavor(flavor, draft) {
+    if (flavor?.available && !draft.available
+      && !await confirmMenuRemoval(flavorName(flavor), { lastOption: lastFlavorWarning() })) return false;
+    return run(async () => {
+      storeFlavor(flavor ? await updateAdminCreamer(admin, flavor.id, draft) : await createAdminCreamer(admin, draft));
+      setEditing(null);
+    });
+  }
+
+  async function toggleFlavor(flavor, available) {
+    if (!available && !await confirmMenuRemoval(flavorName(flavor), { lastOption: lastFlavorWarning() })) return;
+    return changeMenuItem(flavor.id, async () => {
+      storeFlavor(await setAdminCreamerAvailability(admin, flavor.id, available));
+    });
+  }
+
+  async function archiveFlavor(flavor, archived) {
+    if (archived && !await confirmMenuRemoval(flavorName(flavor), {
+      archive: true, onMenu: flavor.available, lastOption: flavor.available ? lastFlavorWarning() : '',
+    })) return;
+    return changeMenuItem(flavor.id, async () => {
+      storeFlavor(await setAdminCreamerArchived(admin, flavor.id, archived));
+    }, true);
   }
 
   async function saveShop(changes) {
@@ -444,14 +529,29 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
     return saved;
   }
 
-  // Adds or removes one bean from today's menu for its type.
-  async function setCurrent(caffeine, beanId, selected, busyId) {
-    setSwitching(busyId);
-    await run(async () => {
-      const currentBeanIds = await setAdminCurrentBean(admin, caffeine, beanId, selected);
+  const lastBeanWarning = (type) => menu.currentBeanIds[type].length === 1
+    ? `This will leave no ${type} beans listed on the menu.`
+    : '';
+
+  async function setCurrent(bean, selected) {
+    const type = typeOf(bean);
+    if (!selected && !await confirmMenuRemoval(bean.name, { lastOption: lastBeanWarning(type) })) return;
+    return changeMenuItem(bean.id, async () => {
+      const currentBeanIds = await setAdminCurrentBean(admin, type, bean.id, selected);
       setMenu((current) => ({ ...current, currentBeanIds }));
     });
-    setSwitching(null);
+  }
+
+  async function archiveBean(bean, archived) {
+    const type = typeOf(bean);
+    const onMenu = menu.currentBeanIds[type].includes(bean.id);
+    if (archived && !await confirmMenuRemoval(bean.name, {
+      archive: true, onMenu, lastOption: onMenu ? lastBeanWarning(type) : '',
+    })) return;
+    return changeMenuItem(bean.id, async () => {
+      const { currentBeanIds, archivedBeanIds } = await setAdminBeanArchived(admin, bean.id, archived);
+      setMenu((current) => ({ ...current, currentBeanIds, archivedBeanIds }));
+    }, true);
   }
 
   async function addPhone(event) {
@@ -466,7 +566,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
   }
 
   async function removePhone(phone) {
-    if (!window.confirm(`Remove ${phone} from the allow-list?`)) return;
+    if (!await requestConfirmation({ title: `Remove ${phone} from the allow-list?`, label: 'Remove' })) return;
     setRemoving(phone);
     await run(async () => {
       const phones = await removeAdminPhone(admin, phone);
@@ -499,27 +599,48 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
   });
 
   const nameOf = (id) => menu?.beans.find((bean) => bean.id === id)?.name ?? id;
-  const removeBlend = async (blend) => {
+  const blendName = (blend) => `${nameOf(blend.caffeinatedBeanId)} + ${nameOf(blend.decafBeanId)}`;
+  const isCurrentBlend = (blend) => !blend.archived
+    && menu.currentBeanIds.caffeinated.includes(blend.caffeinatedBeanId)
+    && menu.currentBeanIds.decaf.includes(blend.decafBeanId);
+  async function archiveBlend(blend, archived) {
     const { caffeinatedBeanId, decafBeanId } = blend;
-    const pair = `${nameOf(caffeinatedBeanId)} + ${nameOf(decafBeanId)}`;
-    if (!window.confirm(`Remove the ${pair} blend? Its saved initial grind settings for all grinders will be deleted.`)) return;
-    const key = `${caffeinatedBeanId}:${decafBeanId}`;
-    setRemoving(key);
-    await run(async () => {
-      await removeAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId);
+    const key = blendKey(blend);
+    const onMenu = isCurrentBlend(blend);
+    if (archived && !await confirmMenuRemoval(`${blendName(blend)} blend`, {
+      archive: true,
+      onMenu,
+      lastOption: onMenu && menu.blends.filter(isCurrentBlend).length === 1
+        ? 'This will leave no half-caff blends available.' : '',
+    })) return;
+    return changeMenuItem(key, async () => {
+      const result = await setAdminHalfCaffBlendArchived(admin, caffeinatedBeanId, decafBeanId, archived);
       setMenu((current) => ({
         ...current,
-        blends: current.blends.filter((item) => item.caffeinatedBeanId !== caffeinatedBeanId || item.decafBeanId !== decafBeanId),
+        blends: current.blends.map((item) => blendKey(item) === key ? { ...item, archived: result.archived } : item),
       }));
-    });
-    setRemoving(null);
-  };
+    }, true);
+  }
 
   if (!menu) return error ? <Alert color="red" role="alert">{error}</Alert> : <Loader color={coffeeBrown} />;
+
+  const archivedIds = new Set(menu.archivedBeanIds);
+  const beans = menu.beans.filter((bean) => !archivedIds.has(bean.id));
+  const flavors = menu.flavors.filter((flavor) => !flavor.archived);
 
   return (
     <Stack gap="lg">
       {error && <Alert color="red" role="alert">{error}</Alert>}
+      <Modal opened={confirmation !== null} onClose={() => finishConfirmation(false)} title={confirmation?.title} centered>
+        <Stack gap="md">
+          {confirmation?.description && <Text>{confirmation.description}</Text>}
+          {confirmation?.warning && <Alert color="yellow">{confirmation.warning}</Alert>}
+          <Group justify="flex-end">
+            <Button variant="default" data-autofocus onClick={() => finishConfirmation(false)}>Cancel</Button>
+            <Button color="red" onClick={() => finishConfirmation(true)}>{confirmation?.label}</Button>
+          </Group>
+        </Stack>
+      </Modal>
 
       {section === 'barista' && (
         <Stack gap="sm">
@@ -532,23 +653,32 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
         <Stack gap="sm">
           <Title order={2}>Creamer flavors</Title>
           <Text size="sm">Only available flavors appear in customer options. Multiple flavors can be available.</Text>
-          {menu.flavors.length === 0 && <Text c="dimmed">No flavors yet. Add one below.</Text>}
-          {menu.flavors.map((flavor) => (
+          {flavors.length === 0 && <Text c="dimmed">No unarchived flavors. Add or restore one below.</Text>}
+          {flavors.map((flavor) => (
             <Card key={flavor.id} withBorder padding="md">
               {editing === flavor.id ? (
-                <FlavorForm initial={flavor} submitLabel="Save" onSubmit={(draft) => saveFlavor(flavor.id, draft)} onCancel={() => setEditing(null)} />
+                <FlavorForm initial={flavor} submitLabel="Save" onSubmit={(draft) => saveFlavor(flavor, draft)} onCancel={() => setEditing(null)} />
               ) : (
                 <Group justify="space-between" align="center">
-                  <Text fw={600}>{flavor.flavor} ({flavor.manufacturer})</Text>
+                  <Text fw={600}>{flavorName(flavor)}</Text>
                   <Group gap="xs">
                     <Switch
                       label="Available"
-                      aria-label={`${flavor.flavor} (${flavor.manufacturer}) available`}
+                      aria-label={`${flavorName(flavor)} available`}
                       checked={flavor.available}
                       disabled={switching !== null}
-                      onChange={(event) => toggleFlavor(flavor.id, event.currentTarget.checked)}
+                      onChange={(event) => toggleFlavor(flavor, event.currentTarget.checked)}
                     />
                     <Button size="xs" variant="default" disabled={switching !== null} onClick={() => setEditing(flavor.id)}>Edit</Button>
+                    <Button
+                      size="xs"
+                      variant="default"
+                      disabled={switching !== null}
+                      loading={switching?.id === flavor.id && switching.archive}
+                      onClick={() => archiveFlavor(flavor, true)}
+                    >
+                      Archive
+                    </Button>
                   </Group>
                 </Group>
               )}
@@ -560,6 +690,14 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
               <FlavorForm initial={emptyFlavor} submitLabel="Add flavor" onSubmit={(draft) => saveFlavor(null, draft)} />
             </Stack>
           </Card>
+          <MenuArchive
+            title="Archived flavors"
+            items={menu.flavors.filter((flavor) => flavor.archived)}
+            itemName={flavorName}
+            onRestore={(flavor) => archiveFlavor(flavor, false)}
+            busyId={switching?.id}
+            disabled={switching !== null}
+          />
         </Stack>
       )}
 
@@ -574,14 +712,14 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                 data={menu.profiles?.map(({ id, name }) => ({ value: id, label: name }))}
                 value={menu.activeGrinderId ?? null}
                 allowDeselect={false}
-                disabled={changingGrinder || !menu.profiles}
+                disabled={changingGrinder || switching !== null || !menu.profiles}
                 onChange={(id) => {
                   if (id && id !== menu.activeGrinderId) changeGrinder(() => selectAdminGrinder(admin, id));
                 }}
               />
               <form onSubmit={async (event) => {
                 event.preventDefault();
-                if (grinderName.trim() && !changingGrinder && await changeGrinder(() => createAdminGrinder(admin, grinderName.trim()))) {
+                if (grinderName.trim() && !changingGrinder && switching === null && await changeGrinder(() => createAdminGrinder(admin, grinderName.trim()))) {
                   setGrinderName('');
                 }
               }}>
@@ -594,7 +732,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                     onChange={(event) => setGrinderName(event.currentTarget.value)}
                     disabled={changingGrinder || !menu.profiles}
                   />
-                  <Button type="submit" variant="default" loading={changingGrinder} disabled={!grinderName.trim() || !menu.profiles}>
+                  <Button type="submit" variant="default" loading={changingGrinder} disabled={switching !== null || !grinderName.trim() || !menu.profiles}>
                     Add &amp; use grinder
                   </Button>
                 </Group>
@@ -606,8 +744,8 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
             {' · '}
             Current decaf: <b>{menu.currentBeanIds.decaf.map(nameOf).join(', ') || 'none'}</b>
           </Text>
-          {menu.beans.length === 0 && <Text c="dimmed">No beans yet. Add one below.</Text>}
-          {menu.beans.map((bean) => {
+          {beans.length === 0 && <Text c="dimmed">No unarchived beans. Add or restore one below.</Text>}
+          {beans.map((bean) => {
             const type = typeOf(bean);
             const current = menu.currentBeanIds[type].includes(bean.id);
             return (
@@ -620,7 +758,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                     onCancel={() => setEditing(null)}
                   />
                 ) : (
-                  <Group justify="space-between" align="flex-start" wrap="nowrap">
+                  <Group justify="space-between" align="flex-start">
                     <Stack gap={2}>
                       <Group gap="xs">
                         {bean.url ? <Anchor href={bean.url} target="_blank" rel="noreferrer" fw={600}>{bean.name}</Anchor> : <Text fw={600}>{bean.name}</Text>}
@@ -636,18 +774,27 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                         Initial grind size: {bean.initialGrindSize ?? 'not set'}
                       </Text>
                     </Stack>
-                    <Group gap="xs" wrap="nowrap">
+                    <Group gap="xs">
                       <Button
                         size="xs"
                         color={coffeeBrown}
                         variant={current ? 'light' : 'filled'}
-                        loading={switching === bean.id}
-                        disabled={switching !== null}
-                        onClick={() => setCurrent(type, bean.id, !current, bean.id)}
+                        loading={switching?.id === bean.id && !switching.archive}
+                        disabled={switching !== null || changingGrinder}
+                        onClick={() => setCurrent(bean, !current)}
                       >
                         {current ? 'Take off menu' : 'Add to menu'}
                       </Button>
-                      <Button size="xs" variant="default" onClick={() => setEditing(bean.id)}>Edit</Button>
+                      <Button size="xs" variant="default" disabled={switching !== null} onClick={() => setEditing(bean.id)}>Edit</Button>
+                      <Button
+                        size="xs"
+                        variant="default"
+                        disabled={switching !== null || changingGrinder}
+                        loading={switching?.id === bean.id && switching.archive}
+                        onClick={() => archiveBean(bean, true)}
+                      >
+                        Archive
+                      </Button>
                     </Group>
                   </Group>
                 )}
@@ -660,20 +807,26 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
               <BeanForm key={menu.activeGrinderId} initial={emptyBean} submitLabel="Add bean" onSubmit={addBean} />
             </Stack>
           </Card>
+          <MenuArchive
+            title="Archived beans"
+            items={menu.beans.filter((bean) => archivedIds.has(bean.id))}
+            itemName={(bean) => bean.name}
+            onRestore={(bean) => archiveBean(bean, false)}
+            busyId={switching?.id}
+            disabled={switching !== null || changingGrinder}
+          />
 
           <Title order={2} mt="md">Half-caff blends</Title>
           <Text size="sm" c="dimmed">
             Each half-caff pair has an initial grind size for the active grinder. Choose the actual grind when you start preparing.
           </Text>
           {(() => {
-            const caffeinatedBeans = menu.beans.filter((bean) => bean.caffeine === 'caffeinated');
-            const decafBeans = menu.beans.filter((bean) => bean.caffeine === 'decaf');
+            const caffeinatedBeans = beans.filter((bean) => bean.caffeine === 'caffeinated');
+            const decafBeans = beans.filter((bean) => bean.caffeine === 'decaf');
             const beanOf = (id) => menu.beans.find((bean) => bean.id === id) ?? { id, name: id };
-            const isCurrent = (blend) => menu.currentBeanIds.caffeinated.includes(blend.caffeinatedBeanId)
-              && menu.currentBeanIds.decaf.includes(blend.decafBeanId);
             const hasBlend = (c, d) => menu.blends.some((blend) => blend.caffeinatedBeanId === c && blend.decafBeanId === d);
             // The current pair comes first, then by bean names.
-            const blends = [...menu.blends].sort((a, b) => Number(isCurrent(b)) - Number(isCurrent(a))
+            const blends = menu.blends.filter((blend) => !blend.archived).sort((a, b) => Number(isCurrentBlend(b)) - Number(isCurrentBlend(a))
               || beanOf(a.caffeinatedBeanId).name.localeCompare(beanOf(b.caffeinatedBeanId).name)
               || beanOf(a.decafBeanId).name.localeCompare(beanOf(b.decafBeanId).name));
             const currentMissing = menu.currentBeanIds.caffeinated.flatMap((caffeinatedId) =>
@@ -682,7 +835,7 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                 .map((decafId) => `${nameOf(caffeinatedId)} + ${nameOf(decafId)}`));
             return (
               <>
-                {blends.length === 0 && <Text c="dimmed">No blends yet. Add one below.</Text>}
+                {blends.length === 0 && <Text c="dimmed">No unarchived blends. Add or restore one below.</Text>}
                 {currentMissing.length > 0 && (
                   <Alert color="yellow">
                     These current bean pairs have no saved blend, so they have no initial grind size: {currentMissing.join('; ')}.
@@ -690,14 +843,15 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                 )}
                 {blends.map((blend) => (
                   <BlendRow
-                    key={`${menu.activeGrinderId}:${blend.caffeinatedBeanId}:${blend.decafBeanId}`}
+                    key={`${menu.activeGrinderId}:${blendKey(blend)}`}
                     caffeinated={beanOf(blend.caffeinatedBeanId)}
                     decaf={beanOf(blend.decafBeanId)}
-                    current={isCurrent(blend)}
+                    current={isCurrentBlend(blend)}
                     initialGrindSize={blend.initialGrindSize}
                     onSave={(size) => saveBlend(blend.caffeinatedBeanId, blend.decafBeanId, size)}
-                    onRemove={() => removeBlend(blend)}
-                    removing={removing === `${blend.caffeinatedBeanId}:${blend.decafBeanId}`}
+                    onArchive={() => archiveBlend(blend, true)}
+                    archiving={switching?.id === blendKey(blend)}
+                    disabled={switching !== null || changingGrinder}
                   />
                 ))}
                 <Card withBorder padding="md">
@@ -716,6 +870,15 @@ export default function MenuManager({ section, admin, onUnauthorized }) {
                     )}
                   </Stack>
                 </Card>
+                <MenuArchive
+                  title="Archived half-caff blends"
+                  items={menu.blends.filter((blend) => blend.archived).map((blend) => ({ ...blend, id: blendKey(blend) }))}
+                  itemName={blendName}
+                  onRestore={(blend) => archiveBlend(blend, false)}
+                  busyId={switching?.id}
+                  disabled={switching !== null || changingGrinder}
+                  description="Restoring a blend puts it back on the customer menu if both beans are on the menu."
+                />
               </>
             );
           })()}

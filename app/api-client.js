@@ -111,6 +111,10 @@ export async function setAdminCreamerAvailability(admin, id, available) {
   return (await sendAdminJson(admin, `/manage/flavors/${encodeURIComponent(id)}/availability`, 'PUT', { available })).flavor;
 }
 
+export async function setAdminCreamerArchived(admin, id, archived) {
+  return (await sendAdminJson(admin, `/manage/flavors/${encodeURIComponent(id)}/archive`, 'PUT', { archived })).flavor;
+}
+
 // Attaches a subscription to the caller's own in-progress order (number is its order number, or null).
 export async function savePushSubscription(phone, passcode, number, subscription) {
   await request('/orders/push-subscription', {
@@ -196,11 +200,8 @@ export async function setAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanI
   return (await sendAdminJson(admin, '/manage/half-caff-blends', 'PUT', { caffeinatedBeanId, decafBeanId, initialGrindSize, grinderId })).blend;
 }
 
-export function removeAdminHalfCaffBlend(admin, caffeinatedBeanId, decafBeanId) {
-  return request(`/manage/half-caff-blends/${encodeURIComponent(caffeinatedBeanId)}/${encodeURIComponent(decafBeanId)}`, {
-    method: 'DELETE',
-    headers: adminHeaders(admin),
-  });
+export function setAdminHalfCaffBlendArchived(admin, caffeinatedBeanId, decafBeanId, archived) {
+  return sendAdminJson(admin, `/manage/half-caff-blends/${encodeURIComponent(caffeinatedBeanId)}/${encodeURIComponent(decafBeanId)}/archive`, 'PUT', { archived });
 }
 
 export function fetchAdminMenu(admin, signal) {
@@ -233,6 +234,10 @@ export async function createAdminBean(admin, bean) {
 
 export async function updateAdminBean(admin, id, bean) {
   return (await sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}`, 'PUT', bean)).bean;
+}
+
+export function setAdminBeanArchived(admin, id, archived) {
+  return sendAdminJson(admin, `/manage/beans/${encodeURIComponent(id)}/archive`, 'PUT', { archived });
 }
 
 // caffeine is 'caffeinated' or 'decaf'; selected adds or removes this bean from the menu.
