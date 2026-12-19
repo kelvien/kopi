@@ -10,6 +10,10 @@ export const statuses = [
 
 const flow = ['received', 'preparing', 'ready', 'picked-up'];
 
+export function canEditOrderDetails(order) {
+  return flow.includes(order?.status) && !order.isCompleted;
+}
+
 const actionLabelOf = (value) => value === 'ready'
   ? 'Ready (optional photo)'
   : statuses.find((option) => option.value === value)?.label ?? value;

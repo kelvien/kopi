@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  manageAdminPush, notifyNewOrder, notifyOrderStatus, pushConfig, saveOwnOrderSubscription, validateSubscription,
+  manageAdminPush, notifyNewOrder, notifyOrderEdit, notifyOrderStatus, pushConfig, saveOwnOrderSubscription, validateSubscription,
 } from '../src/push.js';
 import { allowedPhonesId } from '../src/allowed-phones.js';
 import { memoryRepositories, samplePhone } from './memory-repositories.js';
@@ -180,6 +180,28 @@ test('tells the customer why the shop cancelled their order and sends them to or
     ['Kopi order cancelled (K-096)', 'Sorry Alex, your latte was cancelled: Out of oat milk. Tap to order something else.', '/', `order-${id}-cancelled`],
     ['Kopi order cancelled (K-096)', 'Sorry, your latte was cancelled. Tap to order something else.', '/', `order-${id}-cancelled`],
   ]);
+});
+
+test('edit alerts use the order subscription and open the queue without disclosing private details', async () => {
+  const order = {
+    id, number: 'K-007', status: 'preparing', pushSubscription: subscription,
+    customer: { name: 'Alex', phone: samplePhone }, note: 'Admin only',
+  };
+  const repository = memoryRepository(order);
+  const sent = [];
+  const send = async (target, payload) => { sent.push({ target, payload: JSON.parse(payload) }); };
+  assert.equal(await notifyOrderEdit({ ...order, pushSubscription: null }, repository, send), 'skipped');
+  assert.equal(await notifyOrderEdit(order, repository, send), 'sent');
+  assert.deepEqual(sent, [{
+    target: subscription,
+    payload: {
+      title: 'Kopi order updated (K-007)',
+      body: 'The shop changed your order. Tap to view it.',
+      tag: `order-${id}-updated`,
+      url: '/orders/',
+      refresh: true,
+    },
+  }]);
 });
 
 test('removes expired subscriptions and rethrows other push errors', async () => {

@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsFor } from '../app/manage/order-actions.js';
+import { actionsFor, canEditOrderDetails } from '../app/manage/order-actions.js';
+
+test('drink details are editable until an order is cancelled or completed', () => {
+  for (const status of ['received', 'preparing', 'ready', 'picked-up']) {
+    assert.equal(canEditOrderDetails({ status, isCompleted: false }), true, status);
+  }
+  assert.equal(canEditOrderDetails({ status: 'cancelled', isCompleted: false }), false);
+  assert.equal(canEditOrderDetails({ status: 'picked-up', isCompleted: true }), false);
+});
 
 test('completed orders have no status-change or cancel actions', () => {
   assert.deepEqual(actionsFor({ status: 'picked-up', isCompleted: true }), []);
