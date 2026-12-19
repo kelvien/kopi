@@ -791,7 +791,7 @@ use `next start` for this static export.
 
 ## Year-in-review stats
 
-The orders change feed keeps one internal `customer-stats:<phone>:<year>`
+The monthly `rebuildCustomerStats` timer keeps one internal `customer-stats:<phone>:<year>`
 document per customer and New York order year in Cosmos `customer-stats`. It tracks
 picked-up and cancelled orders; reopening an order removes its entry.
 Creamer and bean display names come from the order when available. Legacy
@@ -807,8 +807,10 @@ Shop ranking includes customers with at least one pickup. Ties share a rank
 and percentile (the percentage of pickup customers with the same or fewer
 cups); the top 10% cutoff rounds up and includes all customers tied at it.
 
-The feed maintains stats in Azure. To populate stats from seeded local orders
-or repair missing projections, run the rebuild script from `api/`. Set
+Stats are rebuilt from all retained orders on the 1st of each month at 12:05 a.m.
+New York time and again just before finalization, so they can be up to a month
+stale. To populate stats from seeded local orders
+or refresh them on demand, run the rebuild script from `api/`. Set
 `COSMOS_ENDPOINT`, `COSMOS_DATABASE`, `COSMOS_CONTAINER`,
 `COSMOS_MENU_CONTAINER`, and `COSMOS_CUSTOMER_STATS_CONTAINER` for the intended
 account. In Azure, use an identity with Cosmos data-plane read access to
@@ -819,26 +821,26 @@ node scripts/rebuild-customer-stats.js
 ```
 
 The rebuild scans retained orders without writing a completion marker.
-It cannot recover expired orders; hard deletes are not delivered by the
-latest-version feed.
+It cannot recover deleted orders.
 
 The `finalizeYearInReview` Azure Function runs every December 26 at 12:05 a.m.
-New York time. Let the change feed catch up before finalizing. It uses
+New York time. It first rebuilds stats from orders, then finalizes. It uses
 orders placed through December 25 in New York and compares the prior year
 through the same date. It freezes each customer's `summary` and writes
 `shop-stats:<year>` in `customer-stats` with totals, the most popular drink, and the ranking
 breakdown by cup count. Both include `throughDate`. Orders placed December
-26–31 still update live stats but are not part of the recap.
+26–31 are picked up by later rebuilds but are not part of the recap.
 
 The timer skips a published recap. If the run failed, or if you need to
-refresh the recap after a late correction to an eligible order, rerun
-finalization with the same environment settings:
+refresh the recap after a late correction to an eligible order, run the
+rebuild and then finalization with the same environment settings:
 
 ```sh
+node scripts/rebuild-customer-stats.js
 node scripts/finalize-year-stats.js 2026
 ```
 
-The default local emulator setup does not register the triggers. To run the
+The default local emulator setup does not register the timers. To run the
 scripts locally, point them at a seeded emulator database using
 `AZURE_FUNCTIONS_ENVIRONMENT=Development`, `KOPI_COSMOS_EMULATOR=true`, a blank
 `COSMOS_ENDPOINT`, and the database and container settings above.
@@ -857,10 +859,10 @@ while its source orders still exist.
   instances) and its private host storage, including a private blob container
   for the deployed Functions package.
 - Serverless Cosmos DB for NoSQL with a `kopi` database containing `orders`,
-  `menu`, `settings`, `customer-stats`, and change-feed `leases` containers, all partitioned by `/id`
+  `menu`, `settings`, and `customer-stats` containers, all partitioned by `/id`
   with no default expiry.
 - A system-assigned Function identity with Cosmos data access scoped per
-  container: read/write on `orders`, `menu`, `settings`, `customer-stats`, and `leases`.
+  container: read/write on `orders`, `menu`, `settings`, and `customer-stats`.
   Cosmos key authentication is disabled; no Cosmos key reaches the site.
 
 These are public-network services secured with TLS and Cosmos identity-based

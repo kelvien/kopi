@@ -211,7 +211,7 @@ test('finalization needs no backfill marker and publishes the same December cuto
   assert.equal(menu.records.get(shopId).mostPopularDrink, 'cortado');
 });
 
-test('Azure triggers write projections and recaps to customer-stats, reading flavor labels from menu', async (t) => {
+test('the monthly timer rebuilds projections and the yearly timer finalizes, reading flavor labels from menu', async (t) => {
   const { app } = await import('@azure/functions');
   const { CosmosClient } = await import('@azure/cosmos');
   const previousEnv = process.env;
@@ -225,7 +225,8 @@ test('Azure triggers write projections and recaps to customer-stats, reading fla
   t.after(() => { process.env = previousEnv; });
 
   const handlers = new Map();
-  t.mock.method(app, 'cosmosDB', (name, { handler }) => handlers.set(name, handler));
+  const cosmosTriggers = [];
+  t.mock.method(app, 'cosmosDB', (name) => cosmosTriggers.push(name));
   t.mock.method(app, 'timer', (name, { handler }) => handlers.set(name, handler));
   t.mock.method(app, 'http', () => {});
 
@@ -233,7 +234,10 @@ test('Azure triggers write projections and recaps to customer-stats, reading fla
   const source = order({ createdAt: `${year}-12-25T18:00:00Z`, creamer: { flavor: 'vanilla', amount: 25 } });
   const stats = menuContainer();
   const containers = {
-    orders: { item: () => ({ read: async () => ({ resource: source }) }) },
+    orders: {
+      item: () => ({ read: async () => ({ resource: source }) }),
+      items: { query: () => ({ async* getAsyncIterator() { yield { resources: [source] }; } }) },
+    },
     menu: { items: { query: () => ({
       fetchAll: async () => ({ resources: [{ id: 'vanilla', type: creamerType, flavor: 'Vanilla', manufacturer: 'Test' }] }),
     }) } },
@@ -247,9 +251,11 @@ test('Azure triggers write projections and recaps to customer-stats, reading fla
   }));
   await import('../src/functions.js');
 
-  await handlers.get('syncCustomerStats')([source]);
+  assert.deepEqual(cosmosTriggers, []);
+  await handlers.get('rebuildCustomerStats')({}, { log() {} });
   const id = customerStatsId(phone, year);
   assert.equal(stats.records.get(id).orders[source.id].creamer.flavor, 'Vanilla');
+  assert.equal(stats.records.get(id).summary, undefined);
   await handlers.get('finalizeYearInReview')({}, { log() {} });
   assert.equal(stats.records.get(id).summary.cups, 1);
   assert.equal(stats.records.get(`shop-stats:${year}`).cups, 1);
