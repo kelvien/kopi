@@ -9,7 +9,7 @@ import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js
 import { configuredContainer, connectCosmos } from './cosmos.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
-import { rebuildCustomerStats } from './customer-stats.js';
+import { customerStatsSchedule, rebuildCustomerStats } from './customer-stats.js';
 import { finalizeYearStats, latestRecapYear, yearStatsSchedule } from './finalize-year-stats.js';
 import { originalGrinder, setGrinderProfile } from './grinders.js';
 import { getShopStatus, updateShopSettings } from './shop.js';
@@ -39,17 +39,29 @@ function getContainer(setting) {
 }
 
 if (process.env.COSMOS__accountEndpoint || process.env.COSMOS) {
+  const rebuildStats = async (context) => {
+    const stats = getContainer('COSMOS_CUSTOMER_STATS_CONTAINER');
+    const { scanned, updated } = await rebuildCustomerStats(
+      getContainer('COSMOS_CONTAINER'), getContainer('COSMOS_MENU_CONTAINER'), stats,
+    );
+    context.log(`Scanned ${scanned} source documents and updated ${updated} customer entries.`);
+    return stats;
+  };
+
+  app.timer('rebuildCustomerStats', {
+    schedule: customerStatsSchedule,
+    useMonitor: true,
+    retry: { strategy: 'fixedDelay', delayInterval: { minutes: 5 }, maxRetryCount: 5 },
+    handler: async (_timer, context) => { await rebuildStats(context); },
+  });
+
   app.timer('finalizeYearInReview', {
     schedule: yearStatsSchedule,
     useMonitor: true,
     retry: { strategy: 'fixedDelay', delayInterval: { minutes: 5 }, maxRetryCount: 5 },
     handler: async (_timer, context) => {
       const year = latestRecapYear();
-      const stats = getContainer('COSMOS_CUSTOMER_STATS_CONTAINER');
-      const { scanned, updated } = await rebuildCustomerStats(
-        getContainer('COSMOS_CONTAINER'), getContainer('COSMOS_MENU_CONTAINER'), stats,
-      );
-      context.log(`Scanned ${scanned} source documents and updated ${updated} customer entries.`);
+      const stats = await rebuildStats(context);
       const count = await finalizeYearStats(stats, year, { skipCompleted: true });
       if (count === null) {
         context.log(`Year-in-review stats for ${year} are already finalized.`);

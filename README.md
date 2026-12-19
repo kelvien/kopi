@@ -791,7 +791,7 @@ use `next start` for this static export.
 
 ## Year-in-review stats
 
-The yearly `finalizeYearInReview` timer keeps one internal `customer-stats:<phone>:<year>`
+The monthly `rebuildCustomerStats` timer keeps one internal `customer-stats:<phone>:<year>`
 document per customer and New York order year in Cosmos `customer-stats`. It tracks
 picked-up and cancelled orders; reopening an order removes its entry.
 Creamer and bean display names come from the order when available. Legacy
@@ -807,8 +807,9 @@ Shop ranking includes customers with at least one pickup. Ties share a rank
 and percentile (the percentage of pickup customers with the same or fewer
 cups); the top 10% cutoff rounds up and includes all customers tied at it.
 
-Stats are rebuilt from all retained orders once a year, just before finalization,
-so they are stale between runs. To populate stats from seeded local orders
+Stats are rebuilt from all retained orders on the 1st of each month at 12:05 a.m.
+New York time and again just before finalization, so they can be up to a month
+stale. To populate stats from seeded local orders
 or refresh them on demand, run the rebuild script from `api/`. Set
 `COSMOS_ENDPOINT`, `COSMOS_DATABASE`, `COSMOS_CONTAINER`,
 `COSMOS_MENU_CONTAINER`, and `COSMOS_CUSTOMER_STATS_CONTAINER` for the intended
@@ -828,7 +829,7 @@ orders placed through December 25 in New York and compares the prior year
 through the same date. It freezes each customer's `summary` and writes
 `shop-stats:<year>` in `customer-stats` with totals, the most popular drink, and the ranking
 breakdown by cup count. Both include `throughDate`. Orders placed December
-26–31 are picked up by the next year's rebuild but are not part of the recap.
+26–31 are picked up by later rebuilds but are not part of the recap.
 
 The timer skips a published recap. If the run failed, or if you need to
 refresh the recap after a late correction to an eligible order, run the
@@ -839,7 +840,7 @@ node scripts/rebuild-customer-stats.js
 node scripts/finalize-year-stats.js 2026
 ```
 
-The default local emulator setup does not register the timer. To run the
+The default local emulator setup does not register the timers. To run the
 scripts locally, point them at a seeded emulator database using
 `AZURE_FUNCTIONS_ENVIRONMENT=Development`, `KOPI_COSMOS_EMULATOR=true`, a blank
 `COSMOS_ENDPOINT`, and the database and container settings above.

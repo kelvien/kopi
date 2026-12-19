@@ -211,7 +211,7 @@ test('finalization needs no backfill marker and publishes the same December cuto
   assert.equal(menu.records.get(shopId).mostPopularDrink, 'cortado');
 });
 
-test('the yearly timer rebuilds projections from orders, then finalizes, reading flavor labels from menu', async (t) => {
+test('the monthly timer rebuilds projections and the yearly timer finalizes, reading flavor labels from menu', async (t) => {
   const { app } = await import('@azure/functions');
   const { CosmosClient } = await import('@azure/cosmos');
   const previousEnv = process.env;
@@ -252,9 +252,11 @@ test('the yearly timer rebuilds projections from orders, then finalizes, reading
   await import('../src/functions.js');
 
   assert.deepEqual(cosmosTriggers, []);
-  await handlers.get('finalizeYearInReview')({}, { log() {} });
+  await handlers.get('rebuildCustomerStats')({}, { log() {} });
   const id = customerStatsId(phone, year);
   assert.equal(stats.records.get(id).orders[source.id].creamer.flavor, 'Vanilla');
+  assert.equal(stats.records.get(id).summary, undefined);
+  await handlers.get('finalizeYearInReview')({}, { log() {} });
   assert.equal(stats.records.get(id).summary.cups, 1);
   assert.equal(stats.records.get(`shop-stats:${year}`).cups, 1);
 });

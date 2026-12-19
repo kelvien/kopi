@@ -5,6 +5,8 @@ import { businessDate, customerBeanNames } from './orders.js';
 
 export const customerStatsType = 'customer-stats';
 export const customerStatsId = (phone, year) => `${customerStatsType}:${phone}:${year}`;
+// The 1st of each month at 12:05 a.m. in New York (EST).
+export const customerStatsSchedule = '0 5 5 1 * *';
 
 export function statsEntry(order, flavorNames = new Map()) {
   const outcome = order.status;
