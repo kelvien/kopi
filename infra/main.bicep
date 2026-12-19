@@ -187,21 +187,6 @@ resource customerStats 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/conta
   }
 }
 
-resource leases 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
-  parent: database
-  name: 'leases'
-  properties: {
-    resource: {
-      id: 'leases'
-      partitionKey: {
-        paths: ['/id']
-        kind: 'Hash'
-        version: 2
-      }
-    }
-  }
-}
-
 // Flex Consumption: pay per use with a monthly free grant; replaces Linux Consumption (Y1).
 resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
   name: '${namePrefix}-plan-${suffix}'
@@ -318,16 +303,6 @@ resource customerStatsAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssig
     principalId: functionApp.identity.principalId
     roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002'
     scope: '${cosmos.id}/dbs/${databaseName}/colls/${customerStats.name}'
-  }
-}
-
-resource leasesAccess 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
-  parent: cosmos
-  name: guid(cosmos.id, functionApp.id, 'leases-contributor')
-  properties: {
-    principalId: functionApp.identity.principalId
-    roleDefinitionId: '${cosmos.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002'
-    scope: '${cosmos.id}/dbs/${databaseName}/colls/${leases.name}'
   }
 }
 

@@ -5,7 +5,7 @@ import { summarizeCustomerYear, summarizeShopYear } from './year-stats.js';
 
 const throughMonthDay = '12-25';
 const shopStatsType = 'shop-stats';
-// December 26 at 12:05 a.m. in New York (EST), allowing time for the change feed.
+// December 26 at 12:05 a.m. in New York (EST).
 export const yearStatsSchedule = '0 5 5 26 12 *';
 
 export function latestRecapYear(now = new Date()) {

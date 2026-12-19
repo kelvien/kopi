@@ -90,3 +90,19 @@ export async function upsertStatsEntry(stats, order, { flavorNames, readOrder } 
   }
   throw new Error('Customer stats update exceeded its conflict retry limit.');
 }
+
+export async function rebuildCustomerStats(orders, menu, stats) {
+  const flavorNames = await loadFlavorNames(menu);
+  let scanned = 0;
+  let updated = 0;
+  const pages = orders.items.query('SELECT c.id, c.customer, c.createdAt FROM c', { maxItemCount: 100 });
+  for await (const { resources } of pages.getAsyncIterator()) {
+    for (const order of resources) {
+      scanned += 1;
+      if (await upsertStatsEntry(stats, order, { flavorNames, readOrder: (id) => readDocument(orders, id) })) {
+        updated += 1;
+      }
+    }
+  }
+  return { scanned, updated };
+}

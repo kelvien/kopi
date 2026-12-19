@@ -9,7 +9,7 @@ import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js
 import { configuredContainer, connectCosmos } from './cosmos.js';
 import { getEmulatorOptions } from './cosmos-emulator.js';
 import { creamerType, getAvailableCreamers, loadOrderCreamer } from './creamers.js';
-import { loadFlavorNames, readDocument, upsertStatsEntry } from './customer-stats.js';
+import { rebuildCustomerStats } from './customer-stats.js';
 import { finalizeYearStats, latestRecapYear, yearStatsSchedule } from './finalize-year-stats.js';
 import { originalGrinder, setGrinderProfile } from './grinders.js';
 import { getShopStatus, updateShopSettings } from './shop.js';
@@ -39,32 +39,18 @@ function getContainer(setting) {
 }
 
 if (process.env.COSMOS__accountEndpoint || process.env.COSMOS) {
-  app.cosmosDB('syncCustomerStats', {
-    connection: 'COSMOS',
-    databaseName: '%COSMOS_DATABASE%',
-    containerName: '%COSMOS_CONTAINER%',
-    leaseContainerName: 'leases',
-    maxItemsPerInvocation: 100,
-    retry: { strategy: 'fixedDelay', delayInterval: { seconds: 5 }, maxRetryCount: 5 },
-    handler: async (documents) => {
-      if (!documents.length) return;
-      const orders = getContainer('COSMOS_CONTAINER');
-      const menu = getContainer('COSMOS_MENU_CONTAINER');
-      const stats = getContainer('COSMOS_CUSTOMER_STATS_CONTAINER');
-      const flavorNames = await loadFlavorNames(menu);
-      for (const document of documents) {
-        await upsertStatsEntry(stats, document, { flavorNames, readOrder: (id) => readDocument(orders, id) });
-      }
-    },
-  });
-
   app.timer('finalizeYearInReview', {
     schedule: yearStatsSchedule,
     useMonitor: true,
     retry: { strategy: 'fixedDelay', delayInterval: { minutes: 5 }, maxRetryCount: 5 },
     handler: async (_timer, context) => {
       const year = latestRecapYear();
-      const count = await finalizeYearStats(getContainer('COSMOS_CUSTOMER_STATS_CONTAINER'), year, { skipCompleted: true });
+      const stats = getContainer('COSMOS_CUSTOMER_STATS_CONTAINER');
+      const { scanned, updated } = await rebuildCustomerStats(
+        getContainer('COSMOS_CONTAINER'), getContainer('COSMOS_MENU_CONTAINER'), stats,
+      );
+      context.log(`Scanned ${scanned} source documents and updated ${updated} customer entries.`);
+      const count = await finalizeYearStats(stats, year, { skipCompleted: true });
       if (count === null) {
         context.log(`Year-in-review stats for ${year} are already finalized.`);
       } else {
