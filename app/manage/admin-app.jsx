@@ -7,16 +7,18 @@ import {
 } from '@mantine/core';
 import {
   apiConfigured, checkPhone, completeAdminOrder, fetchAdminOrders,
-  updateAdminHalfCaffGrind, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus, updateAdminShotDetails, uploadAdminOrderPhoto,
+  updateAdminHalfCaffGrind, updateAdminOrderDetails, updateAdminOrderGrind, updateAdminOrderNote, updateAdminOrderStatus,
+  updateAdminShotDetails, uploadAdminOrderPhoto,
 } from '../api-client';
 import CancelOrderDialog from '../cancel-order-dialog';
+import EditOrderDialog from './edit-order-dialog';
 import MenuManager from './menu-manager';
 import ReadyPhotoDialog from './ready-photo';
 import ShotRatingInput from './shot-rating-input';
 import { finerGrindStep, grindRecommendation, shotResultLabels, shotScoreLabel } from './grind-size';
 import GrindHistory, { AdjustmentGuide, useGrindHistory } from './grind-history';
 import GrindSizeInput from './grind-size-input';
-import { actionsFor, coffeeBrown, statuses } from './order-actions';
+import { actionsFor, canEditOrderDetails, coffeeBrown, statuses } from './order-actions';
 import DevPhoneReset from '../dev-phone-reset';
 import { clearStoredPhone, getStoredCustomer } from '../phone-cookie';
 import { describeCreamer } from '../orders/describe-order';
@@ -353,6 +355,7 @@ export default function AdminApp() {
   const loadRevision = useRef(0);
   const [tab, setTab] = useState('current');
   const [orderToCancel, setOrderToCancel] = useState(null);
+  const [editOrderId, setEditOrderId] = useState(null);
   const [cancelPreset, setCancelPreset] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const chosenCancelReason = cancelPreset === otherCancelReason ? cancelReason.trim() : cancelPreset;
@@ -363,6 +366,7 @@ export default function AdminApp() {
   const photoOrder = orders?.find((order) => order.id === photoOrderId) ?? null;
   const photoGrindSize = photoAction?.ready && photoOrder?.status === 'preparing' ? savedOrderGrindSize(photoOrder) : null;
   const preparingOrder = orders?.find((order) => order.id === preparingOrderId) ?? null;
+  const editOrder = orders?.find((order) => order.id === editOrderId && canEditOrderDetails(order)) ?? null;
   const grindOrder = orders?.find((order) => order.id === grindDialog?.id) ?? null;
   const orderTab = orderTabs[tab];
   // Current orders are served oldest first (the API's order); past orders show the most recent first.
@@ -412,7 +416,10 @@ export default function AdminApp() {
     setError('');
     try {
       const next = await fetchAdminOrders(credentials, signal);
-      if (revision === loadRevision.current && !signal?.aborted) setOrders(next);
+      if (revision === loadRevision.current && !signal?.aborted) {
+        setOrders(next);
+        setEditOrderId((id) => canEditOrderDetails(next.find((order) => order.id === id)) ? id : null);
+      }
     } catch (loadError) {
       if (loadError.name === 'AbortError' || signal?.aborted || revision !== loadRevision.current) return;
       if (loadError.status === 401) leaveAdmin();
@@ -456,6 +463,13 @@ export default function AdminApp() {
         : updateAdminOrderGrind(admin, id, grindSize, grinderId);
     });
     if (saved) setGrindDialog((current) => current?.id === id && current.mode === 'edit' ? null : current);
+  }
+
+  async function saveEditedOrder(details) {
+    if (!editOrder) return;
+    if (await saveOrder(editOrder.id, () => updateAdminOrderDetails(admin, editOrder.id, details))) {
+      setEditOrderId(null);
+    }
   }
 
   function confirmCancellation() {
@@ -559,9 +573,10 @@ export default function AdminApp() {
               <Stack gap="sm">
                 {visibleOrders.map((order) => {
                   const status = statuses.find((option) => option.value === order.status);
-                  const canEditShot = order.recordedGrindSize != null;
+                  const hasGrindHistory = order.beans.length > 0 || order.recordedGrindSize != null;
                   const actions = actionsFor(order);
                   const canComplete = order.status === 'picked-up' && order.isCompleted === false;
+                  const canEditOrder = canEditOrderDetails(order);
                   return (
                     <Card key={order.id} withBorder padding="md">
                       <Stack gap="sm">
@@ -620,8 +635,22 @@ export default function AdminApp() {
                             ].filter(Boolean).join(', ')} (grind {order.shotFeedback.grindSize})
                           </Text>
                         )}
-                        {(order.beans.length > 0 || canEditShot) && (
+                        {(hasGrindHistory || canEditOrder) && (
                           <Group gap="xs">
+                            {canEditOrder && (
+                              <Button
+                                size="xs"
+                                variant="light"
+                                color={coffeeBrown}
+                                disabled={saving[order.id]}
+                                onClick={() => {
+                                  setError('');
+                                  setEditOrderId(order.id);
+                                }}
+                              >
+                                Edit order
+                              </Button>
+                            )}
                             {canEditOrderGrind(order) && (
                               <Button
                                 size="xs"
@@ -633,18 +662,20 @@ export default function AdminApp() {
                                   setGrindDialog({ id: order.id, mode: 'edit' });
                                 }}
                               >
-                                {canEditShot ? 'Edit shot details' : 'Edit grind'}
+                                {order.recordedGrindSize != null ? 'Edit shot details' : 'Edit grind'}
                               </Button>
                             )}
-                            <Button
-                              size="xs"
-                              variant="subtle"
-                              color={coffeeBrown}
-                              disabled={saving[order.id]}
-                              onClick={() => setGrindDialog({ id: order.id, mode: 'history' })}
-                            >
-                              Grind history
-                            </Button>
+                            {hasGrindHistory && (
+                              <Button
+                                size="xs"
+                                variant="subtle"
+                                color={coffeeBrown}
+                                disabled={saving[order.id]}
+                                onClick={() => setGrindDialog({ id: order.id, mode: 'history' })}
+                              >
+                                Grind history
+                              </Button>
+                            )}
                           </Group>
                         )}
                         <OrderNote
@@ -791,6 +822,17 @@ export default function AdminApp() {
           saving={!!saving[grindOrder.id]}
           error={error}
           onUnauthorized={leaveAdmin}
+        />
+      )}
+      {editOrder && (
+        <EditOrderDialog
+          key={`${editOrder.id}:${editOrder.status}:${editOrder.updatedAt ?? ''}`}
+          admin={admin}
+          order={editOrder}
+          saving={!!saving[editOrder.id]}
+          error={error}
+          onClose={() => setEditOrderId(null)}
+          onSave={saveEditedOrder}
         />
       )}
     </Container>

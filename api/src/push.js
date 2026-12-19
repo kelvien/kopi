@@ -161,9 +161,22 @@ export function statusNotification(order, photoUrl) {
   };
 }
 
+export function notifyOrderStatus(order, repository, send, photoUrl) {
+  return sendCustomerNotification(order, statusNotification(order, photoUrl), repository, send);
+}
+
+export function notifyOrderEdit(order, repository, send) {
+  return sendCustomerNotification(order, {
+    title: order.number ? `Kopi order updated (${order.number})` : 'Kopi order updated',
+    body: 'The shop changed your order. Tap to view it.',
+    tag: `order-${order.id}-updated`,
+    url: '/orders/',
+    refresh: true,
+  }, repository, send);
+}
+
 // A subscription the push service no longer accepts is removed.
-export async function notifyOrderStatus(order, repository, send, photoUrl) {
-  const notification = statusNotification(order, photoUrl);
+async function sendCustomerNotification(order, notification, repository, send) {
   if (!notification || !order.pushSubscription) return 'skipped';
   try {
     await send(order.pushSubscription, JSON.stringify(notification));

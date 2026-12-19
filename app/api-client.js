@@ -150,6 +150,10 @@ export async function updateAdminOrderStatus(admin, id, status, from, { shotScor
   return order;
 }
 
+export async function updateAdminOrderDetails(admin, id, details) {
+  return (await sendAdminJson(admin, `/manage/orders/${encodeURIComponent(id)}/details`, 'PUT', details)).order;
+}
+
 export async function completeAdminOrder(admin, id) {
   const { order } = await request(`/manage/orders/${encodeURIComponent(id)}/complete`, {
     method: 'POST',

@@ -1,5 +1,5 @@
 import { beanInitialGrindSize, beanType, blendId, blendInitialGrindSize, blendType, grindSize } from './beans.js';
-import { publicOrderCreamer } from './creamers.js';
+import { isCreamerId, publicOrderCreamer } from './creamers.js';
 import { originalGrinder, readGrinders, resolveGrinder, unknownGrinder } from './grinders.js';
 import { adminCancellation } from './orders.js';
 
@@ -10,6 +10,13 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const shotResults = new Set(['good', 'too-fast', 'too-slow']);
 const minShotScore = -5;
 const maxShotScore = 5;
+const coffees = new Set(['latte', 'cortado']);
+const caffeineBeanTypes = {
+  0: ['decaf'],
+  1: ['caffeinated', 'decaf'],
+  2: ['caffeinated'],
+};
+const creamerAmounts = new Set([25, 50, 75, 100]);
 const invalidShotScore = {
   status: 400, jsonBody: { error: 'Shot quality must be a whole number from -5 to 5.' },
 };
@@ -189,6 +196,90 @@ export async function listOrders(repository) {
   // First in, first out: the oldest order is served first.
   const fifo = [...orders].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   return { status: 200, jsonBody: { orders: fifo.map(adminOrder) } };
+}
+
+export async function updateOrderDetails(
+  id, body, repository, loadBeans, loadCreamer, { now = new Date(), notifyCustomer } = {},
+) {
+  if (typeof id !== 'string' || !uuid.test(id)) return orderNotFound;
+  if (!body || typeof body !== 'object' || Array.isArray(body)
+    || !coffees.has(body.coffee) || !Number.isInteger(body.caffeine) || !Object.hasOwn(caffeineBeanTypes, body.caffeine)
+    || !orderStatuses.includes(body.from)) {
+    return { status: 400, jsonBody: { error: 'Choose a valid coffee, caffeine level, and order status.' } };
+  }
+  const expectedBeanTypes = caffeineBeanTypes[body.caffeine];
+  const beanTypes = body.beanIds && typeof body.beanIds === 'object' && !Array.isArray(body.beanIds)
+    ? Object.keys(body.beanIds)
+    : null;
+  if (!beanTypes || (beanTypes.length > 0 && (
+    beanTypes.length !== expectedBeanTypes.length
+    || expectedBeanTypes.some((type) => typeof body.beanIds[type] !== 'string'
+      || !body.beanIds[type].trim() || body.beanIds[type].length > 255)
+    || beanTypes.some((type) => !expectedBeanTypes.includes(type))
+  ))) {
+    return { status: 400, jsonBody: { error: 'Choose valid coffee beans for this caffeine level.' } };
+  }
+  if (!Object.hasOwn(body, 'creamer') || (body.creamer !== null && (
+    !body.creamer || typeof body.creamer !== 'object' || Array.isArray(body.creamer)
+    || !isCreamerId(body.creamer.flavor) || !creamerAmounts.has(body.creamer.amount)
+  ))) {
+    return { status: 400, jsonBody: { error: 'Choose an available creamer flavor and amount, or no creamer.' } };
+  }
+
+  id = id.toLowerCase();
+  const existing = await repository.read(id);
+  if (!existing) return orderNotFound;
+  if (existing.isCompleted === true) return orderCompleted;
+  if (body.from !== existing.status) return orderChanged;
+  if (existing.status === 'cancelled') {
+    return { status: 409, jsonBody: { error: 'Reopen this cancelled order before editing it.' } };
+  }
+
+  const selection = await loadBeans(body.caffeine, body.beanIds);
+  if (!selection) {
+    return { status: 409, jsonBody: { error: "That coffee bean or blend is no longer available. Refresh and choose another." } };
+  }
+  let creamer = null;
+  if (body.creamer) {
+    const snapshot = existing.creamer?.flavor === body.creamer.flavor
+      ? existing.creamer
+      : await loadCreamer(body.creamer.flavor);
+    if (!snapshot) {
+      return { status: 409, jsonBody: { error: 'That creamer flavor is no longer available. Refresh and choose another.' } };
+    }
+    creamer = { ...snapshot, amount: body.creamer.amount };
+  }
+
+  const details = {
+    coffee: body.coffee,
+    caffeine: body.caffeine,
+    creamer,
+    beans: selection.beans,
+    halfCaffBlend: selection.halfCaffBlend ?? null,
+    updatedAt: now.toISOString(),
+  };
+  const changedGrindSelection = orderGrind(existing).key !== orderGrind({ ...existing, ...details }).key;
+  const previousBeans = adminBeans(existing);
+  const beansChanged = previousBeans.length !== Object.keys(details.beans).length
+    || previousBeans.some(({ type, id: beanId, name }) => (
+      beanId !== (details.beans[type]?.id ?? null) || name !== details.beans[type]?.name
+    ));
+  const drinkChanged = beansChanged || existing.coffee !== details.coffee || existing.caffeine !== details.caffeine
+    || existing.creamer?.flavor !== creamer?.flavor || existing.creamer?.amount !== creamer?.amount;
+
+  let order;
+  try {
+    order = await repository.updateOrderDetails(id, {
+      ...details,
+      ...(changedGrindSelection && { grindRecord: null, grindTrial: null }),
+    }, existing.status, existing._etag);
+  } catch (error) {
+    if (error.code !== 412) throw error;
+    return orderChanged;
+  }
+  if (!order) return orderNotFound;
+  if (drinkChanged) await notifyCustomer?.(order);
+  return { status: 200, jsonBody: { order: adminOrder(order) } };
 }
 
 export async function getGrindHistory(id, repository, { menu, settings } = {}) {

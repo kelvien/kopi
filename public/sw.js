@@ -14,7 +14,7 @@ self.addEventListener('push', (event) => {
     ...(typeof data.image === 'string' && /^https?:\/\//.test(data.image) && { image: data.image }),
     // renotify alerts again if the same status is sent twice, instead of replacing it silently.
     ...(tag && { tag, renotify: true }),
-    data: { url: data.url || '/orders/' },
+    data: { url: data.url || '/orders/', refresh: data.refresh === true },
   }));
 });
 
@@ -29,6 +29,17 @@ self.addEventListener('notificationclick', (event) => {
   }
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (url.pathname === '/orders/' && event.notification.data?.refresh === true) {
+      const queue = windows.find((client) => {
+        const { origin, pathname } = new URL(client.url);
+        return origin === url.origin && pathname === url.pathname;
+      });
+      if (queue) {
+        const refreshed = await queue.navigate(url.href).catch(() => null);
+        if (refreshed) return refreshed.focus();
+      }
+      return self.clients.openWindow(url.href);
+    }
     const open = windows.find((client) => new URL(client.url).origin === url.origin);
     if (!open) return self.clients.openWindow(url.href);
     const focused = await open.focus();

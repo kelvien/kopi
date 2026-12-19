@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Alert, AppShell, Button, Checkbox, Container, NativeSelect, SegmentedControl, Slider, Stack, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
@@ -114,25 +114,9 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
   const closedCheckout = shopOpen === false;
   const showClosedAction = closedCheckout && !locked;
   const reopeningTime = closedCheckout ? shop.status.reopeningTime : null;
-  const closedFooter = useRef(null);
   const orderDisabled = (!shopOpen && !reopeningTime) || refreshingShop || locked || Boolean(flavorError) || Boolean(activeOrder);
   const levels = availableLevels(beans);
   const { options: beanOptions, selected: selectedBean } = beanChoices(beans, caffeine, beanSelection);
-
-  // Keep the floating page controls above the footer when its contents wrap.
-  useLayoutEffect(() => {
-    const footer = closedFooter.current;
-    if (!footer) return;
-    const root = document.documentElement;
-    const setFooterHeight = () => root.style.setProperty('--checkout-footer-height', `${footer.getBoundingClientRect().height}px`);
-    setFooterHeight();
-    const observer = new ResizeObserver(setFooterHeight);
-    observer.observe(footer, { box: 'border-box' });
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty('--checkout-footer-height');
-    };
-  }, [closedCheckout]);
 
   useEffect(() => {
     setGreeting(getGreeting());
@@ -269,7 +253,7 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
   return (
     <AppShell className="app-shell" padding="md">
       <AppShell.Main className="app-shell__main">
-        <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" pb="xl">
+        <Container component="form" id="order-form" onSubmit={placeOrder} size="xs" pb="env(safe-area-inset-bottom, 0px)">
           <Stack gap="lg">
             {heading}
             {activeOrder && (
@@ -434,21 +418,17 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
                 </Stack>
               )}
             </Stack>
+            {reopeningTime && (
+              <Text id="checkout-reopening" size="sm" ta="center">
+                Shop&apos;s open at {reopeningTime}. We will work on it once shop&apos;s open.
+              </Text>
+            )}
           </Stack>
-        </Container>
-      </AppShell.Main>
-      <footer ref={closedCheckout ? closedFooter : undefined} className={`order-footer${closedCheckout ? ' order-footer--closed-checkout' : ''}`}>
-        <Container size="xs">
-          {reopeningTime && (
-            <Text id="checkout-reopening" size="sm" ta="center" mb="xs">
-              Shop&apos;s open at {reopeningTime}. We will work on it once shop&apos;s open.
-            </Text>
-          )}
           <Button
             color={coffeeBrown}
             fullWidth
             type="submit"
-            form="order-form"
+            style={{ marginBlockStart: 30 }}
             disabled={orderDisabled}
             aria-describedby={reopeningTime ? 'checkout-reopening' : undefined}
             loading={locked}
@@ -477,7 +457,7 @@ export default function OrderApp({ phone, passcode, name, shop, refreshingShop, 
             </span>
           </Button>
         </Container>
-      </footer>
+      </AppShell.Main>
       {locked && (
         <CoffeeOverlay
           stage={orderStage}

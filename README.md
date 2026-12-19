@@ -387,7 +387,9 @@ customer cancelled it), the page reloads the orders and says so instead of
 reviving a cancelled order. Every status change is recorded with
 its time in the order's `statusHistory`, and orders that are ready or picked up
 show how long they took from Preparing to Ready (using the latest Preparing
-before the latest Ready). Admins can add, edit, or clear a note of up to 500
+before the latest Ready). **Edit order** changes the drink without changing its
+status. It is available for received, preparing, ready, and picked-up orders
+that are not completed. Admins can add, edit, or clear a note of up to 500
 characters on any order (**Add note**); notes are only shown to admins, never to
 the customer or in notifications. The **Menu** tab adds and edits coffee
 beans and sets the current caffeinated and decaf beans, the **Flavors** tab manages
@@ -512,11 +514,12 @@ from then on. Orders that already saved the subscription keep it. When an admin
 marks the order `preparing` (**Preparing your Kopi**: "Alex, your decaf latte is
 being prepared.") or `ready` (**Kopi is ready!**: "Alex, your half-caff cortado is
 ready for pickup."), the API sends a notification, even if
-Kopi is closed. Each is a separate notification, so both stay in the
-notification center. If the order has a [coffee photo](#coffee-photos), the
-ready notification shows it; Android and desktop Chrome and Edge display it,
-while Safari and iPhone ignore it. Tapping either opens the orders page. Other status changes don't notify, and a
-notification failure never blocks the status change. Subscriptions that the
+Kopi is closed. Saving a drink change through **Edit order** also sends a
+**Kopi order updated** notification. Each kind of update has a separate notification.
+Tapping it opens the orders page, refreshing it first for an edited order. If
+the order has a [coffee photo](#coffee-photos), the ready notification shows it;
+Android and desktop Chrome and Edge display it, while Safari and iPhone ignore it.
+A notification failure never blocks the order change. Subscriptions that the
 push service reports as expired are removed from the order.
 
 - Android, desktop Chrome, Edge, Firefox, and Safari show the button directly.
@@ -1087,6 +1090,10 @@ cannot change status or be cancelled and return 409.
 Moving from Preparing to Ready can include `shotScore` (an integer from -5 to 5)
 or the legacy `shotResult` (`good`, `too-fast`, or `too-slow`), plus the order's
 `preparedGrindSize` and `preparedGrinderId`.
+`PUT /api/manage/orders/{id}/details` takes the current `from` status, `coffee`,
+numeric `caffeine`, `beanIds`, and `creamer` (or `null`). It leaves the order's
+status and history unchanged, clears incompatible grind records when the bean
+or blend changes, and returns 409 for cancelled, completed, or stale orders.
 `GET /api/manage/orders/{id}/grind-history` returns
 `{ lastGood, recent, grinder, profiles, initialGrindSize }` for that order's bean or
 exact half-caff pair on the active grinder (or the order's assigned grinder

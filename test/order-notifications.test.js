@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
+import { runInNewContext } from 'node:vm';
 
 // The app imports siblings without extensions (resolved by the bundler); resolve them as .js here.
 registerHooks({
@@ -94,4 +96,40 @@ test('iPhone Safari is asked to add Kopi to the Home Screen, but the Home Screen
     window.PushManager = PushManager;
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: original });
   }
+});
+
+test('tapping an edit alert refreshes or opens the order queue without taking over another page', async () => {
+  const origin = 'https://kopi.example.test';
+  const handlers = new Map();
+  const calls = [];
+  const windows = [{ url: `${origin}/manage/`, focus: () => assert.fail('The Manage tab should not be focused.') }];
+  let notification;
+  const self = {
+    location: { origin },
+    addEventListener: (name, handler) => handlers.set(name, handler),
+    registration: {
+      async showNotification(_title, { data }) { notification = { data, close() {} }; },
+    },
+    clients: {
+      matchAll: async () => windows,
+      async openWindow(url) { calls.push(['open', url]); },
+    },
+  };
+  runInNewContext(await readFile(new URL('../public/sw.js', import.meta.url), 'utf8'), { self, URL });
+  const dispatch = async (name, event) => {
+    let done;
+    handlers.get(name)({ ...event, waitUntil(task) { done = task; } });
+    await done;
+  };
+  await dispatch('push', { data: { json: () => ({ url: '/orders/', refresh: true }) } });
+  await dispatch('notificationclick', { notification });
+  windows.push({
+    url: `${origin}/orders/`,
+    async navigate(url) {
+      calls.push(['reload', url]);
+      return { async focus() { calls.push(['focus']); } };
+    },
+  });
+  await dispatch('notificationclick', { notification });
+  assert.deepEqual(calls, [['open', `${origin}/orders/`], ['reload', `${origin}/orders/`], ['focus']]);
 });

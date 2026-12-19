@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  completeOrder, getGrindHistory, listOrders, maxNoteLength, prepDurationMs, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, updateOrderStatus,
+  completeOrder, getGrindHistory, listOrders, maxNoteLength, prepDurationMs, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote,
+  updateOrderDetails, updateOrderStatus,
 } from '../src/admin.js';
 import { originalGrinder, readGrinders, setGrinderProfile } from '../src/grinders.js';
 import { publicOrder } from '../src/orders.js';
@@ -48,6 +49,15 @@ function memoryRepository() {
       existing.note = note;
       return existing;
     },
+    async updateOrderDetails(orderId, details, from, etag) {
+      const existing = documents.get(orderId);
+      if (!existing) return undefined;
+      if (existing.status !== from || existing.isCompleted === true || existing._etag !== etag) {
+        throw Object.assign(new Error('Precondition failed.'), { code: 412 });
+      }
+      Object.assign(existing, details);
+      return existing;
+    },
   };
 }
 
@@ -68,6 +78,125 @@ test('updates to an allowed status and rejects invalid requests', async () => {
   assert.equal((await updateOrderStatus('bad', { status: 'ready' }, repository)).status, 404);
   assert.equal((await updateOrderStatus(id.replace('0123', '9999'), { status: 'ready' }, repository)).status, 404);
   assert.equal(repository.documents.get(id).status, 'ready');
+});
+
+test('changing a preparing order saves the drink details before notifying the customer', async () => {
+  const repository = memoryRepository();
+  const existing = repository.documents.get(id);
+  Object.assign(existing, {
+    status: 'preparing',
+    beans: { caffeinated: { id: 'old-bean', name: 'Old roast' } },
+    grindRecord: { key: '[2,"old-bean"]', grindSize: 12, at: '2026-12-11T00:01:00.000Z' },
+  });
+  const selection = { beans: { caffeinated: { id: 'new-bean', name: 'New roast', initialGrindSize: 15 } } };
+  const notified = [];
+  const saved = await updateOrderDetails(id.toUpperCase(), {
+    from: 'preparing',
+    coffee: 'cortado',
+    caffeine: 2,
+    beanIds: { caffeinated: 'new-bean' },
+    creamer: { flavor: 'vanilla', amount: 75 },
+  }, repository, async (caffeine, beanIds) => {
+    assert.equal(caffeine, 2);
+    assert.deepEqual(beanIds, { caffeinated: 'new-bean' });
+    return selection;
+  }, async (flavor) => ({ flavor, name: 'Vanilla', manufacturer: 'House' }), {
+    now: new Date('2026-12-13T20:00:00Z'),
+    async notifyCustomer(updated) {
+      assert.equal((await repository.read(id)).coffee, 'cortado');
+      notified.push(updated.id);
+    },
+  });
+
+  assert.equal(saved.status, 200);
+  assert.deepEqual(notified, [id]);
+  assert.equal(saved.jsonBody.order.status, 'preparing');
+  assert.equal(saved.jsonBody.order.coffee, 'cortado');
+  assert.equal(saved.jsonBody.order.creamer.name, 'Vanilla');
+  assert.equal(saved.jsonBody.order.creamer.amount, 75);
+  assert.equal(existing.updatedAt, '2026-12-13T20:00:00.000Z');
+  assert.equal(existing.grindRecord, null);
+  assert.deepEqual(existing.beans, selection.beans);
+});
+
+test('a bean-only edit alerts the customer, but saving the same drink again does not', async () => {
+  const repository = memoryRepository();
+  repository.documents.get(id).beans = { caffeinated: { id: 'old-bean', name: 'House roast' } };
+  const body = { from: 'received', coffee: 'latte', caffeine: 2, beanIds: { caffeinated: 'new-bean' }, creamer: null };
+  const loadBeans = async () => ({ beans: { caffeinated: { id: 'new-bean', name: 'House roast' } } });
+  const notified = [];
+  const save = () => updateOrderDetails(id, body, repository, loadBeans, async () => null, {
+    notifyCustomer: async (updated) => { notified.push(updated.beans.caffeinated.id); },
+  });
+
+  assert.equal((await save()).status, 200);
+  assert.equal((await save()).status, 200);
+  assert.deepEqual(notified, ['new-bean']);
+});
+
+test('admins can change ready and uncompleted picked-up orders without moving them back in the queue', async () => {
+  for (const status of ['ready', 'picked-up']) {
+    const repository = memoryRepository();
+    const existing = repository.documents.get(id);
+    const statusHistory = [{ status, at: order.createdAt }];
+    const beans = { caffeinated: { id: 'house', name: 'House roast' } };
+    const grindRecord = { key: '[2,"house"]', grindSize: 12, at: order.createdAt };
+    Object.assign(existing, { status, statusHistory, beans, grindRecord });
+    const notified = [];
+    const saved = await updateOrderDetails(
+      id, { from: status, coffee: 'cortado', caffeine: 2, beanIds: { caffeinated: 'house' }, creamer: null },
+      repository, async () => ({ beans }), async () => null,
+      { notifyCustomer: async (updated) => { notified.push(updated.status); } },
+    );
+
+    assert.equal(saved.status, 200);
+    assert.equal(saved.jsonBody.order.coffee, 'cortado');
+    assert.equal(saved.jsonBody.order.status, status);
+    assert.equal(saved.jsonBody.order.isCompleted, false);
+    assert.deepEqual(existing.statusHistory, statusHistory);
+    assert.deepEqual(existing.grindRecord, grindRecord);
+    assert.deepEqual(notified, [status]);
+  }
+});
+
+test('admin drink edits reject cancelled or completed orders and invalid selections', async () => {
+  const body = {
+    from: 'received',
+    coffee: 'latte',
+    caffeine: 2,
+    beanIds: { caffeinated: 'bean' },
+    creamer: null,
+  };
+  for (const state of [{ status: 'cancelled' }, { status: 'picked-up', isCompleted: true }]) {
+    const repository = memoryRepository();
+    const existing = { ...order, ...state };
+    repository.documents.set(id, { ...existing });
+    assert.equal((await updateOrderDetails(
+      id, { ...body, coffee: 'cortado', from: state.status }, repository, async () => ({ beans: {} }), async () => null,
+      { notifyCustomer: () => assert.fail('Locked orders must not notify the customer.') },
+    )).status, 409);
+    assert.deepEqual(await repository.read(id), existing);
+  }
+
+  const repository = memoryRepository();
+  assert.equal((await updateOrderDetails(id, { ...body, from: 'preparing' }, repository, async () => ({ beans: {} }), async () => null)).status, 409);
+  assert.equal((await updateOrderDetails(id, { ...body, coffee: 'tea' }, repository, async () => ({ beans: {} }), async () => null)).status, 400);
+  assert.equal((await updateOrderDetails(id, { ...body, caffeine: '2' }, repository, async () => ({ beans: {} }), async () => null)).status, 400);
+  assert.equal((await updateOrderDetails(id, { ...body, beanIds: { decaf: 'bean' } }, repository, async () => ({ beans: {} }), async () => null)).status, 400);
+  assert.equal((await updateOrderDetails(id, body, repository, async () => null, async () => null)).status, 409);
+  assert.equal((await updateOrderDetails('bad', body, repository, async () => ({ beans: {} }), async () => null)).status, 404);
+
+  const noBeans = await updateOrderDetails(
+    id, { ...body, beanIds: {} }, repository, async () => ({ beans: {} }), async () => null,
+  );
+  assert.equal(noBeans.status, 200);
+
+  const conflict = memoryRepository();
+  conflict.updateOrderDetails = async () => { throw Object.assign(new Error('Precondition failed.'), { code: 412 }); };
+  assert.equal((await updateOrderDetails(
+    id, { ...body, coffee: 'cortado' }, conflict, async () => ({ beans: {} }), async () => null,
+    { notifyCustomer: () => assert.fail('Conflicting edits must not notify the customer.') },
+  )).status, 409);
 });
 
 test('a stale status change cannot revive a cancelled order, but an explicit reopen can', async () => {

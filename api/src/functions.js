@@ -1,8 +1,8 @@
 import { app } from '@azure/functions';
 import { DefaultAzureCredential } from '@azure/identity';
 import {
-  completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, setOrderShotDetails, statusChangeCondition,
-  updateOrderStatus,
+  completeOrder, getGrindHistory, listOrders, setHalfCaffGrindSize, setOrderGrindSize, setOrderNote, setOrderShotDetails,
+  statusChangeCondition, updateOrderDetails, updateOrderStatus,
 } from './admin.js';
 import { checkPhone, findCustomer, isAdminPhone, parsePasscodes } from './allowed-phones.js';
 import { beanType, blendType, getCurrentBeans, loadOrderBeans } from './beans.js';
@@ -23,7 +23,7 @@ import {
 } from './orders.js';
 import { getPhoto, maxPhotoBytes, photoContainer, saveOrderPhoto } from './photos.js';
 import {
-  adminPushType, manageAdminPush, notifyNewOrder, notifyOrderStatus, pushConfig, pushSender, saveOwnOrderSubscription,
+  adminPushType, manageAdminPush, notifyNewOrder, notifyOrderEdit, notifyOrderStatus, pushConfig, pushSender, saveOwnOrderSubscription,
 } from './push.js';
 import { BlobServiceClient } from '@azure/storage-blob';
 
@@ -181,6 +181,21 @@ function repository(setting) {
       }
       try {
         const { resource } = await container.item(id, id).patch({ condition, operations });
+        return resource;
+      } catch (error) {
+        if (error.code === 404) return undefined;
+        throw error;
+      }
+    },
+    updateOrderDetails: async (id, details, from, etag) => {
+      const operations = Object.entries(details).map(([key, value]) => ({
+        op: 'set', path: `/${key}`, value,
+      }));
+      try {
+        const { resource } = await container.item(id, id).patch({
+          condition: `${statusChangeCondition(from)} AND c._etag = ${JSON.stringify(etag)}`,
+          operations,
+        });
         return resource;
       } catch (error) {
         if (error.code === 404) return undefined;
@@ -669,21 +684,44 @@ app.http('manageAdminPush', {
   })),
 });
 
+function customerNotifier(context, notify) {
+  if (!sendPush) return undefined;
+  return async (order) => {
+    try {
+      await notify(order, sendPush);
+    } catch (error) {
+      // Push errors can echo the subscription endpoint; log only the status code.
+      context.warn('Order notification failed', { statusCode: error?.statusCode ?? 'internal' });
+    }
+  };
+}
+
 app.http('manageOrderStatus', {
   route: 'manage/orders/{id}',
   methods: ['PATCH'],
   authLevel: 'anonymous',
   handler: adminHandler(withJsonBody((request, body, context) => {
     const orders = repository('COSMOS_CONTAINER');
-    return updateOrderStatus(request.params.id, body, orders, async (order) => {
-      if (!sendPush) return;
-      try {
-        await notifyOrderStatus(order, orders, sendPush, photoUrlFor(request));
-      } catch (error) {
-        // Push errors can echo the subscription endpoint; log only the status code.
-        context.warn('Order notification failed', { statusCode: error?.statusCode ?? 'internal' });
-      }
-    });
+    const notify = customerNotifier(context, (order, send) => notifyOrderStatus(order, orders, send, photoUrlFor(request)));
+    return updateOrderStatus(request.params.id, body, orders, notify);
+  })),
+});
+
+app.http('manageOrderDetails', {
+  route: 'manage/orders/{id}/details',
+  methods: ['PUT'],
+  authLevel: 'anonymous',
+  handler: adminHandler(withJsonBody((request, body, context) => {
+    const orders = repository('COSMOS_CONTAINER');
+    const notifyCustomer = customerNotifier(context, (order, send) => notifyOrderEdit(order, orders, send));
+    return updateOrderDetails(
+      request.params.id,
+      body,
+      orders,
+      (caffeine, beanIds) => loadOrderBeans(menuRepository(), caffeine, beanIds),
+      (id) => loadOrderCreamer(menuRepository(), id),
+      { notifyCustomer },
+    );
   })),
 });
 
