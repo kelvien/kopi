@@ -90,7 +90,7 @@ export async function notifyNewOrder(response, settings, send, warn) {
   }
 }
 
-// Attaches a subscription to the caller's own order while it still has updates to send.
+// Attaches a subscription to the caller's own order while it can still receive customer updates.
 export async function saveOwnOrderSubscription(body, repository, findCustomer) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { status: 400, jsonBody: { error: 'A valid browser push subscription is required.' } };
@@ -110,7 +110,7 @@ export async function saveOwnOrderSubscription(body, repository, findCustomer) {
     return { status: 403, jsonBody: { error: 'Your phone number is not part of the Kopi club yet.' } };
   }
   const order = await repository.findCustomerOrder(phone, body.number);
-  if (!order || !['received', 'preparing'].includes(order.status)) {
+  if (!order || !['received', 'preparing', 'ready'].includes(order.status)) {
     return { status: 409, jsonBody: { error: 'This order has no more updates to notify. Refresh your order page.' } };
   }
   if (!(await repository.setPushSubscription(order.id, subscription))) {

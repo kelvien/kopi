@@ -12,7 +12,7 @@ export function rememberOrder(order, phone) {
 }
 
 export function useOrderNotifications({ phone, passcode, customerOrder }) {
-  const notifiable = ['received', 'preparing'].includes(customerOrder?.status);
+  const notifiable = ['received', 'preparing', 'ready'].includes(customerOrder?.status);
   const queueNumber = notifiable ? customerOrder.number ?? null : undefined;
   const order = useMemo(() => (
     phone && queueNumber !== undefined ? { number: queueNumber, phone, passcode } : null

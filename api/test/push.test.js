@@ -123,7 +123,9 @@ test('saves a subscription on the caller\'s own order that still has updates to 
   // Another member can't attach their browser to someone else's order.
   assert.equal((await save({ phone: '+19998887777' })).status, 409);
   assert.equal((await save({ number: 'K-008' })).status, 409);
-  for (const status of ['ready', 'picked-up']) {
+  repository.documents.get(id).status = 'ready';
+  assert.equal((await save()).status, 204, 'ready orders can still receive edit or cancellation updates');
+  for (const status of ['picked-up']) {
     repository.documents.get(id).status = status;
     assert.equal((await save()).status, 409, status);
   }
