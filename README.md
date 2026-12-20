@@ -496,7 +496,7 @@ membership before delivery and removes expired or revoked subscriptions.
 After ordering, the top of `/orders/` shows **Your order K-001 is received.**
 When notifications are available, the bottom bar shows **Notify me on order updates**,
 then **or**, then **Refresh order queue**.
-The notification button is available while the customer's order is received or being prepared,
+The notification button is available while the customer's order is received, being prepared, or ready,
 including on later visits or in another browser such as the iPhone Home Screen app. All browsers
 save subscriptions through `PUT /api/orders/push-subscription`, which checks the phone number like
 cancelling does. The button stays visible and disabled while notifications are
