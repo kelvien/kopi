@@ -10,6 +10,14 @@ phone input. `/start/` opens covered by the coffee overlay so a returning
 customer goes to `/` without the form flashing; new visitors see it drain right
 away. Old `/order/` links, notifications, and Home Screen installs
 redirect to `/`.
+
+On iPhone, iPad, and Android, the squirrel's **Install Kopi** banner sits at the
+bottom of the screen and explains how to add Kopi to the Home Screen for easy ordering.
+Android opens the native install dialog when the browser offers one and shows
+browser-menu instructions otherwise. On iPhone or iPad, use Safari's **Share**
+menu and choose **Add to Home Screen**. Closing the banner hides it on future
+visits in that browser. It doesn't appear inside the installed app.
+
 On a touch screen, pull down from the top of `/`: the page slides down with your
 finger while a brown badge with a turning squirrel appears. The squirrel makes
 one full turn and is upright again when it says **Release to refresh**; let go to restart the order page. A shorter pull

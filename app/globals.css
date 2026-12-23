@@ -1,9 +1,16 @@
 html {
+  --install-banner-height: 0px;
+  --bottom-safe-area: env(safe-area-inset-bottom, 0px);
+  --page-bottom-offset: calc(var(--install-banner-height) + var(--bottom-safe-area));
   --order-footer-height: calc(5rem + var(--order-footer-extra-height, 0px));
-  --order-footer-offset: calc(var(--order-footer-height) + env(safe-area-inset-bottom, 0px));
+  --order-footer-offset: calc(var(--order-footer-height) + var(--page-bottom-offset));
   --page-action-size: calc(2.75rem * var(--mantine-scale, 1));
-  --page-actions-inset: calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
+  --page-actions-inset: calc(var(--mantine-spacing-sm) + var(--page-bottom-offset));
   scroll-padding-bottom: calc(var(--order-footer-offset) + var(--mantine-spacing-sm));
+}
+
+html:has(.pwa-install-banner) {
+  --bottom-safe-area: 0px;
 }
 
 html:has(.order-footer--with-notify) {
@@ -12,12 +19,37 @@ html:has(.order-footer--with-notify) {
 }
 
 html:has(#order-form) {
-  --order-footer-offset: 0px;
-  scroll-padding-bottom: 0;
+  --order-footer-offset: var(--install-banner-height);
+  scroll-padding-bottom: var(--install-banner-height);
 }
 
 html:has(.page-actions) {
   scroll-padding-bottom: calc(var(--order-footer-offset) + var(--page-action-size) + var(--mantine-spacing-sm));
+}
+
+body:has(> .pwa-install-banner) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+body:has(> .pwa-install-banner) > :is(.entry-page, .order-page, .app-shell) {
+  flex: 1;
+  min-height: 0;
+}
+
+.pwa-install-banner {
+  position: sticky;
+  bottom: 0;
+  z-index: 99;
+  margin-block-start: auto;
+  padding-block: var(--mantine-spacing-sm) calc(var(--mantine-spacing-sm) + env(safe-area-inset-bottom, 0px));
+  background-color: var(--mantine-color-body);
+}
+
+.pwa-install-banner__close {
+  min-width: 2rem;
+  min-height: 2rem;
 }
 
 .entry-page {
@@ -82,7 +114,7 @@ body:has(.order-footer) .page-actions {
 }
 
 body:has(.page-actions) :is(.app-shell__main, .manage-page) {
-  margin-bottom: calc(var(--page-action-size) + var(--page-actions-inset));
+  margin-bottom: calc(var(--page-action-size) + var(--mantine-spacing-sm) + var(--bottom-safe-area));
 }
 
 .phone-check-overlay {
@@ -297,12 +329,12 @@ html:has(.order-page) {
 /* Sticky rather than fixed so mobile toolbar resizing can't leave space below it. */
 .order-footer {
   position: sticky;
-  bottom: 0;
+  bottom: var(--install-banner-height);
   z-index: 100;
   box-sizing: border-box;
-  min-height: calc(var(--order-footer-height) + env(safe-area-inset-bottom, 0px));
+  min-height: calc(var(--order-footer-height) + var(--bottom-safe-area));
   padding: var(--mantine-spacing-md);
-  padding-bottom: calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--mantine-spacing-md) + var(--bottom-safe-area));
   border-top: 1px solid var(--mantine-color-gray-3);
   background-color: var(--mantine-color-body);
 }

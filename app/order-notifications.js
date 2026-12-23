@@ -1,4 +1,5 @@
 import { manageAdminPush, savePushSubscription } from './api-client';
+import { isIos, isStandalone } from './pwa';
 
 // Must match the API's WEB_PUSH_PUBLIC_KEY; without it, notifications aren't offered.
 const publicKey = process.env.NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY?.trim();
@@ -11,11 +12,8 @@ export function orderNotificationSupport() {
     return Notification.permission === 'denied' ? 'denied' : 'supported';
   }
   // iOS only offers web push to sites opened from the Home Screen.
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (!ios) return 'unsupported';
-  const standalone = navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
-  return standalone ? 'ios-update' : 'ios-home-screen';
+  if (!isIos(navigator)) return 'unsupported';
+  return isStandalone(navigator, window) ? 'ios-update' : 'ios-home-screen';
 }
 
 // The phone that turned notifications on in this browser. Only that customer's later orders reuse the

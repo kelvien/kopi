@@ -1,6 +1,7 @@
 import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/core';
 import '@mantine/core/styles.css';
 import '@fontsource/sacramento/latin-400.css';
+import PwaInstallBanner from './pwa-install-banner';
 import './globals.css';
 
 export const metadata = {
@@ -24,7 +25,10 @@ export default function RootLayout({ children }) {
         <ColorSchemeScript />
       </head>
       <body>
-        <MantineProvider>{children}</MantineProvider>
+        <MantineProvider>
+          {children}
+          <PwaInstallBanner />
+        </MantineProvider>
       </body>
     </html>
   );
